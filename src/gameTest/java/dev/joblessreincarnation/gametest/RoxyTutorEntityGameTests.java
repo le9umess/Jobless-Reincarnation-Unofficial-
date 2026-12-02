@@ -65,6 +65,52 @@ public final class RoxyTutorEntityGameTests {
             .withPosition(helper.absoluteVec(new Vec3(8, 2, 8))).withPermission(permission).withSuppressedOutput();
     }
 
+    @GameTest(template = "empty", batch = "tutorRepeatedReturn", timeoutTicks = 12000)
+    public static void repeatedDisplacementsRestartTheHomeFloorSearch(GameTestHelper h) {
+        floor(h);
+        RoxyTutorEntity tutor = spawn(h, 5, 8);
+        BlockPos anchor = tutor.getTutorAnchor().pos();
+        Vec3 centre = Vec3.atBottomCenterOf(anchor);
+        // Seal the original tile while leaving the rest of her home floor freely walkable.
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
+            if (x == 0 && z == 0) continue;
+            for (int y = 0; y < 3; y++) h.getLevel().setBlock(anchor.offset(x, y, z), Blocks.STONE.defaultBlockState(), 2);
+        }
+        class Returns {
+            int completed, longest;
+            long displacedAt = -1, nextPush;
+
+            void observe() {
+                long tick = h.getTick();
+                if (displacedAt < 0) {
+                    if (tick < nextPush) return;
+                    tutor.moveTo(centre.add(9, 0, 0));
+                    tutor.setDeltaMovement(Vec3.ZERO);
+                    displacedAt = tick;
+                    return;
+                }
+                boolean back = tutor.onGround() && tutor.position().distanceToSqr(centre) <= 64;
+                if (!back && tick - displacedAt > 320) {
+                    tutor.discard();
+                    h.fail("A new displacement inherited a previous search's exhausted home floor after " + completed + " returns");
+                    return;
+                }
+                if (!back) return;
+                longest = Math.max(longest, (int)(tick - displacedAt));
+                if (++completed == 32) {
+                    JoblessReincarnation.LOGGER.info("Roxy recovered from all 32 displacements around a sealed anchor; longest {} ticks", longest);
+                    tutor.discard();
+                    h.succeed();
+                    return;
+                }
+                // Let the running return finish and ordinary home behaviour take over before the next displacement.
+                displacedAt = -1;
+                nextPush = tick + 90;
+            }
+        }
+        h.onEachTick(new Returns()::observe);
+    }
+
     private static int command(GameTestHelper helper, int permission, String text) {
         try {
             return helper.getLevel().getServer().getCommands().getDispatcher().execute(text, source(helper, permission));

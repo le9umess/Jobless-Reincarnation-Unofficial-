@@ -40,7 +40,6 @@ public final class NpcEpicAnimations {
         add(builder,Role.ZENITH,"zenith",.749F,NpcGestureVisual.Kind.GREETING);
         add(builder,Role.LILIA,"lilia",.696F,NpcGestureVisual.Kind.GREETING);
         add(builder,Role.SYLPHIE,"sylphie",.443F,NpcGestureVisual.Kind.GREETING,NpcGestureVisual.Kind.ATTEMPT);
-        // Existing unused Roxy assets are registered without adding any new gameplay trigger.
         builder.nextAccessor("v02/roxy/cast",key->new StaticAnimation(.2F,true,key,Armatures.BIPED));
         builder.nextAccessor("v02/roxy/sit",key->new StaticAnimation(.2F,true,key,Armatures.BIPED));
     }

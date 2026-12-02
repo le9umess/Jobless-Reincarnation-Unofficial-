@@ -3,8 +3,10 @@ package dev.joblessreincarnation.registry;
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.encounter.RastaBearEntity;
 import dev.joblessreincarnation.npc.FamilyResidentEntity;
+import dev.joblessreincarnation.npc.MigurdAmuletItem;
 import dev.joblessreincarnation.npc.SylphietteEntity;
 import dev.joblessreincarnation.npc.RoxyTutorEntity;
+import dev.joblessreincarnation.npc.CaravaggioEntity;
 import net.neoforged.neoforge.common.DeferredSpawnEggItem;
 import dev.joblessreincarnation.magic.WaterBolt;
 import dev.joblessreincarnation.magic.StoneCannonProjectile;
@@ -131,6 +133,7 @@ public final class ModContent {
 
     public static final DeferredItem<TrainingRecordItem> TRAINING_RECORD = ITEMS.register("training_record",
             () -> new TrainingRecordItem(new Item.Properties().stacksTo(1)));
+    public static final DeferredItem<MigurdAmuletItem> MIGURD_AMULET = ITEMS.register("migurd_amulet", MigurdAmuletItem::new);
 
     public static final DeferredItem<TearPouchItem> TEAR_POUCH = ITEMS.register("tear_pouch", TearPouchItem::new);
     public static final DeferredHolder<EntityType<?>, EntityType<RastaBearEntity>> RASTA_BEAR = ENTITIES.register("rasta_bear", () ->
@@ -186,6 +189,11 @@ public final class ModContent {
                     .sized(0.6F, 1.8F).eyeHeight(1.36F).clientTrackingRange(10).updateInterval(2)
                     .build(JoblessReincarnation.MOD_ID + ":roxy_tutor"));
 
+    public static final DeferredHolder<EntityType<?>, EntityType<CaravaggioEntity>> CARAVAGGIO = ENTITIES.register("caravaggio", () ->
+            EntityType.Builder.<CaravaggioEntity>of(CaravaggioEntity::new, MobCategory.CREATURE)
+                    .sized(1.3964844F, 1.6F).eyeHeight(1.52F).passengerAttachments(1.44375F).clientTrackingRange(10)
+                    .build(JoblessReincarnation.MOD_ID + ":caravaggio"));
+
     // Hair blue and hat navy sampled by the character-side texture review.
     public static final DeferredItem<DeferredSpawnEggItem> ROXY_TUTOR_SPAWN_EGG = ITEMS.register("roxy_tutor_spawn_egg", () ->
             new DeferredSpawnEggItem(ROXY_TUTOR, 0x7A91D0, 0x313443, new Item.Properties()));
@@ -237,6 +245,7 @@ public final class ModContent {
                     output.accept(MANA_READER.get());
                         output.accept(TRAINING_BOARD_ITEM.get());
                         output.accept(TRAINING_RECORD.get());
+                        output.accept(MIGURD_AMULET.get());
                         output.accept(PRACTICE_WOODEN_SWORD.get());
                         for (SchoolForm form : SchoolForm.values()) output.accept(form.note());
                         output.accept(TEAR_POUCH.get());

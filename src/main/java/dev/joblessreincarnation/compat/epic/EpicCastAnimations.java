@@ -55,6 +55,8 @@ public final class EpicCastAnimations {
             SchoolAnimations.register(builder);
             RastaBearCombat.animations(builder);
             READING = builder.nextAccessor("reading/player_hold", key -> upper(true, key));
+            // Append the presentation assets after the established networked animation IDs.
+            GraduationEpicClips.register(builder);
         });
     }
     private static StaticAnimation upper(boolean repeat,AnimationAccessor<StaticAnimation> accessor) {

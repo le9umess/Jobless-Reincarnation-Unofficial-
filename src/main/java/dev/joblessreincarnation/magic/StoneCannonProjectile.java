@@ -161,7 +161,7 @@ public final class StoneCannonProjectile extends Projectile implements GeoEntity
         if(!(owner instanceof LivingEntity caster)||!(body instanceof LivingEntity target)||target instanceof ArmorStand
                 ||!caster.isAlive()||caster.isRemoved()||caster.isSpectator()||caster.level()!=level()
                 ||!target.isAlive()||target.isRemoved()||target.isSpectator()||target.level()!=level()||target==caster)return false;
-        if(target instanceof RoxyTutorEntity||target instanceof SylphietteEntity)return false;
+        if(target instanceof RoxyTutorEntity||target instanceof SylphietteEntity||target instanceof dev.joblessreincarnation.npc.CaravaggioEntity)return false;
         if(!dev.joblessreincarnation.encounter.PaulDuel.mayAffect(caster,target))return false;
         if(target instanceof FamilyResidentEntity&&!dev.joblessreincarnation.encounter.PaulDuel.spellTarget(caster,target))return false;
         if(caster instanceof Player attacker&&target instanceof Player victim){

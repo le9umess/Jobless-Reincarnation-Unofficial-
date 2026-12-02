@@ -3,9 +3,13 @@ package dev.joblessreincarnation.npc;
 import dev.joblessreincarnation.magic.SpellCatalog;
 import dev.joblessreincarnation.registry.ModAttachments;
 import dev.joblessreincarnation.registry.ModContent;
+import dev.joblessreincarnation.training.FireTrainingTrials;
+import dev.joblessreincarnation.training.TrainingTrials;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import org.jetbrains.annotations.Nullable;
 
 /** Main-hand lesson selection is read-only and never normalizes the player's stored spell. */
 public final class TutorLessons {
@@ -34,14 +38,95 @@ public final class TutorLessons {
         return SpellCatalog.WATER_BOLT;
     }
 
-    public static Component message(Player player) {
+    private static @Nullable SpellCatalog available(Player player) {
         SpellCatalog lesson = lesson(player);
-        return switch (lesson) {
-            case ICICLE_FIELD -> Component.translatable("message.jobless_reincarnation.icicle.lesson.start_hint");
+        boolean holdingTome = player.getMainHandItem().getItem() == lesson.tomeItem();
+        if (lesson == SpellCatalog.ICICLE_FIELD) return null;
+        boolean active = holdingTome || switch (lesson) {
+            case WATER_BOLT -> TutorGuidance.snapshot(player).stage() != TutorGuidance.Stage.COMPLETE;
+            case FIRE_BALL -> FireTutorGuidance.snapshot(player).stage() != FireTutorGuidance.Stage.COMPLETE;
+            default -> BasicTutorGuidance.snapshot(player, lesson).stage() != BasicTutorGuidance.Stage.ADEPT;
+        };
+        return active ? lesson : null;
+    }
+
+    private static Component idle(Player player) {
+        if (player.getMainHandItem().is(ModContent.TRAINING_STAFF.get())
+                && player instanceof ServerPlayer student && IcicleLesson.progress(student).stage() == 0) {
+            return Component.translatable("message.jobless_reincarnation.icicle.lesson.start_hint");
+        }
+        return Component.translatable("message.jobless_reincarnation.tutor.idle_greeting");
+    }
+
+    public static Component message(Player player) {
+        var spell = available(player);
+        if (spell == null) return idle(player);
+        return switch (spell) {
             case WATER_BOLT -> TutorGuidance.message(TutorGuidance.snapshot(player));
             case FIRE_BALL -> FireTutorGuidance.message(FireTutorGuidance.snapshot(player));
-            case WATER_SHIELD -> BasicTutorGuidance.message(BasicTutorGuidance.snapshot(player, lesson));
-            default -> BasicTutorGuidance.message(BasicTutorGuidance.snapshot(player, lesson));
+            default -> BasicTutorGuidance.message(BasicTutorGuidance.snapshot(player, spell));
+        };
+    }
+
+    private record Pages(Component dialogue, Component practice, Component progress) {}
+
+    static void consult(ServerPlayer p, RoxyTutorEntity tutor) {
+        var spell = available(p);
+        if (spell == null) RoxyDialogues.say(p, tutor, idle(p));
+        else show(p, tutor, spell, LessonPage.DIALOGUE);
+    }
+
+    private enum LessonPage { DIALOGUE, PRACTICE, PROGRESS }
+
+    static void ice(ServerPlayer p, RoxyTutorEntity tutor) {
+        show(p, tutor, SpellCatalog.ICICLE_FIELD, LessonPage.DIALOGUE);
+    }
+
+    private static void show(ServerPlayer p, RoxyTutorEntity tutor, SpellCatalog spell, LessonPage page) {
+        if (page != LessonPage.DIALOGUE) {
+            if (GraduationJourney.isVillageTutor(tutor) && GraduationExcursion.occupiesTeacher(p.serverLevel())) return;
+            if (spell == SpellCatalog.ICICLE_FIELD ? !IcicleLesson.asks(p) : available(p) != spell) return;
+        }
+        Pages pages = pages(p, spell);
+        Component line = switch (page) {
+            case DIALOGUE -> pages.dialogue();
+            case PRACTICE -> pages.practice();
+            case PROGRESS -> pages.progress();
+        };
+        RoxyDialogues.say(p, tutor, line,
+                RoxyDialogues.option("practice", () -> show(p, tutor, spell, LessonPage.PRACTICE)),
+                RoxyDialogues.option("progress", () -> show(p, tutor, spell, LessonPage.PROGRESS)),
+                RoxyDialogues.dismiss("done"));
+    }
+
+    private static Pages pages(ServerPlayer p, SpellCatalog spell) {
+        String progress = RoxyDialogues.PREFIX + "progress.";
+        return switch (spell) {
+            case WATER_BOLT -> {
+                var s = TutorGuidance.snapshot(p);
+                yield new Pages(TutorGuidance.dialogue(s), TutorGuidance.rule(s), Component.translatable(progress + "water",
+                        Math.min(s.casts(), TrainingTrials.CAST_GOAL), TrainingTrials.CAST_GOAL,
+                        Math.min(s.hits(), TrainingTrials.HIT_GOAL), TrainingTrials.HIT_GOAL,
+                        Component.translatable("screen.jobless_reincarnation.journal.courses." + (s.charged() ? "yes" : "no"))));
+            }
+            case FIRE_BALL -> {
+                var s = FireTutorGuidance.snapshot(p);
+                yield new Pages(FireTutorGuidance.dialogue(s), FireTutorGuidance.rule(s), Component.translatable(progress + "fire",
+                        Math.min(s.casts(), FireTrainingTrials.CAST_GOAL), FireTrainingTrials.CAST_GOAL,
+                        Math.min(s.hits(), FireTrainingTrials.HIT_GOAL), FireTrainingTrials.HIT_GOAL));
+            }
+            case ICICLE_FIELD -> {
+                var s = IcicleLesson.snapshot(p);
+                String instruction = switch (s.stage()) {
+                    case 0 -> "start_hint"; case 1 -> "freeze"; case 2 -> "combo"; case 3 -> "return"; default -> "done";
+                };
+                yield new Pages(Component.translatable(RoxyDialogues.PREFIX + "ice_check_in"), IcicleLesson.line(instruction),
+                        Component.translatable(progress + "ice", s.primary(), s.primaryTarget(), s.secondary(), s.secondaryTarget()));
+            }
+            default -> {
+                var s = BasicTutorGuidance.snapshot(p, spell);
+                yield new Pages(BasicTutorGuidance.dialogue(s), BasicTutorGuidance.rule(s), BasicTutorGuidance.progress(s));
+            }
         };
     }
 

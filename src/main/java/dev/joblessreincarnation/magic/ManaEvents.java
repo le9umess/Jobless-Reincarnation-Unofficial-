@@ -21,9 +21,13 @@ public final class ManaEvents {
         EarthWallDismantling.tick(player);
         if (SpellCatalog.active(player) != null && !SpellCasting.validActive(player)) SpellCasting.cancel(player);
         ManaGrowth.tick(player);
-        if (!player.isAlive() || player.isSpectator()) return;
+        if (!player.isAlive() || player.isSpectator()) {
+            GraduationStormCasting.leave(player);
+            return;
+        }
         ManaData mana = player.getData(ModAttachments.MANA);
-        if (mana.tick(player.getData(ModAttachments.MANA_GROWTH).effectiveMaximum(ManaGrowthRules.current()), MagicConfig.REGEN_PER_SECOND.getAsInt(),
+        int regeneration = GraduationStormCasting.blocksRegeneration(player) ? 0 : MagicConfig.REGEN_PER_SECOND.getAsInt();
+        if (mana.tick(player.getData(ModAttachments.MANA_GROWTH).effectiveMaximum(ManaGrowthRules.current()), regeneration,
                 ManaDepletion.isDepleted(player) ? MagicConfig.DEPLETION_REGEN.get() : 1.0)) {
             player.syncData(ModAttachments.MANA);
         }
@@ -31,9 +35,16 @@ public final class ManaEvents {
 
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) { sync(event); }
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) { sync(event); }
-    public static void onChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) { sync(event); }
-    public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) { SpellCasting.cancel(event.getEntity()); }
+    public static void onChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p) GraduationStormCasting.leave(p);
+        sync(event);
+    }
+    public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p) GraduationStormCasting.leave(p);
+        SpellCasting.cancel(event.getEntity());
+    }
     public static void onClone(PlayerEvent.Clone event) {
+        if (event.getOriginal() instanceof ServerPlayer p) GraduationStormCasting.leave(p);
         SpellCasting.cancel(event.getOriginal());
         SpellCasting.cancel(event.getEntity());
     }

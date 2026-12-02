@@ -1,6 +1,7 @@
 package dev.joblessreincarnation.npc;
 
 import java.util.EnumSet;
+import java.util.Set;
 import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
@@ -14,18 +15,22 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
+import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import software.bernie.geckolib.animatable.GeoEntity;
@@ -39,6 +44,10 @@ public final class RoxyTutorEntity extends PathfinderMob implements GeoEntity {
     public static final int CONVERSATION_TICKS = 40;
     public static final int RETURN_RETRY_TICKS = 40;
     private static final String ANCHOR_TAG = "JR_TutorAnchor";
+    private static final String JOURNEY_TAG = "JR_GraduationJourney";
+    private GraduationJourney journey;
+    @Nullable private Goal excursionControl;
+    private long nextVehicleCheck = Long.MIN_VALUE;
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     @Nullable private GlobalPos tutorAnchor;
     @Nullable private UUID conversationTarget;
@@ -73,9 +82,86 @@ public final class RoxyTutorEntity extends PathfinderMob implements GeoEntity {
     @Override protected void registerGoals() {
         goalSelector.addGoal(0, new FloatGoal(this));
         goalSelector.addGoal(1, new ConversationGoal());
-        goalSelector.addGoal(2, new ReturnHomeGoal());
-        goalSelector.addGoal(3, new HomeStrollGoal());
-        goalSelector.addGoal(4, new RandomLookAroundGoal(this));
+        journey = new GraduationJourney(this);
+        goalSelector.addGoal(2, journey);
+        goalSelector.addGoal(3, new ReturnHomeGoal());
+        goalSelector.addGoal(4, new HomeStrollGoal());
+        goalSelector.addGoal(5, new RandomLookAroundGoal(this));
+    }
+
+    @Override protected PathNavigation createNavigation(Level level) { return GraduationJourney.navigation(this, level); }
+
+    GraduationJourney graduationJourney() { return journey; }
+
+    boolean underExcursionControl() { return excursionControl != null; }
+
+    private boolean travellingOnFoot() {
+        return underExcursionControl() || journey != null && journey.away() || ExcursionTravel.owesTeacherReturn(this)
+                || GraduationExam.shouldWaitAtGate(this);
+    }
+
+    @Override public boolean startRiding(Entity vehicle, boolean force) {
+        // EntityType.loadEntityRecursive rebuilds the passenger tree before adding either entity.
+        // Rejecting that link would omit the saved tutor from the root vehicle's add traversal.
+        if (level() instanceof ServerLevel && (isAddedToLevel() || vehicle.isAddedToLevel() || !force)
+                && travellingOnFoot()) return false;
+        return super.startRiding(vehicle,force);
+    }
+
+    /** Keep the original passenger attached until a local, loaded landing is available. */
+    boolean leaveExcursionVehicle() {
+        var vehicle = getVehicle();
+        if (vehicle == null) return true;
+        if (!(level() instanceof ServerLevel world) || !isAddedToLevel() || world.getEntity(getUUID()) != this) return false;
+        long now = world.getGameTime();
+        if (now < nextVehicleCheck && nextVehicleCheck - now <= 10) return false;
+        nextVehicleCheck = now + 10;
+        var base = vehicle.blockPosition();
+        for (int dy : new int[]{0,1,-1}) for (int r=1;r<=2;r++)
+            for (int x=-r;x<=r;x++) for (int z=-r;z<=r;z++) {
+                if (Math.max(Math.abs(x),Math.abs(z)) != r) continue;
+                var pos = base.offset(x,dy,z);
+                if (!world.isPositionEntityTicking(pos)) continue;
+                var landing = ExcursionFeet.surface(world,this,pos);
+                if (landing == null) continue;
+                var box = getDimensions(Pose.STANDING).makeBoundingBox(landing);
+                if (!loadedBox(box.inflate(.05)) || !world.getWorldBorder().isWithinBounds(box)
+                        || vehicle.getBoundingBox().intersects(box) || world.containsAnyLiquid(box) || !world.noCollision(this,box)
+                        || !world.getEntities(this,box,e -> e.isAlive() && !e.isSpectator()).isEmpty()) continue;
+                // Use the vanilla detach (including NeoForge's dismount veto), then our checked landing.
+                removeVehicle();
+                if (isPassenger()) return false;
+                moveTo(landing);
+                setDeltaMovement(Vec3.ZERO);
+                setOnGround(true);
+                stopWalking();
+                nextVehicleCheck = Long.MIN_VALUE;
+                return true;
+            }
+        return false;
+    }
+
+    void claimExcursionMovement() {
+        journey.endGateLeg();
+        if (excursionControl != null) return;
+        conversationTarget = null;
+        conversationUntil = 0L;
+        cancelGreetingForLecture();
+        stopWalking();
+        clearRestriction();
+        excursionControl = new Goal() {
+            { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
+            @Override public boolean canUse() { return excursionControl == this; }
+        };
+        goalSelector.addGoal(-1, excursionControl);
+    }
+
+    void releaseExcursionMovement() {
+        if (excursionControl != null) {
+            goalSelector.removeGoal(excursionControl);
+            excursionControl = null;
+            stopWalking();
+        }
     }
 
     /** Server state only; the client never needs another player's teaching or home data. */
@@ -85,7 +171,10 @@ public final class RoxyTutorEntity extends PathfinderMob implements GeoEntity {
     public boolean reanchor() {
         if (!(level() instanceof ServerLevel server) || !server.getServer().isSameThread() || !isAddedToLevel() || !isAlive() || !legalCurrentPosition()) return false;
         tutorAnchor = GlobalPos.of(level().dimension(), blockPosition().immutable());
-        restrictTo(tutorAnchor.pos(), HOME_RADIUS);
+        if (journey != null && journey.away()) {
+            journey.homeChanged();
+            clearRestriction();
+        } else restrictTo(tutorAnchor.pos(), HOME_RADIUS);
         stopWalking();
         return true;
     }
@@ -115,34 +204,49 @@ public final class RoxyTutorEntity extends PathfinderMob implements GeoEntity {
             stopWalking();
         }
         if (tutorAnchor == null) reanchor();
-        else restrictTo(tutorAnchor.pos(), HOME_RADIUS);
+        else if (!underExcursionControl() && (journey == null || !journey.away())) restrictTo(tutorAnchor.pos(), HOME_RADIUS);
     }
 
     @Override public void onAddedToLevel() {
         super.onAddedToLevel();
-        if (!level().isClientSide) ensureAnchor();
+        if (level() instanceof ServerLevel level) {
+            ensureAnchor();
+            journey.rejoinLevel(level);
+            ExcursionTravel.teacherAdded(this);
+            GraduationExam.teacherAdded(this);
+        }
     }
 
     @Override public void tick() {
         if (!level().isClientSide && isAddedToLevel()) {
+            if (isPassenger() && travellingOnFoot()) leaveExcursionVehicle();
             ensureAnchor();
             if (conversationPlayer() == null) {
                 conversationTarget = null;
                 conversationUntil = 0L;
             }
+            // A listener standing against her can impart horizontal velocity between interaction
+            // packets. Keep her planted through the next tick, also while teaching at the gate.
+            if (!underExcursionControl() && journey != null && journey.holdingGate()) setDeltaMovement(0, getDeltaMovement().y, 0);
             refreshGreeting();
-            if (tickCount % GREETING_SCAN_TICKS == 0) greetArrivals();
+            if (!underExcursionControl() && tickCount % GREETING_SCAN_TICKS == 0) greetArrivals();
             // A chunk can unload after a path was accepted. Do not walk into missing terrain.
             Path path = getNavigation().getPath();
             if (path != null && !pathLoaded(path)) stopWalking();
         }
         super.tick();
+        // Also observe arrival while a conversation or a demonstration owns the movement goal.
+        if (journey != null && !underExcursionControl()) journey.afterTick();
     }
 
     @Override public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         if (tutorAnchor != null) {
             GlobalPos.CODEC.encodeStart(NbtOps.INSTANCE, tutorAnchor).result().ifPresent(value -> tag.put(ANCHOR_TAG, value));
+        }
+        if (journey != null) {
+            if (journey.away()) tag.putBoolean(JOURNEY_TAG, true);
+            journey.saveRoad(tag);
         }
     }
 
@@ -152,6 +256,7 @@ public final class RoxyTutorEntity extends PathfinderMob implements GeoEntity {
             ? GlobalPos.CODEC.parse(NbtOps.INSTANCE, tag.getCompound(ANCHOR_TAG)).result().orElse(null) : null;
         if (tutorAnchor != null && (!tutorAnchor.dimension().equals(level().dimension())
             || !validAnchorPosition(tutorAnchor.pos()))) tutorAnchor = null;
+        if (journey != null) journey.restore(tutorAnchor != null && tag.getBoolean(JOURNEY_TAG), tag);
         conversationTarget = null;
         conversationUntil = 0L;
         if (isAddedToLevel()) stopGreeting();
@@ -260,7 +365,7 @@ public final class RoxyTutorEntity extends PathfinderMob implements GeoEntity {
         super.remove(reason);
     }
 
-    private boolean validConversationPlayer(ServerPlayer player) {
+    boolean validConversationPlayer(ServerPlayer player) {
         return level() instanceof ServerLevel server && server.getServer().isSameThread()
             && isAlive() && !isRemoved() && server.getEntity(getUUID()) == this
             && player.level() == server && player.isAlive() && !player.isRemoved() && !player.isSpectator()
@@ -279,19 +384,20 @@ public final class RoxyTutorEntity extends PathfinderMob implements GeoEntity {
         }
     }
 
-    private void stopWalking() {
+    void stopWalking() {
         getNavigation().stop();
         getMoveControl().setWantedPosition(getX(), getY(), getZ(), 0.0);
         setZza(0.0F);
         setXxa(0.0F);
     }
 
-    private boolean insideHome(Vec3 point) {
+    boolean insideHome(Vec3 point) {
         return tutorAnchor != null && tutorAnchor.dimension().equals(level().dimension())
-            && Vec3.atBottomCenterOf(tutorAnchor.pos()).distanceToSqr(point) <= HOME_RADIUS * HOME_RADIUS;
+            && Vec3.atBottomCenterOf(tutorAnchor.pos()).distanceToSqr(point) <= HOME_RADIUS * HOME_RADIUS
+            && (journey == null || journey.permitsHome(BlockPos.containing(point)));
     }
 
-    private boolean pathLoaded(@Nullable Path path) {
+    boolean pathLoaded(@Nullable Path path) {
         if (path == null) return false;
         for (int index = path.getNextNodeIndex(); index < path.getNodeCount(); index++) {
             Vec3 pos = path.getEntityPosAtNode(this, index);
@@ -311,6 +417,17 @@ public final class RoxyTutorEntity extends PathfinderMob implements GeoEntity {
     @Override public boolean removeWhenFarAway(double distanceToClosestPlayer) { return false; }
     // Keep Entity.shouldBeSaved: normal chunk saves and dimension transfer semantics remain intact.
     @Override public boolean canBeLeashed() { return false; }
+    @Override public boolean canUsePortal(boolean allowPassengers) {
+        return !underExcursionControl() && !ExcursionTravel.owesTeacherReturn(this) && super.canUsePortal(allowPassengers);
+    }
+    @Override public boolean canChangeDimensions(Level from, Level to) {
+        return (from == to || !underExcursionControl() && !ExcursionTravel.owesTeacherReturn(this))
+                && super.canChangeDimensions(from,to);
+    }
+    @Override public @Nullable net.minecraft.world.entity.Entity changeDimension(DimensionTransition transition) {
+        if (transition.newLevel() != level() && (underExcursionControl() || ExcursionTravel.owesTeacherReturn(this))) return null;
+        return super.changeDimension(transition);
+    }
     @Override public boolean canAttack(LivingEntity target) { return false; }
     @Override public boolean canAttackType(EntityType<?> type) { return false; }
     @Override public boolean canBeSeenAsEnemy() { return false; }
@@ -326,7 +443,7 @@ public final class RoxyTutorEntity extends PathfinderMob implements GeoEntity {
 
     private final class ConversationGoal extends Goal {
         ConversationGoal() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
-        @Override public boolean canUse() { return isConversing() || isGreeting(); }
+        @Override public boolean canUse() { return isConversing() || isGreeting() || IcicleLesson.isDemonstrating(RoxyTutorEntity.this); }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void start() { stopWalking(); }
         @Override public void tick() {
@@ -340,25 +457,42 @@ public final class RoxyTutorEntity extends PathfinderMob implements GeoEntity {
     private final class ReturnHomeGoal extends Goal {
         @Nullable private GlobalPos home;
         @Nullable private Path returnPath;
+        private final TutorHomeTargets homeTargets = new TutorHomeTargets();
         private long nextAttempt;
         ReturnHomeGoal() { setFlags(EnumSet.of(Flag.MOVE)); }
         @Override public boolean canUse() {
-            if (tutorAnchor == null || isConversing() || insideHome(position()) || isPassenger()) return false;
+            // A later displacement starts a new search on the home floor. Keep the cursor only
+            // across unsuccessful attempts within the same return, so all other floors remain reachable.
+            if (tutorAnchor == null || insideHome(position())) {
+                home = null;
+                return false;
+            }
+            if (isConversing() || isPassenger()) return false;
             long now = level().getGameTime();
             if (now < nextAttempt) return false;
             nextAttempt = now + RETURN_RETRY_TICKS;
             stopWalking();
+            if (!tutorAnchor.equals(home)) homeTargets.reset();
             home = tutorAnchor;
-            if (!level().hasChunkAt(home.pos())) return false;
-            returnPath = getNavigation().createPath(home.pos(), 0);
-            return returnPath != null && returnPath.canReach() && pathLoaded(returnPath);
+            returnPath = NpcLoadedChunks.ready(level(), new AABB(home.pos())) ? getNavigation().createPath(Set.of(home.pos()), 0) : null;
+            if (canWalk(returnPath)) return true;
+            var alternatives = homeTargets.next(RoxyTutorEntity.this, home.pos());
+            returnPath = alternatives.isEmpty() ? null : getNavigation().createPath(alternatives, 0);
+            return canWalk(returnPath);
+        }
+        private boolean canWalk(@Nullable Path path) {
+            return path != null && path.canReach() && pathLoaded(path) && (journey == null || journey.permitsReturnPath(path));
         }
         @Override public void start() { getNavigation().moveTo(returnPath, 1.0); }
         @Override public boolean canContinueToUse() {
             return home != null && home.equals(tutorAnchor) && !isConversing() && !isPassenger()
                 && !getNavigation().isDone() && pathLoaded(getNavigation().getPath());
         }
-        @Override public void stop() { stopWalking(); nextAttempt = level().getGameTime() + RETURN_RETRY_TICKS; }
+        @Override public void stop() {
+            if (insideHome(position())) home = null;
+            stopWalking();
+            nextAttempt = level().getGameTime() + RETURN_RETRY_TICKS;
+        }
     }
 
     private final class HomeStrollGoal extends Goal {
@@ -367,7 +501,8 @@ public final class RoxyTutorEntity extends PathfinderMob implements GeoEntity {
         private long nextAttempt;
         HomeStrollGoal() { setFlags(EnumSet.of(Flag.MOVE)); }
         @Override public boolean canUse() {
-            if (tutorAnchor == null || isConversing() || !insideHome(position()) || isPassenger()) return false;
+            if (tutorAnchor == null || isConversing() || !insideHome(position()) || isPassenger()
+                    || RoxyDialogues.hasReader(RoxyTutorEntity.this)) return false;
             long now = level().getGameTime();
             if (now < nextAttempt) return false;
             nextAttempt = now + 100 + getRandom().nextInt(80);
@@ -387,7 +522,8 @@ public final class RoxyTutorEntity extends PathfinderMob implements GeoEntity {
         @Override public void start() { getNavigation().moveTo(strollPath, 0.75); }
         @Override public boolean canContinueToUse() {
             return home != null && home.equals(tutorAnchor) && !isConversing() && !isPassenger()
-                && insideHome(position()) && !getNavigation().isDone() && boundedPath(getNavigation().getPath());
+                && !RoxyDialogues.hasReader(RoxyTutorEntity.this) && insideHome(position())
+                && !getNavigation().isDone() && boundedPath(getNavigation().getPath());
         }
         @Override public void stop() { stopWalking(); }
     }

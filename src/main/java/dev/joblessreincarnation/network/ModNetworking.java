@@ -10,7 +10,43 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 public final class ModNetworking {
     public static void register(RegisterPayloadHandlersEvent event) {
         // PayloadRegistrar defaults to the logical main thread.
-        var registrar = event.registrar("32"); // 0.2.0-dev1: Icicle Field's course and payloads (the brass HUD is client-only). 0.1.0, the first public release, is "31"; "30" was its first playtest package; other development packages used other values.
+        // Public 0.1.x uses 31; 0.2.0 with Icicle Field uses 32.
+        // G01 used 33 for invitations, 34 for the pre-dawn snapshot, and 35 adds the delayed journey stage.
+        // 36 adds the field demonstration and distinguishes a past meeting from today's right to depart.
+        // 37 adds weather-only sky snapshots for observers beyond the actors' viewing radius.
+        // 38 adds a ready phase and synchronizes the longer demonstration with its countdown.
+        // 39 adds private NPC dialogue pages and replies to a specific offered turn.
+        // 40 separates the student's private casting state from nearby and distant storm visuals.
+        var registrar = event.registrar("40");
+        GraduationRecallPayload.register(registrar);
+        registrar.playToClient(GraduationStudentPayload.TYPE, GraduationStudentPayload.STREAM_CODEC, (payload, context) -> {
+            if (!context.connection().isConnected()) return;
+            // The original connection may still need its receipt after the player has left this dimension.
+            if (payload.phase() == GraduationStudentPayload.Phase.END)
+                context.reply(new GraduationRecallPayload.Retired(payload.session()));
+            if (dev.joblessreincarnation.client.graduation.GraduationStudentClient.isCurrentConnection(context.connection()))
+                dev.joblessreincarnation.client.graduation.GraduationStudentClient.receive(payload);
+        });
+        registrar.playToClient(GraduationWetPayload.TYPE, GraduationWetPayload.STREAM_CODEC, (payload, context) -> {
+            if (dev.joblessreincarnation.client.graduation.GraduationStudentClient.isCurrentConnection(context.connection()))
+                dev.joblessreincarnation.client.graduation.GraduationStudentClient.receiveWet(payload);
+        });
+        registrar.playToClient(NpcDialoguePayload.TYPE, NpcDialoguePayload.STREAM_CODEC,
+                (payload, context) -> payload.applyClient());
+        registrar.playToServer(NpcDialogueChoicePayload.TYPE, NpcDialogueChoicePayload.STREAM_CODEC, (payload, context) -> {
+            if (context.player() instanceof ServerPlayer player)
+                dev.joblessreincarnation.npc.RoxyDialogues.answer(player, payload);
+        });
+        registrar.playToClient(GraduationScenePayload.TYPE, GraduationScenePayload.STREAM_CODEC,
+                (payload, context) -> payload.applyClient());
+        registrar.playToClient(GraduationSkyPayload.TYPE, GraduationSkyPayload.STREAM_CODEC,
+                (payload, context) -> payload.applyClient());
+        registrar.playToServer(GraduationAnswerPayload.TYPE, GraduationAnswerPayload.STREAM_CODEC, (payload, context) -> {
+            if (context.player() instanceof ServerPlayer player)
+                dev.joblessreincarnation.npc.GraduationExam.answer(player, payload);
+        });
+        registrar.playToClient(OpenGraduationInvitePayload.TYPE, OpenGraduationInvitePayload.STREAM_CODEC, (payload, context) ->
+                dev.joblessreincarnation.client.graduation.GraduationInviteScreen.open(context.player(), payload.revision(), payload.requestId()));
         registrar.playToClient(BossBarPayload.TYPE, BossBarPayload.STREAM_CODEC, (payload, context) -> payload.applyClient());
         registrar.playToClient(RemoveBossBarPayload.TYPE, RemoveBossBarPayload.STREAM_CODEC, (payload, context) -> payload.applyClient());
         registrar.playToServer(NamingAnswerPayload.TYPE, NamingAnswerPayload.STREAM_CODEC, (payload, context) -> {
@@ -21,12 +57,14 @@ public final class ModNetworking {
             if (context.player() instanceof ServerPlayer player) SpellCasting.openJournal(player);
         });
         registrar.playToServer(SelectSpellPayload.TYPE, SelectSpellPayload.STREAM_CODEC, (payload, context) -> {
-            if (context.player() instanceof ServerPlayer player && player.getData(ModAttachments.CASTING).revision() == payload.revision())
+            if (context.player() instanceof ServerPlayer player && !dev.joblessreincarnation.magic.GraduationStormCasting.active(player)
+                    && player.getData(ModAttachments.CASTING).revision() == payload.revision())
                 SpellCasting.select(player, payload.spell());
         });
         registrar.playToServer(RecallSpellPayload.TYPE, RecallSpellPayload.STREAM_CODEC, (payload, context) -> {
             if (context.player() instanceof ServerPlayer player) {
-                SpellCasting.recall(player, payload.slot(), payload.spell(), payload.revision());
+                if (!dev.joblessreincarnation.magic.GraduationStormCasting.active(player))
+                    SpellCasting.recall(player, payload.slot(), payload.spell(), payload.revision());
                 // Selected attachment updates are sent before this acknowledgement, also unblock rejected requests.
                 PacketDistributor.sendToPlayer(player, new RecallAckPayload(payload.requestId()));
             }
@@ -34,7 +72,8 @@ public final class ModNetworking {
         registrar.playToClient(RecallAckPayload.TYPE, RecallAckPayload.STREAM_CODEC, (payload, context) ->
                 dev.joblessreincarnation.client.RecallSelectionRequests.acknowledge(payload.requestId()));
         registrar.playToServer(MoveSpellSlotPayload.TYPE, MoveSpellSlotPayload.STREAM_CODEC, (payload, context) -> {
-            if (context.player() instanceof ServerPlayer player) SpellCasting.moveSlot(player, payload.spell(), payload.slot(), payload.revision());
+            if (context.player() instanceof ServerPlayer player && !dev.joblessreincarnation.magic.GraduationStormCasting.active(player))
+                SpellCasting.moveSlot(player, payload.spell(), payload.slot(), payload.revision());
         });
         registrar.playToServer(DismissPayload.TYPE, DismissPayload.STREAM_CODEC, (payload, context) -> {
             if (context.player() instanceof ServerPlayer player) EarthWallDismantling.handle(player, payload);

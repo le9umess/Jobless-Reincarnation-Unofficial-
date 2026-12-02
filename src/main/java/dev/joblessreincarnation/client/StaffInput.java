@@ -6,30 +6,55 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
+import org.jetbrains.annotations.Nullable;
 
 /** Selection precedes vanilla release; H settles only after vanilla updates slots and movement. */
 public final class StaffInput {
     private static boolean awaitUseRelease;
+    @Nullable private static LocalPlayer trialUser;
+    private static ItemStack trialStaff = ItemStack.EMPTY;
+    private static int trialStaffSlot;
     public static boolean waitingForRelease() { return awaitUseRelease || JournalInput.waitingForFreshUse(); }
     public static void requireUseRelease() {
         if (Minecraft.getInstance().options.keyUse.isDown()) awaitUseRelease = true;
     }
+
+    private static void trackTrialUse(@Nullable LocalPlayer player) {
+        boolean usingStaff = player != null && player.isUsingItem() && player.getUsedItemHand() == InteractionHand.MAIN_HAND
+                && player.getUseItem().is(ModContent.TRAINING_STAFF.get());
+        if (trialUser != null && (player != trialUser || !usingStaff || player.getMainHandItem() != trialStaff
+                || player.getUseItem() != trialStaff || player.getInventory().selected != trialStaffSlot)) {
+            if (usingStaff && player == trialUser) player.stopUsingItem();
+            trialUser = null;
+            trialStaff = ItemStack.EMPTY;
+            requireUseRelease();
+            return;
+        }
+        if (trialUser == null && usingStaff && RecallSelectionRequests.confirmedSelection(player) != null) {
+            trialUser = player;
+            trialStaff = player.getUseItem();
+            trialStaffSlot = player.getInventory().selected;
+        }
+    }
+
     public static void beforeClientTick(ClientTickEvent.Pre event) {
         Minecraft minecraft = Minecraft.getInstance();
         var player = minecraft.player;
         boolean journal = JournalInput.beforeTick();
+        trackTrialUse(player);
+        if (!minecraft.options.keyUse.isDown()) awaitUseRelease = false;
         if (journal) {
             SpellRecall.drop();
             DismissInputState.beforeTick(false);
             return;
         }
         if (player == null) {
-            awaitUseRelease = false; SpellRecall.drop();
+            SpellRecall.drop();
             DismissInputState.beforeTick(false); return;
         }
-        if (!minecraft.options.keyUse.isDown()) awaitUseRelease = false;
         // Combat view: the player's look follows the crosshair before anything this tick reads it.
         dev.joblessreincarnation.client.combat.StaffAim.beforeTick(minecraft, player);
         boolean eligible = eligible(minecraft, player);
@@ -57,6 +82,7 @@ public final class StaffInput {
     public static void afterClientTick(ClientTickEvent.Post event) {
         DismissInputState.afterTick();
         LocalPlayer player = Minecraft.getInstance().player;
+        trackTrialUse(player);
         if (player == null) return;
         SpellRecall.afterTick(player);
         OvercastCue.afterTick(player);
@@ -64,6 +90,7 @@ public final class StaffInput {
     }
     public static void onInteraction(InputEvent.InteractionKeyMappingTriggered event) {
         Minecraft minecraft = Minecraft.getInstance();
+        if (event.isUseItem()) trackTrialUse(minecraft.player);
         if (event.isUseItem() && minecraft.player != null
                 && ((JournalInput.waitingForFreshUse() && SpellCasting.isMagicUse(minecraft.player.getMainHandItem()))
                 || ((awaitUseRelease || DismissInputState.blocksUse())

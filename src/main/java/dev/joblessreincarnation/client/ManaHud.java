@@ -48,7 +48,9 @@ public final class ManaHud {
         SpellCatalog active = chanting ? SpellCatalog.active(player) : null;
         SpellCatalog spell = holdingTome ? (stoneBook ? SpellCatalog.STONE_CANNON : mireBook ? SpellCatalog.MIRE : fireBook ? SpellCatalog.FIRE_BALL : healingBook ? SpellCatalog.HEALING : airBook ? SpellCatalog.AIR_BURST : earthBook ? SpellCatalog.EARTH_WALL : shieldBook ? SpellCatalog.WATER_SHIELD : SpellCatalog.WATER_BOLT)
                 : active == null ? SpellCatalog.selected(player) : active;
-        boolean showSpell = holdingTome || holdingStaff || studying || chanting;
+        // With the exam spell in hand the examinee's own chant bar speaks for it; this panel would name another spell.
+        boolean examInHand = (holdingStaff || chanting) && dev.joblessreincarnation.client.graduation.GraduationChantHud.examSpellSelected();
+        boolean showSpell = !examInHand && (holdingTome || holdingStaff || studying || chanting);
         Component heading = Component.empty(), detail = Component.empty(), hint = Component.empty(), placement = Component.empty();
         float progress = 0;
         int progressColor = switch (spell) {
@@ -275,7 +277,7 @@ public final class ManaHud {
         g.drawString(font,value,x,y,color,false);
     }
     /** A slim bronze-framed bar with quarter notches, in the spirit of the vanilla experience bar. */
-    static void bar(GuiGraphics g,int x,int y,int width,float progress,int color) {
+    public static void bar(GuiGraphics g,int x,int y,int width,float progress,int color) {
         g.fill(x,y,x+width,y+7,BRONZE);
         g.fill(x+1,y+1,x+width-1,y+6,TROUGH);
         int span=width-2;

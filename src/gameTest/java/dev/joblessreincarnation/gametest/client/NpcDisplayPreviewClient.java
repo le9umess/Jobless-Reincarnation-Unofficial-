@@ -38,7 +38,8 @@ public final class NpcDisplayPreviewClient {
     @EventBusSubscriber(modid = JoblessReincarnation.MOD_ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
     public static final class Renderers {
         @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers event) {
-            event.registerEntityRenderer(NpcDisplayRegistry.roxy(), RoxyRendering::create);
+            event.registerEntityRenderer(NpcDisplayRegistry.roxy(), context ->
+                    RoxyRendering.preview(context, (RoxyDisplayEntity e) -> RoxyDisplayEntity.CLIPS[e.clip()]));
         }
         private Renderers() {}
     }

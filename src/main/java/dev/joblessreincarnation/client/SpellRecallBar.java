@@ -5,6 +5,8 @@ import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.magic.CastingData;
 import dev.joblessreincarnation.magic.ManaDepletion;
 import dev.joblessreincarnation.magic.SpellCatalog;
+import dev.joblessreincarnation.network.GraduationRecallSlots;
+import dev.joblessreincarnation.network.GraduationStudentPayload;
 import dev.joblessreincarnation.registry.ModAttachments;
 import dev.joblessreincarnation.registry.ModContent;
 import net.minecraft.client.DeltaTracker;
@@ -23,6 +25,8 @@ import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
  */
 public final class SpellRecallBar {
     private static final ResourceLocation PLATE = sprite("plate"), SOCKET = sprite("spell_socket");
+    private static final ResourceLocation STORM_ICON = ResourceLocation.fromNamespaceAndPath(
+            JoblessReincarnation.MOD_ID, "textures/effect/graduation/storm_cloud.png");
     private static final int BAR_WIDTH = 182, BAR_HEIGHT = 22, CELL = 20, LABEL_HEIGHT = 15;
     private static final int TEXT = 0xFFF2E7CD, KEY_EMPTY = 0xFF8D8778, CURRENT = 0xFFE8C27A, BROWSED = 0xFFFFF2C4, DIM = 0x99060A12, COOLING = 0x66FFFFFF;
 
@@ -44,34 +48,55 @@ public final class SpellRecallBar {
         if (!SpellRecall.open() || player == null || minecraft.options.hideGui) return;
         Font font = minecraft.font;
         int barX = graphics.guiWidth() / 2 - BAR_WIDTH / 2, barY = graphics.guiHeight() - BAR_HEIGHT;
-        SpellCatalog current = SpellCatalog.selected(player);
+        var trial = RecallSelectionRequests.student(player);
+        ResourceLocation current = trial == null ? SpellCatalog.selected(player).id() : trial.selected();
+        int trialSlot = trial == null ? -1 : trial.trialSlot();
+        boolean formed = trial != null && (trial.phase() == GraduationStudentPayload.Phase.FEEDING
+                || RecallSelectionRequests.resumable(trial, player.level().getGameTime()));
+        int openingCost = trial == null ? 0 : trial.openingCost();
         int browsed = SpellRecall.browsed();
+        ResourceLocation highlighted = null;
         var mana = player.getData(ModAttachments.MANA);
         float cooling = player.getCooldowns().getCooldownPercent(ModContent.TRAINING_STAFF.get(), delta.getGameTimeDeltaPartialTick(false));
         RenderSystem.enableBlend();
         graphics.blitSprite(PLATE, barX - 2, barY - 1, BAR_WIDTH + 4, BAR_HEIGHT + 1);
         for (int slot = 0; slot < CastingData.SLOT_COUNT; slot++) {
             int x = barX + 1 + slot * CELL, y = barY + 1;
-            SpellCatalog spell = SpellRecall.spellAt(player, slot);
-            if (spell == null) graphics.setColor(1.0F, 1.0F, 1.0F, 0.38F);
+            ResourceLocation id = GraduationRecallSlots.spellAt(player, trialSlot, slot);
+            if (slot == browsed) highlighted = id;
+            SpellCatalog spell = SpellCatalog.byId(id);
+            boolean storm = GraduationRecallSlots.TRIAL_SPELL.equals(id);
+            if (id == null) graphics.setColor(1.0F, 1.0F, 1.0F, 0.38F);
             graphics.blitSprite(SOCKET, x, y, CELL, CELL);
             graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
-            if (spell != null) {
-                ManaHud.spellIcon(graphics, spell, x + 4, y + 5);
+            if (storm || spell != null) {
+                if (storm) graphics.blit(STORM_ICON, x + 4, y + 5, 12, 10, 0, 0, 256, 256, 256, 256);
+                else ManaHud.spellIcon(graphics, spell, x + 4, y + 5);
                 // Still choosable; it just cannot be paid for right now.
-                if (!player.getAbilities().instabuild && mana.mana() < spell.manaCost(0.0F)) graphics.fill(x + 4, y + 4, x + 16, y + 16, DIM);
+                boolean shortfall = storm ? !formed && mana.mana() < openingCost
+                        : !player.getAbilities().instabuild && mana.mana() < spell.manaCost(0.0F);
+                if (shortfall) graphics.fill(x + 4, y + 4, x + 16, y + 16, DIM);
                 // A crack: this one can still be forced, at a price.
-                if (ManaDepletion.canOvercast(player, spell)) for (int[] at : CRACK_PIXELS) graphics.fill(x + at[0], y + at[1], x + at[0] + 1, y + at[1] + 1, CRACK);
+                if (spell != null && ManaDepletion.canOvercast(player, spell)) for (int[] at : CRACK_PIXELS) graphics.fill(x + at[0], y + at[1], x + at[0] + 1, y + at[1] + 1, CRACK);
                 if (cooling > 0.0F) graphics.fill(x + 4, y + 4 + (int) (12 * (1.0F - cooling)), x + 16, y + 16, COOLING);
             }
             String key = minecraft.options.keyHotbarSlots[slot].getTranslatedKeyMessage().getString();
             if (font.width(key) > CELL - 2) key = font.plainSubstrByWidth(key, CELL - 2);
-            graphics.drawString(font, key, x + CELL - 1 - font.width(key), y + CELL - 10, spell != null ? TEXT : KEY_EMPTY, true);
-            if (spell == current) graphics.fill(x + 3, y + CELL - 2, x + CELL - 3, y + CELL, CURRENT);
+            graphics.drawString(font, key, x + CELL - 1 - font.width(key), y + CELL - 10, id != null ? TEXT : KEY_EMPTY, true);
+            if (current.equals(id)) graphics.fill(x + 3, y + CELL - 2, x + CELL - 3, y + CELL, CURRENT);
             if (slot == browsed) graphics.renderOutline(x - 1, y - 1, CELL + 2, CELL + 2, BROWSED);
         }
-        SpellCatalog named = browsed >= 0 && SpellRecall.spellAt(player, browsed) != null ? SpellRecall.spellAt(player, browsed) : current;
-        Component label = Component.translatable("hud.jobless_reincarnation.recall_label", named.title(), named.manaCost(0.0F));
+        ResourceLocation named = highlighted == null ? current : highlighted;
+        Component label;
+        if (GraduationRecallSlots.TRIAL_SPELL.equals(named)) {
+            Component title = Component.translatable("spell.jobless_reincarnation.cumulonimbus");
+            label = formed ? Component.translatable("hud.jobless_reincarnation.graduation.recall_resume", title)
+                    : Component.translatable("hud.jobless_reincarnation.graduation.recall_open", title, openingCost);
+        } else {
+            SpellCatalog spell = SpellCatalog.byId(named);
+            label = spell == null ? Component.empty()
+                    : Component.translatable("hud.jobless_reincarnation.recall_label", spell.title(), spell.manaCost(0.0F));
+        }
         int width = font.width(label) + 12, labelX = barX + BAR_WIDTH + 4, labelY = barY + 3;
         // Beside the bar when there is room; otherwise above whatever the status rows reach this frame.
         if (labelX + width > graphics.guiWidth() - 2) {

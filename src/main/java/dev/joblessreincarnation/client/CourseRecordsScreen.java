@@ -1,14 +1,19 @@
 package dev.joblessreincarnation.client;
 
+import dev.joblessreincarnation.client.graduation.GraduationInviteScreen;
+import dev.joblessreincarnation.client.dialogue.NpcDialogueClient;
 import dev.joblessreincarnation.network.CourseRecordsRequestPayload;
 import dev.joblessreincarnation.network.CourseRecordsResponsePayload;
+import dev.joblessreincarnation.network.GraduationAnswerPayload;
+import dev.joblessreincarnation.network.GraduationAnswerPayload.Action;
+import dev.joblessreincarnation.npc.GraduationView;
 import dev.joblessreincarnation.training.CourseRecordSnapshot;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.events.GuiEventListener;
@@ -21,32 +26,47 @@ import net.minecraft.util.FormattedCharSequence;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
-/**
- * Read-only views of the player's lessons. The server is authoritative; this screen never
- * starts, recognizes, claims, or duplicates a course.
- */
+/** The player's course records and graduation appointment, as reported by the server. */
 public final class CourseRecordsScreen extends Screen {
     private static final String KEY = "screen.jobless_reincarnation.journal.courses.";
     private static final int INK = 0x493D2F;
     private static final int MUTED = 0x77654E;
     private static final int ACCENT = 0x36798D;
     private static final int GREEN = 0x527854;
-    private static final int ROW_HEIGHT = 34;
+    private static final int WARNING = 0x834622;
     private static final int ROW_GAP = 4;
     private static int nextNonce;
     private static CourseRecordsScreen activeScreen;
 
     private final LocalPlayer owner;
     private final ClientLevel world;
-    private final EnumMap<CourseRecordSnapshot.Course, CourseRow> rows = new EnumMap<>(CourseRecordSnapshot.Course.class);
+    private final EnumMap<Page, CourseRow> rows = new EnumMap<>(Page.class);
     private final List<DetailLine> detailLines = new ArrayList<>();
-    private CourseRecordSnapshot.Course browsed = CourseRecordSnapshot.Course.WATER_BOLT;
-    private CourseRecordsResponsePayload response;
-    private int requestNonce;
-    private int pendingTicks;
+    private Page browsed = Page.WATER_BOLT;
+    private final CourseNotesSync sync = new CourseNotesSync();
+    private int requestedInviteId;
+    private Bounds openButtonBounds;
+    private boolean openingGraduation;
     private int left, top, panelWidth, panelHeight, bodyTop, bodyBottom, navX, navWidth, detailX, detailWidth;
-    private int navScroll, maximumNavScroll, scroll, maximumScroll;
-    private Button refreshButton, backButton, doneButton;
+    private int rowHeight, navScroll, maximumNavScroll, scroll, maximumScroll;
+    private Button refreshButton, backButton, doneButton, graduationButton;
+
+    private enum Page {
+        WATER_BOLT("water"), FIRE_BALL("fire"), SWORD("sword"), ICICLE_FIELD("icicle"), GRADUATION("graduation");
+
+        final String key;
+        Page(String key) { this.key = key; }
+        Component title() { return text(key + ".title"); }
+    }
+
+    private enum AppointmentButton {
+        OPEN("open_invite", Action.REINVITE), ACCEPT("accept", Action.ACCEPT),
+        RESCHEDULE("reinvite", Action.ACCEPT), CONTINUE("reinvite", Action.REBOOK), CANCEL("cancel", Action.CANCEL);
+
+        final String key;
+        final Action action;
+        AppointmentButton(String key, Action action) { this.key = key; this.action = action; }
+    }
 
     public CourseRecordsScreen() {
         super(text("title"));
@@ -66,24 +86,29 @@ public final class CourseRecordsScreen extends Screen {
         navWidth = Math.min(132, Math.max(100, panelWidth / 3 - 6));
         detailX = left + navWidth + 26;
         detailWidth = panelWidth - navWidth - 38;
-        maximumNavScroll = Math.max(0, CourseRecordSnapshot.Course.values().length * ROW_HEIGHT
-                + (CourseRecordSnapshot.Course.values().length - 1) * ROW_GAP - (bodyBottom - bodyTop));
+        int pages = Page.values().length;
+        rowHeight = Math.clamp((bodyBottom - bodyTop - (pages - 1) * ROW_GAP) / pages, 24, 34);
+        maximumNavScroll = Math.max(0, pages * (rowHeight + ROW_GAP) - ROW_GAP - (bodyBottom - bodyTop));
         navScroll = Math.clamp(navScroll, 0, maximumNavScroll);
         rows.clear();
-        for (CourseRecordSnapshot.Course course : CourseRecordSnapshot.Course.values()) {
+        for (Page course : Page.values()) {
             CourseRow row = new CourseRow(course, navX,
-                    bodyTop + course.ordinal() * (ROW_HEIGHT + ROW_GAP) - navScroll, navWidth, ROW_HEIGHT);
+                    bodyTop + course.ordinal() * (rowHeight + ROW_GAP) - navScroll, navWidth, rowHeight);
             rows.put(course, addWidget(row));
         }
+        graduationButton = addRenderableWidget(Button.builder(Component.empty(), button -> answerGraduation())
+                .bounds(detailX, bodyBottom - 20, Math.min(112, detailWidth), 20).build());
         int buttonY = top + panelHeight - 42;
         backButton = addRenderableWidget(Button.builder(text("back"), button -> openSpells())
                 .bounds(left + 12, buttonY, 92, 20).build());
-        refreshButton = addRenderableWidget(Button.builder(text("refresh"), button -> requestSnapshot())
+        refreshButton = addRenderableWidget(Button.builder(text("refresh"), button -> requestSnapshot(false))
                 .bounds(left + 110, buttonY, 92, 20).build());
         doneButton = addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose())
                 .bounds(left + panelWidth - 76, buttonY, 64, 20).build());
+        boolean resizing = activeScreen == this;
         activeScreen = this;
-        requestSnapshot();
+        if (resizing) refreshRowsAndDetails();
+        else requestSnapshot(false);
         setInitialFocus(rows.get(browsed));
         ensureNavVisible(rows.get(browsed));
     }
@@ -91,30 +116,50 @@ public final class CourseRecordsScreen extends Screen {
     public static void receive(CourseRecordsResponsePayload payload) {
         CourseRecordsScreen screen = activeScreen;
         if (screen == null || screen.minecraft == null || screen.minecraft.screen != screen
-                || screen.requestNonce != payload.nonce() || !screen.validOwner()) return;
-        screen.response = payload;
-        screen.pendingTicks = 0;
-        screen.rebuildDetails();
-        for (CourseRow row : screen.rows.values()) row.refresh();
+                || !screen.validOwner() || !screen.sync.receive(payload)) return;
+        screen.openingGraduation = false;
+        GraduationInviteScreen.observe(screen.owner, payload.graduation());
+        NpcDialogueClient.observeGraduation(payload.graduation());
+        screen.refreshRowsAndDetails();
     }
 
-    private void requestSnapshot() {
+    public static void treeNoticeChanged() {
+        var screen = activeScreen;
+        if (screen == null || !screen.validOwner() || screen.minecraft.screen != screen) return;
+        // Supersede any read sent before the private notice. Its stage may still describe the walk.
+        screen.requestSnapshot(true);
+        screen.refreshRowsAndDetails();
+    }
+
+    private void requestSnapshot(boolean keepVisible) {
         if (!validOwner()) return;
-        requestNonce = ++nextNonce;
-        if (requestNonce == 0) requestNonce = ++nextNonce;
-        response = null;
-        pendingTicks = 0;
+        boolean wasOverdue = sync.overdue();
+        sync.request(allocateNonce(), keepVisible);
+        if (!keepVisible || wasOverdue) refreshRowsAndDetails();
+        PacketDistributor.sendToServer(new CourseRecordsRequestPayload(sync.nonce()));
+    }
+
+    private static int allocateNonce() {
+        if (++nextNonce == 0) nextNonce++;
+        return nextNonce;
+    }
+
+    private void refreshRowsAndDetails() {
         rebuildDetails();
         for (CourseRow row : rows.values()) row.refresh();
-        PacketDistributor.sendToServer(new CourseRecordsRequestPayload(requestNonce));
     }
 
     private boolean validOwner() {
         return minecraft != null && owner != null && minecraft.player == owner && minecraft.level == world
-                && owner.isAlive() && !owner.isSpectator();
+                && owner.isAlive() && !owner.isRemoved() && !owner.isSpectator();
     }
 
-    private boolean ready() { return response != null; }
+    private boolean ready() { return sync.latest() != null; }
+
+    @Override
+    public Component getNarrationMessage() {
+        return sync.overdue() ? title.copy().append("\n").append(text("failed")) : super.getNarrationMessage();
+    }
 
     @Override
     public boolean isPauseScreen() { return false; }
@@ -125,15 +170,21 @@ public final class CourseRecordsScreen extends Screen {
             onClose();
             return;
         }
-        if (!ready() && ++pendingTicks > 100) {
-            pendingTicks = 101;
-            rebuildDetails();
+        switch (sync.tick()) {
+            case WAIT -> {}
+            case REFRESH -> requestSnapshot(true);
+            case RETRY -> {
+                // Keep the last snapshot and nonce. A delayed first reply and a retry can each complete the read.
+                refreshRowsAndDetails();
+                PacketDistributor.sendToServer(new CourseRecordsRequestPayload(sync.nonce()));
+            }
         }
     }
 
     @Override
     public void removed() {
         if (activeScreen == this) activeScreen = null;
+        requestedInviteId = 0;
         if (minecraft == null || !(minecraft.screen instanceof MagicJournalScreen)) JournalInput.closing();
         super.removed();
     }
@@ -142,9 +193,18 @@ public final class CourseRecordsScreen extends Screen {
         if (minecraft != null) minecraft.setScreen(new MagicJournalScreen());
     }
 
-    private void browse(CourseRecordSnapshot.Course course) {
+    private void browse(Page course) {
         if (!ready()) return;
+        boolean enteringGraduation = course == Page.GRADUATION && browsed != course;
         browsed = course;
+        if (course != Page.GRADUATION) {
+            requestedInviteId = 0;
+            openingGraduation = false;
+        }
+        if (enteringGraduation) {
+            openingGraduation = true;
+            requestSnapshot(true);
+        }
         scroll = 0;
         rebuildDetails();
     }
@@ -158,40 +218,68 @@ public final class CourseRecordsScreen extends Screen {
     private void setNavScroll(int value) {
         navScroll = Math.clamp(value, 0, maximumNavScroll);
         for (CourseRow row : rows.values())
-            row.setY(bodyTop + row.course.ordinal() * (ROW_HEIGHT + ROW_GAP) - navScroll);
+            row.setY(bodyTop + row.course.ordinal() * (rowHeight + ROW_GAP) - navScroll);
     }
 
     private void ensureNavVisible(CourseRow row) {
         if (row == null) return;
-        int rowTop = row.course.ordinal() * (ROW_HEIGHT + ROW_GAP);
+        int rowTop = row.course.ordinal() * (rowHeight + ROW_GAP);
         int viewportHeight = bodyBottom - bodyTop;
         if (rowTop < navScroll) setNavScroll(rowTop);
-        else if (rowTop + ROW_HEIGHT > navScroll + viewportHeight)
-            setNavScroll(rowTop + ROW_HEIGHT - viewportHeight);
+        else if (rowTop + rowHeight > navScroll + viewportHeight)
+            setNavScroll(rowTop + rowHeight - viewportHeight);
     }
 
     private boolean inNavigation(double mouseX, double mouseY) {
         return mouseX >= navX && mouseX < navX + navWidth + 6 && mouseY >= bodyTop && mouseY < bodyBottom;
     }
 
-    private CourseRecordSnapshot current() {
-        if (response == null) return null;
-        return switch (browsed) {
+    private CourseRecordSnapshot lesson(Page page) {
+        CourseRecordsResponsePayload response = sync.latest();
+        return switch (page) {
             case WATER_BOLT -> response.water();
             case FIRE_BALL -> response.fire();
             case SWORD -> response.sword();
             case ICICLE_FIELD -> response.icicle();
+            case GRADUATION -> throw new IllegalArgumentException("Graduation has its own appointment record");
         };
     }
 
     private void rebuildDetails() {
         detailLines.clear();
+        AppointmentButton choice = appointmentButton();
+        graduationButton.visible = choice != null && !openingGraduation;
+        graduationButton.active = graduationButton.visible && !sync.overdue();
+        if (choice != null) {
+            graduationButton.setMessage(text("graduation.button." + choice.key));
+        } else if (getFocused() == graduationButton) {
+            setFocused(rows.get(browsed));
+        }
         int y = 0;
         if (!validOwner()) y = addDetail(text("failed"), MUTED, y);
-        else if (!ready()) y = addDetail(text(pendingTicks > 100 ? "failed" : "loading"), MUTED, y);
-        else {
-            CourseRecordSnapshot record = current();
-            y = addDetail(courseTitle(record.course()), INK, y) + 4;
+        else if (!ready() || openingGraduation && !sync.overdue())
+            y = addDetail(text(sync.overdue() ? "failed" : "loading"), MUTED, y);
+        else if (browsed == Page.GRADUATION) {
+            GraduationView view = sync.latest().graduation();
+            String stage = graduationStage(view.stage());
+            y = addDetail(browsed.title(), INK, y) + 4;
+            y = addDetail(text("status", graduationStatus(view)), ACCENT, y) + 6;
+            var tree = NpcDialogueClient.waitingTree(view);
+            if (tree != null)
+                y = addDetail(text("graduation.next.waiting_at_tree", tree.getX(), tree.getY(), tree.getZ()), MUTED, y);
+            else if (view.stage() == GraduationView.Stage.BOOKED || view.stage() == GraduationView.Stage.RETURNING_BOOKED)
+                y = addDetail(text("graduation.next.2", view.dayLabel()), MUTED, y);
+            else if (view.stage() == GraduationView.Stage.MET_UNAVAILABLE)
+                y = addDetail(text("graduation.next.no_teacher"), MUTED, y);
+            else if (view.stage() == GraduationView.Stage.RETURNING_REBOOK)
+                y = addDetail(text("graduation.next.met_rebook"), MUTED, y);
+            else
+                y = addDetail(text("graduation.next." + stage), MUTED, y);
+            if (view.teacherReturning())
+                y = addDetail(text("graduation.next.returning"), MUTED, y + 3);
+        } else {
+            CourseRecordSnapshot record = lesson(browsed);
+            y = addDetail(browsed.title(), INK, y) + 4;
             y = addDetail(text("status", statusComponent(record)), ACCENT, y) + 6;
             switch (record.course()) {
                 case WATER_BOLT -> y = waterDetails(record, y);
@@ -206,9 +294,86 @@ public final class CourseRecordsScreen extends Screen {
             y += 5;
             y = addDetail(text("note"), MUTED, y);
         }
-        maximumScroll = Math.max(0, y - (bodyBottom - bodyTop));
+        maximumScroll = Math.max(0, y - (detailBottom() - bodyTop));
         scroll = Math.clamp(scroll, 0, maximumScroll);
     }
+
+    private int detailBottom() {
+        return graduationButton.visible ? graduationButton.getY() - 4 : bodyBottom;
+    }
+
+    private static String graduationStage(GraduationView.Stage stage) {
+        return switch (stage) {
+            case UNAVAILABLE -> "unavailable";
+            case NO_TEACHER -> "no_teacher";
+            case CALENDAR_UNAVAILABLE -> "calendar_unavailable";
+            case LOCKED -> "0";
+            case READY -> "ready";
+            case INVITED -> "1";
+            case POSTPONED -> "postponed";
+            case BOOKED -> "2";
+            case WAIT_DAWN -> "before_dawn";
+            case AT_HOME -> "at_home";
+            case EN_ROUTE -> "on_way";
+            case DELAYED -> "delayed";
+            case AT_GATE -> "3";
+            case LAPSED -> "4";
+            case TEACHER_LATE -> "5";
+            case MET, MET_UNAVAILABLE -> "6";
+            case MET_REBOOK -> "met_rebook";
+            case EXCURSION -> "excursion";
+            case READY_TO_DEMO -> "ready_to_demo";
+            case DEMONSTRATING -> "demonstrating";
+            case RETURNING, RETURNING_BOOKED, RETURNING_REBOOK -> "returning";
+            case DEMONSTRATION_SEEN -> "demonstration_seen";
+            case EXAMINING -> "examining";
+            case GIFT_PENDING -> "gift_pending";
+            case PASSED -> "passed";
+        };
+    }
+
+    private static Component graduationStatus(GraduationView view) {
+        if (NpcDialogueClient.waitingTree(view) != null) return text("graduation.stage.waiting_at_tree");
+        // No compatible village shares the closed title with LOCKED, and has a different next step.
+        String status = view.stage() == GraduationView.Stage.UNAVAILABLE ? "0" : graduationStage(view.stage());
+        return text("graduation.stage." + status);
+    }
+
+    private AppointmentButton appointmentButton() {
+        if (browsed != Page.GRADUATION || !ready()) return null;
+        return switch (sync.latest().graduation().stage()) {
+            case INVITED -> AppointmentButton.OPEN;
+            case POSTPONED -> AppointmentButton.ACCEPT;
+            case LAPSED, TEACHER_LATE -> AppointmentButton.RESCHEDULE;
+            case MET_REBOOK, DEMONSTRATION_SEEN, RETURNING_REBOOK -> AppointmentButton.CONTINUE;
+            case BOOKED, WAIT_DAWN, AT_HOME, EN_ROUTE, DELAYED, AT_GATE, RETURNING_BOOKED -> AppointmentButton.CANCEL;
+            default -> null;
+        };
+    }
+
+    private void answerGraduation() {
+        AppointmentButton choice = appointmentButton();
+        if (choice == null || !graduationButton.active || !validOwner() || minecraft.screen != this
+                || !sync.beginAction(Util.getMillis())) return;
+        long revision = sync.latest().graduation().revision();
+        requestedInviteId = choice == AppointmentButton.OPEN ? allocateNonce() : 0;
+        if (choice == AppointmentButton.OPEN) openButtonBounds = bounds(graduationButton);
+        PacketDistributor.sendToServer(new GraduationAnswerPayload(choice.action, revision, requestedInviteId));
+        // Both packets use the same ordered connection. The reply includes the actual state even after a stale action.
+        requestSnapshot(false);
+    }
+
+    public int inviteRequestId() {
+        return validOwner() && browsed == Page.GRADUATION ? requestedInviteId : 0;
+    }
+
+    public boolean repeatsOpenClick(double x, double y) {
+        Bounds b = openButtonBounds;
+        return b != null && sync.guardingDoubleClick(Util.getMillis())
+                && x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height;
+    }
+
+    public void returningFromInvite() { sync.guardAfterAction(Util.getMillis()); }
 
     private int waterDetails(CourseRecordSnapshot record, int y) {
         y = fact(y, "learned", record.stage() != 0);
@@ -291,17 +456,12 @@ public final class CourseRecordsScreen extends Screen {
         };
     }
 
-    private Component courseTitle(CourseRecordSnapshot.Course course) {
-        return text(course == CourseRecordSnapshot.Course.ICICLE_FIELD ? "icicle.title" : course == CourseRecordSnapshot.Course.WATER_BOLT ? "water.title"
-                : course == CourseRecordSnapshot.Course.FIRE_BALL ? "fire.title" : "sword.title");
-    }
-
     private Component statusComponent(CourseRecordSnapshot record) {
         return text(statusKey(record));
     }
 
     private int addDetail(Component component, int color, int y) {
-        for (FormattedCharSequence line : font.split(component, Math.max(20, detailWidth - 10))) {
+        for (FormattedCharSequence line : JournalText.split(font.getSplitter(), component, Math.max(20, detailWidth - 10))) {
             detailLines.add(new DetailLine(line, y, color));
             y += 11;
         }
@@ -310,7 +470,7 @@ public final class CourseRecordsScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        rebuildDetails();
+        if (!validOwner() || !owner.connection.getConnection().isConnected()) return;
         super.render(graphics, mouseX, mouseY, partialTick);
         graphics.enableScissor(navX, bodyTop, navX + navWidth, bodyBottom);
         for (CourseRow row : rows.values()) row.render(graphics, mouseX, mouseY, partialTick);
@@ -318,23 +478,26 @@ public final class CourseRecordsScreen extends Screen {
         graphics.drawString(font, title, left + 15, top + 15, INK, false);
         Component mode = text("subtitle");
         graphics.drawString(font, mode, left + panelWidth - 15 - font.width(mode), top + 15, MUTED, false);
-        graphics.enableScissor(detailX, bodyTop, detailX + detailWidth, bodyBottom);
+        if (sync.overdue() && ready())
+            graphics.drawString(font, text("failed"), left + 15, top + panelHeight - 19, WARNING, false);
+        int bottom = detailBottom();
+        graphics.enableScissor(detailX, bodyTop, detailX + detailWidth, bottom);
         for (DetailLine line : detailLines) {
             int y = bodyTop + line.y - scroll;
-            if (y + font.lineHeight > bodyTop && y < bodyBottom)
+            if (y + font.lineHeight > bodyTop && y < bottom)
                 graphics.drawString(font, line.text, detailX, y, line.color, false);
         }
         graphics.disableScissor();
-        drawScrollbar(graphics, navX + navWidth + 3, navScroll, maximumNavScroll);
-        drawScrollbar(graphics, detailX + detailWidth - 4, scroll, maximumScroll);
+        drawScrollbar(graphics, navX + navWidth + 3, bodyBottom, navScroll, maximumNavScroll);
+        drawScrollbar(graphics, detailX + detailWidth - 4, bottom, scroll, maximumScroll);
     }
 
-    private void drawScrollbar(GuiGraphics graphics, int x, int value, int maximum) {
+    private void drawScrollbar(GuiGraphics graphics, int x, int bottom, int value, int maximum) {
         if (maximum <= 0) return;
-        int trackHeight = bodyBottom - bodyTop;
+        int trackHeight = bottom - bodyTop;
         int thumb = Math.max(12, trackHeight * trackHeight / (trackHeight + maximum));
         int thumbY = bodyTop + (trackHeight - thumb) * value / maximum;
-        graphics.fill(x, bodyTop, x + 2, bodyBottom, 0xFFCFBC99);
+        graphics.fill(x, bodyTop, x + 2, bottom, 0xFFCFBC99);
         graphics.fill(x, thumbY, x + 2, thumbY + thumb, 0xFF8C7554);
     }
 
@@ -353,7 +516,7 @@ public final class CourseRecordsScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (inNavigation(mouseX, mouseY)) {
-            setNavScroll(navScroll - (int) Math.round(scrollY * (ROW_HEIGHT + ROW_GAP)));
+            setNavScroll(navScroll - (int) Math.round(scrollY * (rowHeight + ROW_GAP)));
             return true;
         }
         if (mouseX >= detailX && mouseX < detailX + detailWidth && mouseY >= bodyTop && mouseY < bodyBottom) {
@@ -366,7 +529,7 @@ public final class CourseRecordsScreen extends Screen {
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (keyCode == GLFW.GLFW_KEY_PAGE_DOWN || keyCode == GLFW.GLFW_KEY_PAGE_UP) {
-            int step = Math.max(11, bodyBottom - bodyTop - 11);
+            int step = Math.max(11, detailBottom() - bodyTop - 11);
             scroll = Math.clamp(scroll + (keyCode == GLFW.GLFW_KEY_PAGE_DOWN ? step : -step), 0, maximumScroll);
             return true;
         }
@@ -378,11 +541,11 @@ public final class CourseRecordsScreen extends Screen {
     }
 
     public record Bounds(int x, int y, int width, int height) {}
-    public Bounds courseBounds(CourseRecordSnapshot.Course course) { return bounds(rows.get(course)); }
+    public Bounds courseBounds(CourseRecordSnapshot.Course course) { return bounds(rows.get(Page.valueOf(course.name()))); }
     public Bounds refreshBounds() { return bounds(refreshButton); }
     public Bounds backBounds() { return bounds(backButton); }
     public Bounds doneBounds() { return bounds(doneButton); }
-    public boolean hasResponse() { return response != null; }
+    public boolean hasResponse() { return ready(); }
     public int detailScroll() { return scroll; }
     public int maxDetailScroll() { return maximumScroll; }
 
@@ -394,11 +557,10 @@ public final class CourseRecordsScreen extends Screen {
     private record DetailLine(FormattedCharSequence text, int y, int color) {}
 
     private final class CourseRow extends Button {
-        private final CourseRecordSnapshot.Course course;
+        private final Page course;
         private Component stage = text("loading");
-        private boolean current;
 
-        CourseRow(CourseRecordSnapshot.Course course, int x, int y, int width, int height) {
+        CourseRow(Page course, int x, int y, int width, int height) {
             super(x, y, width, height, Component.empty(), ignored -> browse(course), DEFAULT_NARRATION);
             this.course = course;
             refresh();
@@ -406,16 +568,17 @@ public final class CourseRecordsScreen extends Screen {
 
         void refresh() {
             active = ready();
-            CourseRecordSnapshot record = response == null ? null : switch (course) {
-                case WATER_BOLT -> response.water();
-                case FIRE_BALL -> response.fire();
-                case SWORD -> response.sword();
-            case ICICLE_FIELD -> response.icicle();
-            };
-            stage = record == null ? text(pendingTicks > 100 ? "failed" : "loading")
-                    : text("status", statusComponent(record));
-            current = course == browsed;
-            setMessage(text("row", courseTitle(course), stage));
+            if (!ready()) stage = text(sync.overdue() ? "failed" : "loading");
+            else if (course == Page.GRADUATION)
+                stage = text("status", graduationStatus(sync.latest().graduation()));
+            else stage = text("status", statusComponent(lesson(course)));
+            Component summary = text("row", course.title(), stage);
+            if (sync.overdue()) {
+                // The tooltip and narrator retain the last confirmed status alongside the timeout.
+                stage = text("sync_failed");
+                if (ready()) summary = summary.copy().append("\n").append(stage);
+            }
+            setMessage(summary);
             setTooltip(Tooltip.create(getMessage()));
         }
 
@@ -434,16 +597,18 @@ public final class CourseRecordsScreen extends Screen {
             int x = getX(), y = getY();
             boolean intersects = y < bodyBottom && y + getHeight() > bodyTop;
             if (!intersects) return;
+            boolean current = course == browsed;
             int edge = isFocused() ? 0xFF36798D : current ? 0xFF90764E : 0xFFD3BD97;
             graphics.fill(x, y, x + getWidth(), y + getHeight(), edge);
             graphics.fill(x + 1, y + 1, x + getWidth() - 1, y + getHeight() - 1,
                     isHoveredOrFocused() ? 0xFFF4E5C5 : current ? 0xFFF9ECCF : 0xFFE9D9B7);
             if (current) graphics.fill(x + 1, y + 1, x + 3, y + getHeight() - 1, GREEN);
-            int textX = x + 8;
-            renderScrollingString(graphics, font, courseTitle(course), textX, y + 5,
-                    x + getWidth() - 8, y + 16, active ? INK : MUTED);
-            renderScrollingString(graphics, font, stage, textX, y + 18,
-                    x + getWidth() - 8, y + 29, MUTED);
+            int textX = x + 8, textY = y + (getHeight() - 24) / 2;
+            boolean stale = sync.overdue();
+            renderScrollingString(graphics, font, course.title(), textX, textY,
+                    x + getWidth() - 8, textY + 11, active ? INK : MUTED);
+            renderScrollingString(graphics, font, stage, textX, textY + 12,
+                    x + getWidth() - 8, textY + 23, stale ? WARNING : MUTED);
         }
     }
 }

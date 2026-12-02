@@ -19,6 +19,11 @@ public final class HudConfig {
             .translation("jobless_reincarnation.configuration.combatView")
             .define("combatView", true);
 
+    public static final ModConfigSpec.IntValue DIALOGUE_CHARACTERS_PER_SECOND = BUILDER
+            .comment("Number of characters per second when NPC dialogue appears.")
+            .translation("jobless_reincarnation.configuration.dialogueCharactersPerSecond")
+            .defineInRange("dialogueCharactersPerSecond", 25, 5, 100);
+
     public static final ModConfigSpec SPEC = BUILDER.build();
 
     private HudConfig() {}

@@ -71,7 +71,7 @@ public final class EarthWallDismantling {
                 && !player.isUsingItem() && SpellCatalog.active(player) == null && !player.isShiftKeyDown()
                 && player.containerMenu == player.inventoryMenu
                 && player.getMainHandItem().is(ModContent.TRAINING_STAFF.get())
-                && SpellCatalog.selected(player) == SpellCatalog.EARTH_WALL && SpellCatalog.EARTH_WALL.knows(player);
+                && SpellCatalog.EARTH_WALL.id().equals(GraduationStormCasting.effectiveSelection(player)) && SpellCatalog.EARTH_WALL.knows(player);
     }
     private static boolean matches(ServerPlayer player, Session session) {
         return eligible(player) && session.wand == player.getMainHandItem()

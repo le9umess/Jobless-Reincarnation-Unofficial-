@@ -2,6 +2,8 @@ package dev.joblessreincarnation.network;
 
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.npc.FireTutorGuidance;
+import dev.joblessreincarnation.npc.GraduationExam;
+import dev.joblessreincarnation.npc.GraduationView;
 import dev.joblessreincarnation.npc.TutorGuidance;
 import dev.joblessreincarnation.registry.ModAttachments;
 import dev.joblessreincarnation.training.CourseRecordSnapshot;
@@ -22,10 +24,16 @@ public record CourseRecordsResponsePayload(
         CourseRecordSnapshot water,
         CourseRecordSnapshot fire,
         CourseRecordSnapshot sword,
-        CourseRecordSnapshot icicle
+        CourseRecordSnapshot icicle,
+        GraduationView graduation
 ) implements CustomPacketPayload {
     public CourseRecordsResponsePayload(int nonce,CourseRecordSnapshot water,CourseRecordSnapshot fire,CourseRecordSnapshot sword) {
         this(nonce,water,fire,sword,new CourseRecordSnapshot(CourseRecordSnapshot.Course.ICICLE_FIELD,0,0,6,0,1,false,false));
+    }
+
+    public CourseRecordsResponsePayload(int nonce, CourseRecordSnapshot water, CourseRecordSnapshot fire,
+                                       CourseRecordSnapshot sword, CourseRecordSnapshot icicle) {
+        this(nonce, water, fire, sword, icicle, new GraduationView(GraduationView.Stage.UNAVAILABLE, 0, -1, 0));
     }
     public static final Type<CourseRecordsResponsePayload> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "course_records_response"));
@@ -38,12 +46,14 @@ public record CourseRecordsResponsePayload(
                         CourseRecordSnapshot.STREAM_CODEC.encode(buffer, value.fire());
                         CourseRecordSnapshot.STREAM_CODEC.encode(buffer, value.sword());
                         CourseRecordSnapshot.STREAM_CODEC.encode(buffer, value.icicle());
+                        GraduationView.STREAM_CODEC.encode(buffer, value.graduation());
                     },
                     buffer -> new CourseRecordsResponsePayload(buffer.readVarInt(),
                             CourseRecordSnapshot.STREAM_CODEC.decode(buffer),
                             CourseRecordSnapshot.STREAM_CODEC.decode(buffer),
                             CourseRecordSnapshot.STREAM_CODEC.decode(buffer),
-                            CourseRecordSnapshot.STREAM_CODEC.decode(buffer)));
+                            CourseRecordSnapshot.STREAM_CODEC.decode(buffer),
+                            GraduationView.STREAM_CODEC.decode(buffer)));
 
     /** Computes all four records from the server's existing read-only guidance/progress views. */
     public static CourseRecordsResponsePayload fromPlayer(int nonce, ServerPlayer player) {
@@ -67,7 +77,7 @@ public record CourseRecordsResponsePayload(
                         SwordTrainingProgress.GOAL, 0, 0,
                         swordProgress != null && swordProgress.recognized(),
                         swordPhase == SwordTrainingProgress.Phase.DONE),
-                dev.joblessreincarnation.npc.IcicleLesson.snapshot(player));
+                dev.joblessreincarnation.npc.IcicleLesson.snapshot(player), GraduationExam.view(player));
     }
 
     @Override

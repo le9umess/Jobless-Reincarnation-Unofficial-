@@ -1,0 +1,29 @@
+{
+  "parent": "jobless_reincarnation:story/first_spell",
+  "display": {
+    "icon": {
+      "id": "jobless_reincarnation:migurd_amulet"
+    },
+    "title": {
+      "translate": "advancements.jobless_reincarnation.story.cumulonimbus.title"
+    },
+    "description": {
+      "translate": "advancements.jobless_reincarnation.story.cumulonimbus.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "passed": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "passed"
+    ]
+  ],
+  "sends_telemetry_event": false
+}

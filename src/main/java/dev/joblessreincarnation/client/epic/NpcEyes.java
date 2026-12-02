@@ -1,9 +1,14 @@
 package dev.joblessreincarnation.client.epic;
 
 import dev.joblessreincarnation.JoblessReincarnation;
+import dev.joblessreincarnation.client.graduation.GraduationSceneClient;
 import dev.joblessreincarnation.compat.epic.NpcGestureVisual;
+import dev.joblessreincarnation.network.GraduationScenePayload;
+import dev.joblessreincarnation.npc.CaravaggioEntity;
+import dev.joblessreincarnation.npc.RoxyTutorEntity;
 import dev.joblessreincarnation.registry.ModAttachments;
 import java.util.Locale;
+import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -16,11 +21,12 @@ import net.minecraft.world.entity.Entity;
  * A shape a character lacks, or whose skin is missing from the loaded resources, falls back to the open eyes.
  */
 public final class NpcEyes {
-    public enum Shape { OPEN, HALF, CLOSED, HAPPY, SQUEEZE }
+    public enum Shape { OPEN, HALF, CLOSED, HAPPY, SQUEEZE, TEARY, TEARY_HALF, TEARY_CLOSED }
 
     // The main characters (user 11-05: only the popular ones get expressions) smile through a greeting; Sylphiette alone now
     // and then squeezes her eyes shut in it, the cute "><", which is kept rare. Everyone else only blinks.
-    public static final NpcEyes ROXY = new NpcEyes("roxy_epic_v01", false, Shape.HALF, Shape.CLOSED, Shape.HAPPY, Shape.SQUEEZE);
+    public static final NpcEyes ROXY = new NpcEyes("roxy_epic_v01", false, Shape.HALF, Shape.CLOSED, Shape.HAPPY, Shape.SQUEEZE,
+            Shape.TEARY, Shape.TEARY_HALF, Shape.TEARY_CLOSED);
     public static final NpcEyes SYLPHIE = new NpcEyes("sylphiette_epic", true, Shape.HALF, Shape.CLOSED, Shape.HAPPY, Shape.SQUEEZE);
     public static final NpcEyes PAUL = new NpcEyes("paul_epic", false, Shape.HALF, Shape.CLOSED);
     public static final NpcEyes ZENITH = new NpcEyes("zenith_epic", false, Shape.HALF, Shape.CLOSED);
@@ -57,13 +63,45 @@ public final class NpcEyes {
                 "textures/entity/eyes/" + skin + "/" + shape.name().toLowerCase(Locale.ROOT) + ".png");
     }
 
-    /** The skin to draw {@code entity} with this frame: a smile through the middle of a public greeting, otherwise its blinks. */
+    /** The demonstration overrides a greeting only for its own tutor while the rescued horse is back on its feet. */
     public ResourceLocation skin(Entity entity) {
+        Shape blink = blink(entity.getId(), entity.level().getGameTime());
+        if (this == ROXY) {
+            ResourceLocation teary = currentTears(entity, blink);
+            if (teary != null) return teary;
+        }
         Shape greeting = skins[Shape.HAPPY.ordinal()] != null ? greetingFace(entity) : null;
         if (greeting != null) return skin(greeting);
-        return skin(blink(entity.getId(), entity.level().getGameTime()));
+        return skin(blink);
     }
 
+    @org.jetbrains.annotations.Nullable
+    private ResourceLocation currentTears(Entity entity, Shape blink) {
+        if (!(entity instanceof RoxyTutorEntity) || entity.isRemoved() || entity.level() != Minecraft.getInstance().level) return null;
+        GraduationScenePayload scene = GraduationSceneClient.current();
+        if (scene == null || !scene.matchesTutor(entity.getId(), entity.getUUID())) return null;
+        var horse = entity.level().getEntity(scene.horseId());
+        if (!(horse instanceof CaravaggioEntity) || horse.isRemoved() || !scene.matchesHorse(horse.getId(), horse.getUUID())) return null;
+        return tearySkin(scene, entity.getId(), entity.getUUID(), GraduationSceneClient.age(scene, 0), blink);
+    }
+
+    /** Caravaggio stands at healing tick 48. Only a completed demonstration keeps its tree on the return. */
+    @org.jetbrains.annotations.Nullable
+    ResourceLocation tearySkin(GraduationScenePayload scene, int id, UUID uuid, float age, Shape blink) {
+        boolean relieved = switch (scene.phase()) {
+            case HEALING -> age >= 48;
+            case RETURNING -> scene.tree() != null && age >= 0 && age < 60;
+            default -> false;
+        };
+        if (!relieved || !scene.matchesTutor(id, uuid) || !available(Shape.TEARY)) return null;
+        Shape wet = switch (blink) {
+            case HALF -> Shape.TEARY_HALF;
+            case CLOSED -> Shape.TEARY_CLOSED;
+            default -> Shape.TEARY;
+        };
+        // If a resource pack omits a blink frame, keep the tears instead of flashing the ordinary skin.
+        return skins[(available(wet) ? wet : Shape.TEARY).ordinal()];
+    }
     /**
      * Through the middle of a greeting everyone nearby has been told of, from the same synced start, so each viewer sees the
      * face at the same moment of the nod and wave. Nothing else changes the face; a lecture never does. For Sylphiette, one
@@ -81,11 +119,15 @@ public final class NpcEyes {
 
     /** The skin for one shape, or the open eyes when this character has no such shape or its file is missing. */
     public ResourceLocation skin(Shape shape) {
+        return available(shape) ? skins[shape.ordinal()] : open;
+    }
+
+    private boolean available(Shape shape) {
         int i = shape.ordinal();
         ResourceLocation wanted = skins[i];
-        if (wanted == null) return open;
+        if (wanted == null) return false;
         if (present[i] == null) present[i] = Minecraft.getInstance().getResourceManager().getResource(wanted).isPresent();
-        return present[i] ? wanted : open;
+        return present[i];
     }
 
     /** Open, but for a short blink once in every slot, and now and then a second one just after it. Same answer on every client. */

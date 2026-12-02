@@ -74,12 +74,16 @@ public final class HealingSpell {
                         Component.translatable("spell.jobless_reincarnation.healing"), stage.title()), true);
             }
         }
-        var center = target.getBoundingBox().getCenter();
-        player.serverLevel().sendParticles(ParticleTypes.HAPPY_VILLAGER,
-                center.x, center.y, center.z, 5, 0.18, 0.25, 0.18, 0.0);
-        player.serverLevel().playSound(null, center.x, center.y, center.z,
-                SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.PLAYERS, 0.35F, 1.35F);
+        showHealing(player.serverLevel(), target);
         return true;
+    }
+
+    public static void showHealing(net.minecraft.server.level.ServerLevel level, LivingEntity target) {
+        var center = target.getBoundingBox().getCenter();
+        level.sendParticles(ParticleTypes.HAPPY_VILLAGER,
+                center.x, center.y, center.z, 5, 0.18, 0.25, 0.18, 0.0);
+        level.playSound(null, center.x, center.y, center.z,
+                SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.PLAYERS, 0.35F, 1.35F);
     }
     private HealingSpell() {}
 }

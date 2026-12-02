@@ -47,6 +47,7 @@ public final class FireBallProjectile extends Projectile {
     private LivingEntity releaseCaster;
     private Level releaseLevel;
     private BlockHitResult trainingImpact;
+    private GraduationStormCasting.CloudStamp examCloud;
 
     public FireBallProjectile(EntityType<? extends FireBallProjectile> type, Level level) { super(type, level); }
     public FireBallProjectile(Level level, LivingEntity caster) {
@@ -61,6 +62,9 @@ public final class FireBallProjectile extends Projectile {
     public int formStage() { return entityData.get(FORM_STAGE); }
     public void setFormStage(int stage) { entityData.set(FORM_STAGE, Math.clamp(stage, 0, 2)); }
     @Override public boolean canUsePortal(boolean allowPassengers) { return false; }
+    void markExamShot(GraduationStormCasting.CloudStamp stamp) {
+        if (!resolved && !isRemoved()) examCloud = stamp;
+    }
     /** Package-private: only a successfully settled FireMagic release grants this runtime receipt. */
     void markTrainingShot(Vec3 origin) {
         if (!level().isClientSide && !resolved && !isRemoved() && trainingOrigin == null && finite(origin)
@@ -94,6 +98,7 @@ public final class FireBallProjectile extends Projectile {
         trainingOrigin = null;
         releaseCaster = null;
         releaseLevel = null;
+        examCloud = null;
         trainingImpact = null; // Training eligibility is deliberately not persisted or accepted from NBT.
         setPower(tag.contains("Damage", Tag.TAG_ANY_NUMERIC) ? tag.getFloat("Damage") : 5,
                 tag.contains("BurnSeconds", Tag.TAG_ANY_NUMERIC) ? tag.getInt("BurnSeconds") : 3);
@@ -158,6 +163,13 @@ public final class FireBallProjectile extends Projectile {
                         && level().getBlockState(blockHit.getBlockPos()).is(Blocks.TARGET);
                 float radius = 0;
                 if (!quenched && !EventHooks.onProjectileImpact(this, hit) && !isRemoved()) {
+                    if (examCloud != null && hit instanceof BlockHitResult ground
+                            && releaseCaster instanceof net.minecraft.server.level.ServerPlayer p
+                            && getOwner() == p && level() == releaseLevel && p.serverLevel() == releaseLevel) {
+                        var stamp = examCloud;
+                        examCloud = null;
+                        GraduationStormCasting.fireHit(p,stamp,ground);
+                    }
                     IcicleFields.heatAt((ServerLevel)level(),hit.getLocation(),getOwner());
                     if (hit instanceof EntityHitResult entityHit) damageTarget(entityHit.getEntity());
                     else if (hitWasTarget && hit instanceof BlockHitResult blockHit) {

@@ -56,6 +56,20 @@ public final class ManaData {
 
     public boolean overcastLocked() { return overcastLocked; }
 
+    /** Exam instalments spend real mana without producing a practice receipt or a wand cooldown. */
+    boolean spendForExam(int cost) {
+        if (cost < 0 || mana < cost) return false;
+        if (cost > 0) {
+            mana -= cost;
+            paymentSequence++;
+        }
+        return true;
+    }
+
+    void endExamCloud(int delay) {
+        recoveryDelay = Math.max(0, delay);
+    }
+
     public boolean canCast(int cost, boolean creative) { return canPay(cost, creative, SpellPayment.NORMAL); }
 
     boolean canPay(int cost, boolean creative, SpellPayment mode) {

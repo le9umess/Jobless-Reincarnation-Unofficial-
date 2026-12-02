@@ -1,6 +1,8 @@
 package dev.joblessreincarnation.magic;
 
 import java.util.List;
+import dev.joblessreincarnation.network.GraduationRecallPayload;
+import dev.joblessreincarnation.network.GraduationRecallSlots;
 import dev.joblessreincarnation.registry.ModAttachments;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -30,18 +32,28 @@ public final class TrainingStaffItem extends Item {
                 return InteractionResultHolder.fail(stack);
             }
         }
-        SpellCatalog spell = SpellCatalog.selected(player);
         // A server rejection does not always clear a locally predicted use animation.
-        if (level.isClientSide && (!spell.knows(player) || !player.hasData(ModAttachments.MANA)
-                || (!player.getData(ModAttachments.MANA).canCast(spell.manaCost(0.0F), player.getAbilities().instabuild)
-                        && !ManaDepletion.canOvercast(player, spell))
-                || player.getCooldowns().isOnCooldown(this))) return InteractionResultHolder.fail(stack);
-        if (player instanceof ServerPlayer serverPlayer && !SpellCasting.canBegin(serverPlayer)) {
+        if (level.isClientSide && !canPredictUse(player)) return InteractionResultHolder.fail(stack);
+        if (player instanceof ServerPlayer serverPlayer
+                && ((!GraduationStormCasting.active(serverPlayer) && GraduationRecallPayload.blocksOrdinaryUse(serverPlayer))
+                        || !SpellCasting.canBegin(serverPlayer))) {
             return InteractionResultHolder.fail(stack);
         }
         player.startUsingItem(hand);
         SpellCasting.predictBegin(player, stack);
         return InteractionResultHolder.consume(stack);
+    }
+
+    private boolean canPredictUse(Player player) {
+        if (!player.hasData(ModAttachments.MANA) || player.getCooldowns().isOnCooldown(this)) return false;
+        ManaData mana = player.getData(ModAttachments.MANA);
+        var projection = GraduationStormCasting.prediction(player);
+        if (projection != null && projection.selected().equals(GraduationRecallSlots.TRIAL_SPELL)) {
+            return projection.resumable() || mana.mana() >= projection.openingCost();
+        }
+        SpellCatalog spell = projection == null ? SpellCatalog.selected(player) : SpellCatalog.byId(projection.selected());
+        return spell != null && spell.knows(player)
+                && (mana.canCast(spell.manaCost(0),player.getAbilities().instabuild) || ManaDepletion.canOvercast(player,spell));
     }
 
     @Override
@@ -59,12 +71,14 @@ public final class TrainingStaffItem extends Item {
 
     @Override
     public void onStopUsing(ItemStack stack, LivingEntity entity, int remainingTicks) {
+        if (entity instanceof ServerPlayer p) GraduationStormCasting.stopped(p,stack);
         if (entity instanceof Player player) SpellCasting.clearActive(player);
     }
 
     @Override
     public void onUseTick(Level level, LivingEntity entity, ItemStack stack, int remainingUseDuration) {
         if (!(level instanceof ServerLevel) || !entity.isAlive() || entity.isShiftKeyDown()) return;
+        if (entity instanceof ServerPlayer caster && GraduationStormCasting.selectedStorm(caster) != null) return;
         int usedTicks = getUseDuration(stack, entity) - remainingUseDuration;
         SpellCatalog spell = SpellCatalog.active(entity);
         if (spell == SpellCatalog.FIRE_BALL && entity instanceof ServerPlayer caster) {

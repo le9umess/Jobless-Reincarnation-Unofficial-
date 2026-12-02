@@ -38,7 +38,7 @@ public final class DismissInputState {
         return player != null && player.isAlive() && !player.isSpectator() && player.getAbilities().mayBuild
                 && minecraft.screen == null && minecraft.getOverlay() == null && !minecraft.isPaused() && minecraft.isWindowActive()
                 && player.getMainHandItem().is(ModContent.TRAINING_STAFF.get())
-                && SpellCatalog.selected(player) == SpellCatalog.EARTH_WALL && SpellCatalog.EARTH_WALL.knows(player);
+                && SpellCatalog.EARTH_WALL.id().equals(RecallSelectionRequests.selected(player)) && SpellCatalog.EARTH_WALL.knows(player);
     }
     private static boolean sameContext(Minecraft minecraft) {
         return eligible(minecraft) && minecraft.player.getMainHandItem() == wand

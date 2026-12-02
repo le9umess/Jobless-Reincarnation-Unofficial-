@@ -32,6 +32,7 @@ public final class NpcRegistration {
         @SubscribeEvent
         public static void register(EntityAttributeCreationEvent event) {
             event.put(ModContent.ROXY_TUTOR.get(), RoxyTutorEntity.attributes().build());
+            event.put(ModContent.CARAVAGGIO.get(), CaravaggioEntity.createBaseHorseAttributes().build());
             event.put(ModContent.PAUL_GREYRAT.get(), FamilyResidentEntity.attributes().build());
             event.put(ModContent.ZENITH_GREYRAT.get(), FamilyResidentEntity.attributes().build());
             event.put(ModContent.LILIA_GREYRAT.get(), FamilyResidentEntity.attributes().build());

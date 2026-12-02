@@ -58,6 +58,7 @@ public final class FireMagic {
             var level = player.serverLevel();
             var wand = player.getMainHandItem();
             boolean creative = player.getAbilities().instabuild;
+            var examCloud = GraduationStormCasting.stamp(player);
             FireBallProjectile ball = new FireBallProjectile(level, player);
             ball.setFormStage(formStage);
             var trainingOrigin = ball.position(); // Capture before admission hooks can move it.
@@ -86,6 +87,7 @@ public final class FireMagic {
                 }
             }
             if (!creative && mode == SpellPayment.NORMAL) ball.markTrainingShot(trainingOrigin);
+            ball.markExamShot(examCloud);
             level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 0.45F, 1.25F);
             return true;
         } finally {

@@ -1,35 +1,29 @@
 package dev.joblessreincarnation.gametest;
 
-import com.mojang.authlib.GameProfile;
+import static dev.joblessreincarnation.gametest.TutorDialogueTestPackets.ROXY;
+import static dev.joblessreincarnation.gametest.TutorDialogueTestPackets.expectCourse;
+import static net.minecraft.network.chat.Component.translatable;
+
 import dev.joblessreincarnation.JoblessReincarnation;
+import dev.joblessreincarnation.gametest.TutorDialogueTestPackets.Reader;
 import dev.joblessreincarnation.magic.CastingData;
 import dev.joblessreincarnation.magic.MagicKnowledge;
 import dev.joblessreincarnation.magic.SpellCatalog;
+import dev.joblessreincarnation.magic.SpellTraining;
+import dev.joblessreincarnation.npc.BasicTutorGuidance;
 import dev.joblessreincarnation.npc.NpcAnimations;
 import dev.joblessreincarnation.npc.RoxyTutorEntity;
 import dev.joblessreincarnation.npc.TutorInteractions;
 import dev.joblessreincarnation.registry.ModAttachments;
 import dev.joblessreincarnation.registry.ModContent;
-import io.netty.buffer.Unpooled;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
+import java.util.Locale;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.network.Connection;
-import net.minecraft.network.PacketSendListener;
-import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.PacketFlow;
-import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.network.protocol.game.ServerboundInteractPacket;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.network.CommonListenerCookie;
-import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
@@ -37,20 +31,15 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.common.util.FakePlayer;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import org.jetbrains.annotations.Nullable;
 
-/** Real server interaction entry points and actual private chat packets, not client gesture automation. */
+/** Registered book and wand interactions open private course conversations. */
 @GameTestHolder(JoblessReincarnation.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class BasicTutorInteractionGameTests {
     private static final String PREFIX = "message.jobless_reincarnation.basic_tutor.";
-    private static final String WATER = "message.jobless_reincarnation.tutor.";
-    private static final String FIRE = "message.jobless_reincarnation.fire_tutor.";
     private static final List<SpellCatalog> BASIC = List.of(SpellCatalog.EARTH_WALL, SpellCatalog.AIR_BURST, SpellCatalog.HEALING, SpellCatalog.WATER_SHIELD);
 
     private static ItemStack tome(SpellCatalog spell) {
@@ -61,29 +50,6 @@ public final class BasicTutorInteractionGameTests {
             case WATER_SHIELD -> ModContent.WATER_SHIELD_TOME.get().getDefaultInstance();
             default -> throw new IllegalArgumentException("Expected a new course");
         };
-    }
-
-    private static final class Reader extends FakePlayer {
-        final List<ClientboundSystemChatPacket> messages = new ArrayList<>();
-        boolean spectator;
-        Reader(ServerLevel level) {
-            super(level, new GameProfile(UUID.randomUUID(), "C05" + UUID.randomUUID().toString().substring(0, 6)));
-            connection = new ServerGamePacketListenerImpl(level.getServer(), new Connection(PacketFlow.SERVERBOUND), this,
-                    CommonListenerCookie.createInitial(getGameProfile(), false)) {
-                @Override public void send(Packet<?> packet) { capture(packet); }
-                @Override public void send(Packet<?> packet, @Nullable PacketSendListener listener) { capture(packet); }
-            };
-            getAbilities().instabuild = false;
-            setNoGravity(true);
-        }
-        private void capture(Packet<?> packet) {
-            if (packet instanceof ClientboundSystemChatPacket message
-                    && message.content().getContents() instanceof TranslatableContents contents
-                    && ((contents.getKey().startsWith(PREFIX) && contents.getKey().endsWith(".speaker"))
-                    || contents.getKey().equals(WATER + "speaker") || contents.getKey().equals(FIRE + "speaker")))
-                messages.add(message);
-        }
-        @Override public boolean isSpectator() { return spectator || super.isSpectator(); }
     }
 
     private static final class Fixture implements AutoCloseable {
@@ -113,30 +79,16 @@ public final class BasicTutorInteractionGameTests {
         PlayerInteractEvent.EntityInteract click(Reader player, Entity target, InteractionHand hand) {
             return NeoForge.EVENT_BUS.post(new PlayerInteractEvent.EntityInteract(player, hand, target));
         }
-        void logout(Reader player) { NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(player)); }
         @Override public void close() {
             if (closed) return;
             closed = true;
             npc.discard();
-            logout(actor); logout(peer);
-            actor.discard(); peer.discard();
+            actor.close(); peer.close();
         }
     }
 
-    private static String key(Component component) { return ((TranslatableContents) component.getContents()).getKey(); }
-
-    private static void expected(GameTestHelper helper, ClientboundSystemChatPacket packet, SpellCatalog spell, boolean learned) {
-        String course = PREFIX + spell.id().getPath() + ".";
-        helper.assertValueEqual(key(packet.content()), course + "speaker", "Private reply identifies only the requested course");
-        helper.assertValueEqual(key(packet.content().getSiblings().get(2)), course + "rule." + (learned ? "practice" : "learn"),
-                "Private reply reads the actor's own knowledge");
-        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), helper.getLevel().registryAccess());
-        try {
-            ClientboundSystemChatPacket.STREAM_CODEC.encode(buffer, packet);
-            var decoded = ClientboundSystemChatPacket.STREAM_CODEC.decode(buffer);
-            helper.assertValueEqual(decoded.content(), packet.content(), "Wire chat serialization preserves this real reply");
-            helper.assertFalse(decoded.overlay(), "Native course reply is private chat, not a broadcast action bar");
-        } finally { buffer.release(); }
+    private static Component dialogue(SpellCatalog spell, String stage) {
+        return translatable(PREFIX + spell.id().getPath() + ".dialogue." + stage);
     }
 
     @GameTest(template = "empty")
@@ -151,9 +103,13 @@ public final class BasicTutorInteractionGameTests {
                 helper.assertTrue(specific.isCanceled() && specific.getCancellationResult().consumesAction(), "Specific tutor event consumes the held book");
                 var general = f.click(f.actor, f.npc, InteractionHand.MAIN_HAND);
                 helper.assertTrue(general.isCanceled() && general.getCancellationResult().consumesAction(), "General tutor event also consumes the held book");
-                helper.assertValueEqual(f.actor.messages.size(), 1, "Specific and general events cannot duplicate one consultation");
-                expected(helper, f.actor.messages.getFirst(), spell, false);
-                helper.assertTrue(f.peer.messages.isEmpty(), "Nearby player receives no private course");
+                helper.assertValueEqual(f.actor.talks.size(), 1, "Specific and general events cannot duplicate one consultation");
+                expectCourse(helper, f.npc, f.actor.talks.getFirst(), dialogue(spell, "learn"));
+                f.actor.choosePage(helper, f.npc, 0, translatable(PREFIX + spell.id().getPath() + ".rule.learn",
+                        tome(spell).getItem().getDescription(), Component.keybind("key.use")));
+                f.actor.choosePage(helper, f.npc, 1, translatable(ROXY + "progress.unlearned"));
+                f.actor.chooseToClose(helper, 2);
+                helper.assertTrue(f.peer.talks.isEmpty(), "Nearby player receives no private course");
                 helper.assertFalse(f.actor.isUsingItem(), "Consultation does not start book study or offhand food");
                 helper.assertFalse(f.actor.hasData(ModAttachments.KNOWLEDGE) || f.actor.hasData(ModAttachments.TRAINING)
                         || f.actor.hasData(ModAttachments.CASTING), "A new reader gains no knowledge, progress, or spell selection");
@@ -178,13 +134,25 @@ public final class BasicTutorInteractionGameTests {
                 f.actor.setItemInHand(InteractionHand.MAIN_HAND, ModContent.TRAINING_STAFF.get().getDefaultInstance());
                 f.actor.setItemInHand(InteractionHand.OFF_HAND, ModContent.FIRE_TOME.get().getDefaultInstance());
                 f.packet(f.actor, true);
-                helper.assertValueEqual(f.actor.messages.size(), 1, "Native wand interaction produces one reply");
-                expected(helper, f.actor.messages.getFirst(), spell, true);
+                helper.assertValueEqual(f.actor.talks.size(), 1, "Native wand interaction produces one reply");
+                int casts = knowledge.practiceCount(spell.id());
+                var stage = SpellTraining.stage(casts);
+                expectCourse(helper, f.npc, f.actor.talks.getFirst(), dialogue(spell, stage.name().toLowerCase(Locale.ROOT)));
+                int range = BasicTutorGuidance.snapshot(f.actor, spell).range();
+                String practice = PREFIX + spell.id().getPath() + ".rule.practice";
+                Component use = Component.keybind("key.use");
+                Component how = spell == SpellCatalog.EARTH_WALL
+                        ? translatable(practice, range, use, Component.keybind("key.jobless_reincarnation.dismiss_wall"))
+                        : translatable(practice, range, use);
+                f.actor.choosePage(helper, f.npc, 0, how);
+                f.actor.choosePage(helper, f.npc, 1, translatable(PREFIX + "progress.next", stage.title(), casts,
+                        SpellTraining.nextMilestone(casts)));
+                f.actor.chooseToClose(helper, 2);
                 helper.assertValueEqual(casting.selectedSpell(), spell.id(), "Native consultation does not change selection");
                 helper.assertTrue(casting.activeSpell() == null && !f.actor.isUsingItem(), "Native consultation never begins casting");
                 helper.assertValueEqual(knowledge.practiceCount(spell.id()), 1, "Asking does not increment successful casts");
                 helper.assertFalse(f.actor.hasData(ModAttachments.TRAINING), "Asking does not create a reward track");
-                helper.assertTrue(f.peer.messages.isEmpty(), "Offhand book does not broadcast or reroute the reply");
+                helper.assertTrue(f.peer.talks.isEmpty(), "Offhand book does not broadcast or reroute the reply");
             }
         }
         helper.succeed();
@@ -198,34 +166,38 @@ public final class BasicTutorInteractionGameTests {
             f.actor.setItemInHand(InteractionHand.MAIN_HAND, tome(SpellCatalog.EARTH_WALL));
             f.peer.setItemInHand(InteractionHand.MAIN_HAND, tome(SpellCatalog.AIR_BURST));
             f.packet(f.actor, true);
-            helper.assertValueEqual(f.actor.messages.size(), 1, "Actor receives earth guidance");
-            helper.assertTrue(f.peer.messages.isEmpty(), "Peer cannot see the actor's earth guidance");
+            helper.assertValueEqual(f.actor.talks.size(), 1, "Actor receives earth guidance");
+            helper.assertTrue(f.peer.talks.isEmpty(), "Peer cannot see the actor's earth guidance");
             helper.assertFalse(NpcAnimations.playLecture(f.npc), "Accepted consultation starts the shared public lecture");
             f.packet(f.peer, false);
-            helper.assertValueEqual(f.peer.messages.size(), 1, "Another learner receives air guidance despite public animation cooldown");
+            helper.assertValueEqual(f.peer.talks.size(), 1, "Another learner receives air guidance despite public animation cooldown");
             f.actor.setItemInHand(InteractionHand.MAIN_HAND, tome(SpellCatalog.HEALING));
             f.packet(f.actor, false);
             f.packet(f.actor, true);
-            helper.assertValueEqual(f.actor.messages.size(), 1, "Switching between new courses cannot bypass per-player reply cooldown");
+            helper.assertValueEqual(f.actor.talks.size(), 1, "Switching between new courses cannot bypass per-player reply cooldown");
             helper.assertTrue(f.npc.conversationPlayer() == f.peer, "Rejected course switches do not steal the accepted conversation");
+            // The original earth menu cannot reveal a page after the learner switches to the healing tome.
+            f.actor.chooseToClose(helper, 0);
         } catch (RuntimeException | Error failure) { f.close(); throw failure; }
         helper.runAfterDelay(19, () -> {
             try {
                 f.packet(f.actor, true);
                 f.packet(f.peer, false);
-                helper.assertValueEqual(f.actor.messages.size(), 1, "Actor is still limited one tick before the boundary");
-                helper.assertValueEqual(f.peer.messages.size(), 1, "Peer has its own equally bounded interval");
+                helper.assertValueEqual(f.actor.talks.size(), 1, "Actor is still limited one tick before the boundary");
+                helper.assertValueEqual(f.peer.talks.size(), 1, "Peer has its own equally bounded interval");
             } catch (RuntimeException | Error failure) { f.close(); throw failure; }
         });
         helper.runAfterDelay(20, () -> {
             try (f) {
                 f.packet(f.actor, false);
                 f.packet(f.peer, true);
-                helper.assertValueEqual(f.actor.messages.size(), 2, "Rejected attempts do not postpone the exact reopening tick");
-                helper.assertValueEqual(f.peer.messages.size(), 2, "Peer reopens independently at the same boundary");
-                expected(helper, f.actor.messages.getFirst(), SpellCatalog.EARTH_WALL, false);
-                expected(helper, f.actor.messages.getLast(), SpellCatalog.HEALING, false);
-                for (var message : f.peer.messages) expected(helper, message, SpellCatalog.AIR_BURST, false);
+                helper.assertValueEqual(f.actor.talks.size(), 2, "Rejected attempts do not postpone the exact reopening tick");
+                helper.assertValueEqual(f.peer.talks.size(), 2, "Peer reopens independently at the same boundary");
+                expectCourse(helper, f.npc, f.actor.talks.getFirst(), dialogue(SpellCatalog.EARTH_WALL, "learn"));
+                expectCourse(helper, f.npc, f.actor.talks.getLast(), dialogue(SpellCatalog.HEALING, "learn"));
+                helper.assertFalse(f.actor.talks.getFirst().sessionId().equals(f.actor.talks.getLast().sessionId()),
+                        "A new click at the boundary opens a fresh private session");
+                for (var turn : f.peer.talks) expectCourse(helper, f.npc, turn, dialogue(SpellCatalog.AIR_BURST, "learn"));
                 helper.assertFalse(NpcAnimations.playLecture(f.npc), "Twenty-tick private replies do not restart the forty-tick public lecture");
                 helper.assertFalse(f.actor.isUsingItem() || f.peer.isUsingItem(), "New course consultations never start either held book");
                 helper.assertFalse(f.actor.hasData(ModAttachments.KNOWLEDGE) || f.peer.hasData(ModAttachments.KNOWLEDGE), "Repeated consultations never learn a spell");
@@ -266,15 +238,15 @@ public final class BasicTutorInteractionGameTests {
                 helper.assertFalse(f.actor.hasLineOfSight(f.npc), "Temporary block genuinely obstructs the tutor");
                 f.click(f.actor, f.npc, InteractionHand.MAIN_HAND);
             } finally { helper.getLevel().setBlockAndUpdate(wall, original); }
-            helper.assertTrue(f.actor.messages.isEmpty() && f.peer.messages.isEmpty(), "Invalid actors, hands, identity, range, and sight reveal no private course");
+            helper.assertTrue(f.actor.talks.isEmpty() && f.peer.talks.isEmpty(), "Invalid actors, hands, identity, range, and sight reveal no private course");
             helper.assertFalse(f.actor.isUsingItem(), "Invalid consultations never start book study or offhand food");
             helper.assertTrue(NpcAnimations.playLecture(f.npc), "Rejected interactions leave the public lecture budget unused");
             f.packet(f.actor, true);
-            helper.assertValueEqual(f.actor.messages.size(), 1, "Rejected requests leave the first valid private reply available");
-            expected(helper, f.actor.messages.getFirst(), SpellCatalog.HEALING, false);
+            helper.assertValueEqual(f.actor.talks.size(), 1, "Rejected requests leave the first valid private reply available");
+            expectCourse(helper, f.npc, f.actor.talks.getFirst(), dialogue(SpellCatalog.HEALING, "learn"));
             f.npc.discard();
             f.click(f.actor, f.npc, InteractionHand.MAIN_HAND);
-            helper.assertValueEqual(f.actor.messages.size(), 1, "A removed tutor cannot answer the new course");
+            helper.assertValueEqual(f.actor.talks.size(), 1, "A removed tutor cannot answer the new course");
         }
         helper.succeed();
     }

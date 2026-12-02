@@ -2,6 +2,7 @@ package dev.joblessreincarnation.advancement;
 
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.magic.SpellCatalog;
+import dev.joblessreincarnation.npc.GraduationExamData;
 import dev.joblessreincarnation.registry.ModAttachments;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -18,6 +19,7 @@ public final class StoryAdvancements {
     public static void onPaulDuelWon(ServerPlayer player) { award(player, PAUL_DUEL, "won"); }
     public static final ResourceLocation GREYRAT_HOME = id("greyrat_home");
     public static final ResourceLocation FIRST_SPELL = id("first_spell");
+    public static final ResourceLocation CUMULONIMBUS = id("cumulonimbus");
     public static final ResourceLocation MIRE_SLOW = id("mire_slow");
     public static final ResourceLocation WATER_SHIELD_BLOCK = id("water_shield_block");
     public static final ResourceLocation FIRST_SWORD_LESSON = id("first_sword_lesson");
@@ -27,13 +29,20 @@ public final class StoryAdvancements {
     /**
      * Player data is restored before this event, and vanilla's first advancement flush follows it.
      * Keep awards synchronous so existing knowledge joins the reset packet without a new toast.
-     * Visits and conversations have no durable history to infer, so only known spells are backfilled.
+     * Known spells and the Overworld exam record can both be reconciled here.
      */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         award(player, ROOT, "joined");
         if (knowsCurrentSpell(player)) award(player, FIRST_SPELL, "learned");
+        GraduationExamData.syncGraduation(player);
+    }
+
+    /** The personal calendar is authoritative even if the gift is pending or has since been discarded. */
+    public static void onGraduationPassed(ServerPlayer player) {
+        var exam = GraduationExamData.existing(player.serverLevel());
+        if (exam != null && exam.passed(player.getUUID())) award(player, CUMULONIMBUS, "passed");
     }
 
     /** Called only from a tome's successful learn branch, after its existing learning feedback. */

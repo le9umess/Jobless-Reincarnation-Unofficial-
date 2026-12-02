@@ -15,7 +15,11 @@ public final class SpellCasting {
         if (!dev.joblessreincarnation.encounter.PaulDuel.canCast(player) || EarthWallDismantling.active(player)) return false;
         if (!player.isAlive() || player.isRemoved() || player.isSpectator() || player.containerMenu != player.inventoryMenu
                 || !player.getMainHandItem().is(ModContent.TRAINING_STAFF.get())) return false;
-        SpellCatalog spell = SpellCatalog.normalizeSelection(player);
+        var storm = GraduationStormCasting.selectedStorm(player);
+        if (storm != null) return storm.canStart();
+        SpellCatalog spell = GraduationStormCasting.active(player)
+                ? SpellCatalog.byId(GraduationStormCasting.effectiveSelection(player)) : SpellCatalog.normalizeSelection(player);
+        if (spell == null) return false;
         if (!spell.knows(player)) {
             player.displayClientMessage(Component.translatable("message.jobless_reincarnation.learn_selected", spell.title()), true);
             return false;
@@ -35,13 +39,22 @@ public final class SpellCasting {
     /** Called by the actual NeoForge item-use Start event before vanilla assigns its use stack. */
     public static boolean begin(ServerPlayer player, ItemStack stack) {
         if (stack != player.getMainHandItem() || !canBegin(player)) return false;
-        player.getData(ModAttachments.CASTING).begin(SpellCatalog.selected(player), player, stack);
+        var storm = GraduationStormCasting.selectedStorm(player);
+        if (storm != null) {
+            clearActive(player);
+            storm.start(stack);
+            return true;
+        }
+        SpellCatalog spell = SpellCatalog.byId(GraduationStormCasting.effectiveSelection(player));
+        if (spell == null) return false;
+        player.getData(ModAttachments.CASTING).begin(spell, player, stack);
         player.syncData(ModAttachments.CASTING);
         return true;
     }
     public static void predictBegin(Player player, ItemStack stack) {
         if (player.level().isClientSide && player.isUsingItem() && player.getUseItem() == stack) {
-            player.getData(ModAttachments.CASTING).begin(SpellCatalog.selected(player), player, stack);
+            SpellCatalog spell = SpellCatalog.byId(GraduationStormCasting.effectiveSelection(player));
+            if (spell != null) player.getData(ModAttachments.CASTING).begin(spell, player, stack);
         }
     }
     public static boolean validActive(ServerPlayer player) {
@@ -62,6 +75,7 @@ public final class SpellCasting {
         if (player.isUsingItem() && player.getUseItem().is(ModContent.TRAINING_STAFF.get())) player.stopUsingItem();
     }
     public static boolean release(ServerPlayer player, ItemStack stack, int usedTicks) {
+        if (GraduationStormCasting.stopped(player,stack) || GraduationStormCasting.selectedStorm(player) != null) return false;
         CastingData data = player.getData(ModAttachments.CASTING);
         SpellCatalog active = SpellCatalog.active(player);
         boolean overcasting = data.overcasting();
@@ -104,6 +118,7 @@ public final class SpellCasting {
     }
 
     public static boolean select(ServerPlayer player, ResourceLocation id) {
+        if (GraduationStormCasting.active(player)) return false;
         SpellCatalog target = SpellCatalog.byId(id);
         if (!canSelect(player) || target == null || !target.knows(player)) return false;
         if (SpellCatalog.normalizeSelection(player) == target) return true;
@@ -115,6 +130,7 @@ public final class SpellCasting {
     }
 
     public static boolean cycle(ServerPlayer player) {
+        if (GraduationStormCasting.active(player)) return false;
         if (!canSelect(player)) return false;
         SpellCatalog.normalizeSelection(player);
         SpellCatalog next = player.getData(ModAttachments.CASTING).previousOrNext(player);
@@ -124,6 +140,7 @@ public final class SpellCasting {
     }
 
     public static boolean recall(ServerPlayer player, int slot, ResourceLocation expected, int revision) {
+        if (GraduationStormCasting.active(player)) return false;
         if (!canSelect(player)) return false;
         CastingData data = player.getData(ModAttachments.CASTING);
         SpellCatalog current = SpellCatalog.normalizeSelection(player);
@@ -133,6 +150,7 @@ public final class SpellCasting {
     }
 
     public static boolean moveSlot(ServerPlayer player, ResourceLocation id, int slot, int revision) {
+        if (GraduationStormCasting.active(player)) return false;
         if (!player.isAlive() || player.isRemoved() || player.isSpectator() || player.containerMenu != player.inventoryMenu) return false;
         SpellCatalog spell = SpellCatalog.byId(id);
         if (spell == null || !spell.knows(player)) return false;

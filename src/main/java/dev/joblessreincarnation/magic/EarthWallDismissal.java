@@ -88,7 +88,7 @@ public final class EarthWallDismissal {
                 && player.containerMenu == player.inventoryMenu && player.gameMode.getGameModeForPlayer() != GameType.ADVENTURE
                 && player.getAbilities().mayBuild && player.getAbilities().instabuild == creative
                 && player.getMainHandItem() == originalWand && originalWand.is(ModContent.TRAINING_STAFF.get())
-                && EarthWallSpell.isLearned(player) && SpellCatalog.selected(player) == SpellCatalog.EARTH_WALL
+                && EarthWallSpell.isLearned(player) && SpellCatalog.EARTH_WALL.id().equals(GraduationStormCasting.effectiveSelection(player))
                 && !player.getCooldowns().isOnCooldown(ModContent.TRAINING_STAFF.get())
                 && player.getData(ModAttachments.MANA).canCast(MagicConfig.EARTH_DISMISS_COST.getAsInt(), creative);
     }

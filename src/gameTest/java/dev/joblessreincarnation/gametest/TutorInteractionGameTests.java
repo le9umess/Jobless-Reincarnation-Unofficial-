@@ -1,8 +1,12 @@
 package dev.joblessreincarnation.gametest;
 
-import com.mojang.authlib.GameProfile;
+import static dev.joblessreincarnation.gametest.TutorDialogueTestPackets.ROXY;
+import static dev.joblessreincarnation.gametest.TutorDialogueTestPackets.expectCourse;
+import static net.minecraft.network.chat.Component.translatable;
+
 import com.mojang.serialization.JsonOps;
 import dev.joblessreincarnation.JoblessReincarnation;
+import dev.joblessreincarnation.gametest.TutorDialogueTestPackets.Reader;
 import dev.joblessreincarnation.magic.CastingData;
 import dev.joblessreincarnation.magic.MagicKnowledge;
 import dev.joblessreincarnation.magic.ManaData;
@@ -14,27 +18,15 @@ import dev.joblessreincarnation.registry.ModAttachments;
 import dev.joblessreincarnation.registry.ModContent;
 import dev.joblessreincarnation.training.TrainingProgress;
 import dev.joblessreincarnation.training.TrainingTrials;
-import io.netty.buffer.Unpooled;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.network.Connection;
-import net.minecraft.network.PacketSendListener;
-import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.PacketFlow;
-import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.network.protocol.game.ServerboundInteractPacket;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.network.CommonListenerCookie;
-import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
@@ -43,47 +35,17 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import org.jetbrains.annotations.Nullable;
 
 /** Formal entity event and native packet checks. Physical client input is a separate acceptance check. */
 @GameTestHolder(JoblessReincarnation.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class TutorInteractionGameTests {
     private static final String PREFIX = "message.jobless_reincarnation.tutor.";
-
-    private static final class Reader extends FakePlayer {
-        final List<ClientboundSystemChatPacket> messages = new ArrayList<>();
-        final List<ClientboundSystemChatPacket> otherSystemMessages = new ArrayList<>();
-        boolean spectator;
-
-        Reader(ServerLevel level) {
-            super(level, new GameProfile(UUID.randomUUID(), "Tutor" + UUID.randomUUID().toString().substring(0, 8)));
-            connection = new ServerGamePacketListenerImpl(level.getServer(), new Connection(PacketFlow.SERVERBOUND), this,
-                    CommonListenerCookie.createInitial(getGameProfile(), false)) {
-                @Override public void send(Packet<?> packet) { capture(packet); }
-                @Override public void send(Packet<?> packet, @Nullable PacketSendListener listener) { capture(packet); }
-            };
-            getAbilities().instabuild = false;
-        }
-
-        private void capture(Packet<?> packet) {
-            if (!(packet instanceof ClientboundSystemChatPacket message)) return;
-            // ReportGameListener broadcasts all concurrent tests' pass/fail messages to every
-            // registered level player. Count the actual tutor protocol, not that test-runner chatter.
-            // A tutor reply leaked from any other actor or NPC still has this speaker and is counted.
-            if (message.content().getContents() instanceof TranslatableContents contents
-                    && contents.getKey().equals(PREFIX + "speaker")) messages.add(message);
-            else otherSystemMessages.add(message);
-        }
-
-        @Override public boolean isSpectator() { return spectator || super.isSpectator(); }
-    }
 
     private static final class Fixture implements AutoCloseable {
         final GameTestHelper helper;
@@ -145,10 +107,8 @@ public final class TutorInteractionGameTests {
             closed = true;
             npc.discard();
             second.discard();
-            logout(actor);
-            logout(peer);
-            actor.discard();
-            peer.discard();
+            actor.close();
+            peer.close();
         }
     }
 
@@ -177,10 +137,6 @@ public final class TutorInteractionGameTests {
         return player.getInventory().save(new ListTag()).toString() + ":slot=" + player.getInventory().selected;
     }
 
-    private static String ruleKey(Component message) {
-        return ((TranslatableContents) message.getSiblings().getLast().getContents()).getKey();
-    }
-
     private static void stage(GameTestHelper helper, Reader player, TutorGuidance.Stage expected) {
         helper.assertValueEqual(TutorGuidance.snapshot(player).stage(), expected, "Existing personal milestones choose the next rule");
     }
@@ -198,10 +154,13 @@ public final class TutorInteractionGameTests {
                     f.actor, InteractionHand.MAIN_HAND, f.npc, new Vec3(0, 1, 0)));
             helper.assertTrue(specific.isCanceled() && specific.getCancellationResult().consumesAction(),
                     "A formal tutor consumes the specific interaction without any development binding");
-            helper.assertValueEqual(f.actor.messages.size(), 1, "An ordinary registered actor receives one private reply");
-            helper.assertTrue(f.peer.messages.isEmpty(), "Nearby players do not receive another actor's reply");
+            helper.assertValueEqual(f.actor.talks.size(), 1, "An ordinary registered actor receives one private reply");
+            helper.assertTrue(f.peer.talks.isEmpty(), "Nearby players do not receive another actor's reply");
             helper.assertTrue(f.npc.conversationPlayer() == f.actor, "The accepted actor is the real conversation target");
-            helper.assertValueEqual(ruleKey(f.actor.messages.getFirst().content()), PREFIX + "rule.learn", "A fresh actor is directed to study");
+            expectCourse(helper, f.npc, f.actor.talks.getFirst(), translatable(PREFIX + "dialogue.learn"));
+            f.actor.choosePage(helper, f.npc, 0, translatable(PREFIX + "rule.learn"));
+            f.actor.chooseToClose(helper, 2);
+            helper.assertTrue(f.peer.talks.isEmpty(), "The nearby learner receives no selected page");
             helper.assertValueEqual(inventoryState(f.actor), inventory, "Consulting does not edit the inventory");
             noAttachments(helper, f.actor);
             noAttachments(helper, f.peer);
@@ -254,23 +213,30 @@ public final class TutorInteractionGameTests {
     @GameTest(template = "empty")
     public static void actualEntityPacketsDeliverIndependentPrivateComponents(GameTestHelper helper) {
         try (Fixture f = new Fixture(helper)) {
-            prepare(f.peer, TrainingTrials.CAST_GOAL, TrainingTrials.HIT_GOAL, true, false);
+            prepare(f.peer, TrainingTrials.CAST_GOAL + 2, TrainingTrials.HIT_GOAL, true, false);
             f.packet(f.actor, f.npc, false);
             f.packet(f.peer, f.npc, true);
-            helper.assertValueEqual(f.actor.messages.size(), 1, "General C2S entity interaction replies only to its actor");
-            helper.assertValueEqual(f.peer.messages.size(), 1, "Specific C2S entity interaction replies only to its actor");
-            helper.assertValueEqual(ruleKey(f.actor.messages.getFirst().content()), PREFIX + "rule.learn", "Unknown actor has personal learning guidance");
-            helper.assertValueEqual(ruleKey(f.peer.messages.getFirst().content()), PREFIX + "rule.claim_at_board", "Ready peer has personal board guidance");
+            helper.assertValueEqual(f.actor.talks.size(), 1, "General C2S entity interaction replies only to its actor");
+            helper.assertValueEqual(f.peer.talks.size(), 1, "Specific C2S entity interaction replies only to its actor");
+            expectCourse(helper, f.npc, f.actor.talks.getFirst(), translatable(PREFIX + "dialogue.learn"));
+            expectCourse(helper, f.npc, f.peer.talks.getFirst(), translatable(PREFIX + "dialogue.claim_at_board"));
+            helper.assertFalse(f.actor.talks.getFirst().sessionId().equals(f.peer.talks.getFirst().sessionId()),
+                    "Two learners consulting the same tutor have separate sessions");
+            f.actor.choosePage(helper, f.npc, 0, translatable(PREFIX + "rule.learn"));
+            f.peer.choosePage(helper, f.npc, 0, translatable(PREFIX + "rule.claim_at_board"));
+
+            prepare(f.actor, 2, 1, false, false);
+            f.actor.choosePage(helper, f.npc, 1, translatable(ROXY + "progress.water", 2, TrainingTrials.CAST_GOAL,
+                    1, TrainingTrials.HIT_GOAL, translatable("screen.jobless_reincarnation.journal.courses.no")));
+            f.actor.chooseToClose(helper, 2);
+            helper.assertValueEqual(f.peer.talks.size(), 2, "One learner's progress choice and dismissal leave the peer's turn open");
+            f.peer.choosePage(helper, f.npc, 1, translatable(ROXY + "progress.water", TrainingTrials.CAST_GOAL,
+                    TrainingTrials.CAST_GOAL, TrainingTrials.HIT_GOAL, TrainingTrials.HIT_GOAL,
+                    translatable("screen.jobless_reincarnation.journal.courses.yes")));
+            f.peer.chooseToClose(helper, 2);
+            helper.assertValueEqual(f.actor.talks.size(), 3, "The peer's capped totals are private");
             helper.assertFalse(f.peer.getData(ModAttachments.TRAINING).claimed(), "Dialogue never claims a finished trial");
             helper.assertFalse(f.peer.getInventory().contains(new ItemStack(ModContent.TRAINING_RECORD.get())), "Dialogue grants no record");
-            var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), helper.getLevel().registryAccess());
-            try {
-                ClientboundSystemChatPacket original = f.peer.messages.getFirst();
-                ClientboundSystemChatPacket.STREAM_CODEC.encode(buffer, original);
-                ClientboundSystemChatPacket decoded = ClientboundSystemChatPacket.STREAM_CODEC.decode(buffer);
-                helper.assertValueEqual(decoded.content(), original.content(), "Native packet codec preserves both translatable lines");
-                helper.assertFalse(decoded.overlay(), "Teaching uses private chat, not the action bar");
-            } finally { buffer.release(); }
         }
         helper.succeed();
     }
@@ -282,8 +248,8 @@ public final class TutorInteractionGameTests {
             f.packet(f.actor, f.npc, true);
             f.packet(f.peer, f.npc, false);
             f.packet(f.actor, f.second, false);
-            helper.assertValueEqual(f.actor.messages.size(), 2, "The second tutor has an independent reply budget");
-            helper.assertValueEqual(f.peer.messages.size(), 1, "A second player has an independent reply budget");
+            helper.assertValueEqual(f.actor.talks.size(), 2, "The second tutor has an independent reply budget");
+            helper.assertValueEqual(f.peer.talks.size(), 1, "A second player has an independent reply budget");
             helper.assertTrue(f.npc.conversationPlayer() == f.peer && f.second.conversationPlayer() == f.actor,
                     "Each tutor retains its own last accepted conversation actor");
         } catch (RuntimeException | Error failure) { f.close(); throw failure; }
@@ -294,7 +260,7 @@ public final class TutorInteractionGameTests {
                     f.packet(f.actor, f.npc, true);
                     f.packet(f.actor, f.npc, false);
                     f.packet(f.actor, f.second, true);
-                    helper.assertValueEqual(f.actor.messages.size(), 2, "Specific, general, and held-repeat packets share the cooldown");
+                    helper.assertValueEqual(f.actor.talks.size(), 2, "Specific, general, and held-repeat packets share the cooldown");
                     helper.assertTrue(f.npc.conversationPlayer() == f.peer, "Rejected repeats cannot steal another actor's conversation");
                 } catch (RuntimeException | Error failure) { f.close(); throw failure; }
             });
@@ -307,8 +273,8 @@ public final class TutorInteractionGameTests {
                 f.packet(f.actor, f.npc, true);
                 f.packet(f.peer, f.npc, true);
                 f.packet(f.actor, f.second, true);
-                helper.assertValueEqual(f.actor.messages.size(), 4, "Both tutor budgets reopen exactly at the boundary");
-                helper.assertValueEqual(f.peer.messages.size(), 2, "The peer's budget independently reopens at the boundary");
+                helper.assertValueEqual(f.actor.talks.size(), 4, "Both tutor budgets reopen exactly at the boundary");
+                helper.assertValueEqual(f.peer.talks.size(), 2, "The peer's budget independently reopens at the boundary");
                 helper.assertTrue(f.npc.conversationPlayer() == f.peer && f.second.conversationPlayer() == f.actor,
                         "New accepted replies keep conversation targets isolated");
                 helper.succeed();
@@ -326,15 +292,15 @@ public final class TutorInteractionGameTests {
             f.packet(f.actor, f.npc, false);
             f.packet(f.actor, f.second, false);
             f.packet(f.peer, f.npc, false);
-            helper.assertValueEqual(f.actor.messages.size(), 4, "Logout clears this actor's budget on every tutor");
-            helper.assertValueEqual(f.peer.messages.size(), 1, "Logout leaves the other actor's budget intact");
+            helper.assertValueEqual(f.actor.talks.size(), 4, "Logout clears this actor's budget on every tutor");
+            helper.assertValueEqual(f.peer.talks.size(), 1, "Logout leaves the other actor's budget intact");
             // Exercise the actual cleanup subscription without removing the fixture we still need to query.
             NeoForge.EVENT_BUS.post(new EntityLeaveLevelEvent(f.npc, helper.getLevel()));
             f.packet(f.actor, f.npc, true);
             f.packet(f.peer, f.npc, true);
             f.packet(f.actor, f.second, true);
-            helper.assertValueEqual(f.actor.messages.size(), 5, "Entity-leave cleanup clears only that tutor's budget");
-            helper.assertValueEqual(f.peer.messages.size(), 2, "Entity-leave cleanup clears all actors for that tutor");
+            helper.assertValueEqual(f.actor.talks.size(), 5, "Entity-leave cleanup clears only that tutor's budget");
+            helper.assertValueEqual(f.peer.talks.size(), 2, "Entity-leave cleanup clears all actors for that tutor");
         }
         helper.succeed();
     }
@@ -375,13 +341,13 @@ public final class TutorInteractionGameTests {
                 f.npc.setHealth(0);
                 f.click(f.actor);
                 f.npc.setHealth(f.npc.getMaxHealth());
-                helper.assertTrue(f.actor.messages.isEmpty() && remote.messages.isEmpty(), "No invalid actor or target receives teaching data");
+                helper.assertTrue(f.actor.talks.isEmpty() && remote.talks.isEmpty(), "No invalid actor or target receives teaching data");
                 f.packet(f.actor, f.npc, true);
-                helper.assertValueEqual(f.actor.messages.size(), 1, "Rejected attempts never consume the valid retry budget");
+                helper.assertValueEqual(f.actor.talks.size(), 1, "Rejected attempts never consume the valid retry budget");
                 f.npc.discard();
                 f.click(f.actor);
-                helper.assertValueEqual(f.actor.messages.size(), 1, "Removed tutors cannot answer");
-            } finally { remote.discard(); impostor.discard(); }
+                helper.assertValueEqual(f.actor.talks.size(), 1, "Removed tutors cannot answer");
+            } finally { remote.close(); impostor.discard(); }
         }
         helper.succeed();
     }
@@ -406,6 +372,7 @@ public final class TutorInteractionGameTests {
                 String inventory = inventoryState(f.actor);
                 f.packet(f.actor, f.npc, true);
                 f.packet(f.actor, f.npc, false);
+                expectCourse(helper, f.npc, f.actor.talks.getLast(), translatable(PREFIX + "dialogue.claim_at_board"));
                 helper.assertTrue(f.actor.interactOn(f.npc, InteractionHand.MAIN_HAND).consumesAction(),
                         "The actual Player interaction hook stops before vanilla mob/item actions");
                 helper.assertFalse(f.actor.isUsingItem(), "Conversation does not start textbook study or a wand chant");
@@ -420,8 +387,8 @@ public final class TutorInteractionGameTests {
                 helper.assertEntityNotPresent(ModContent.WATER_BOLT.get());
                 helper.assertEntityNotPresent(ModContent.FIRE_BALL.get());
             }
-            helper.assertValueEqual(f.actor.messages.size(), held.size(), "One accepted consultation per item fixture despite duplicate routes");
-            helper.assertTrue(f.peer.messages.isEmpty(), "The nearby peer sees none of these private replies");
+            helper.assertValueEqual(f.actor.talks.size(), held.size(), "One accepted consultation per item fixture despite duplicate routes");
+            helper.assertTrue(f.peer.talks.isEmpty(), "The nearby peer sees none of these private replies");
         }
         helper.succeed();
     }

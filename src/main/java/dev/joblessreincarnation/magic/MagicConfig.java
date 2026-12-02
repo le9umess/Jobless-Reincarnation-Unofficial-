@@ -20,6 +20,7 @@ public final class MagicConfig {
     public static final ModConfigSpec.IntValue GROWTH_COOLDOWN_TICKS;
     public static final ModConfigSpec.IntValue REGEN_PER_SECOND;
     public static final ModConfigSpec.IntValue RECOVERY_DELAY_TICKS;
+    public static final ModConfigSpec.IntValue EXAM_STORM_OPENING_COST, EXAM_STORM_SUSTAIN_COST;
     public static final ModConfigSpec.IntValue STONE_CANNON_COST, STONE_CANNON_CHANT_TICKS, STONE_CANNON_COOLDOWN;
     public static final ModConfigSpec.DoubleValue STONE_CANNON_DAMAGE, STONE_CANNON_SPEED, STONE_CANNON_EXTRA_KNOCKBACK;
     public static final ModConfigSpec.IntValue WATER_BOLT_COST;
@@ -76,6 +77,11 @@ public final class MagicConfig {
                 .defineInRange("regenerationPerSecond", 2, 0, 100000);
         RECOVERY_DELAY_TICKS = builder.comment("Delay after a successful cast before regeneration. 20 ticks = 1 second.")
                 .defineInRange("recoveryDelayTicks", 40, 0, 12000);
+        builder.pop().push("graduationStorm");
+        EXAM_STORM_OPENING_COST = builder.comment("Mana paid once when the examination cloud forms.")
+                .defineInRange("openingCost", 30, 0, 100000);
+        EXAM_STORM_SUSTAIN_COST = builder.comment("Total mana paid over 1000 ticks of infusion.")
+                .defineInRange("sustainCost", 60, 0, 100000);
         builder.pop().push("manaDepletion");
         DEPLETION_TICKS = builder.defineInRange("durationTicks", 300, 1, 72000);
         DEPLETION_BLIND_TICKS = builder.defineInRange("blindnessTicks", 60, 0, 1200);

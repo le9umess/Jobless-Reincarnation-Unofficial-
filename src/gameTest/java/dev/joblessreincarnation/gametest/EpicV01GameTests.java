@@ -33,7 +33,10 @@ public final class EpicV01GameTests {
         h.assertTrue(patch != null, "Real tutor receives the custom EF patch");
         h.assertTrue(patch.getArmature().hasJoint("Tool_R"), "Actual biped tool joint is available on the server");
         h.assertTrue(roxy.getAttribute(EpicFightAttributes.WEIGHT) != null, "Custom tutor has required EF attributes");
-        h.assertTrue(roxy.goalSelector.getAvailableGoals().size() == 5, "All five existing tutor goals remain");
+        var friendlyGoals = roxy.goalSelector.getAvailableGoals().stream()
+                .map(wrapped -> wrapped.getGoal().getClass().getSimpleName()).collect(java.util.stream.Collectors.toSet());
+        h.assertValueEqual(friendlyGoals, java.util.Set.of("FloatGoal", "ConversationGoal", "ReturnHomeGoal",
+                "HomeStrollGoal", "RandomLookAroundGoal", "GraduationJourney"), "Roxy retains every friendly tutor goal and her village journey");
         for (var wrapped:roxy.goalSelector.getAvailableGoals()) {
             Goal goal=wrapped.getGoal();
             h.assertTrue(!(goal instanceof AnimatedAttackGoal<?>) && !(goal instanceof TargetChasingGoal), "No combat AI installed");

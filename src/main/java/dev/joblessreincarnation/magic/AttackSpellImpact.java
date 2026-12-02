@@ -34,7 +34,8 @@ public final class AttackSpellImpact {
         if (!caster.isAlive() || caster.isRemoved() || caster.isSpectator()
                 || !target.isAlive() || target.isRemoved() || target.isSpectator() || target == caster
                 || target.level() != caster.level() || target instanceof ArmorStand
-                || target instanceof RoxyTutorEntity || target instanceof SylphietteEntity) return false;
+                || target instanceof RoxyTutorEntity || target instanceof SylphietteEntity
+                || target instanceof dev.joblessreincarnation.npc.CaravaggioEntity) return false;
         if (!dev.joblessreincarnation.encounter.PaulDuel.mayAffect(caster,target)) return false;
         if (target instanceof FamilyResidentEntity) return dev.joblessreincarnation.encounter.PaulDuel.spellTarget(caster,target);
         if (caster instanceof Player attacker && target instanceof Player victim)

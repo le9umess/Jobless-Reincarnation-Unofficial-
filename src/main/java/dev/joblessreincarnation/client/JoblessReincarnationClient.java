@@ -1,6 +1,8 @@
 package dev.joblessreincarnation.client;
 
 import dev.joblessreincarnation.JoblessReincarnation;
+import dev.joblessreincarnation.client.dialogue.NpcDialogueClient;
+import dev.joblessreincarnation.client.graduation.GraduationChantHud;
 import dev.joblessreincarnation.client.npc.FamilyRendering;
 import dev.joblessreincarnation.client.npc.SylphietteRendering;
 import dev.joblessreincarnation.client.npc.NpcHeldModels;
@@ -55,7 +57,10 @@ public final class JoblessReincarnationClient {
         modEventBus.addListener(SpellKeys::register);
         // A resource pack may add or drop the NPC eye skins: look for them again after every reload.
         modEventBus.addListener((net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent event) -> event.registerReloadListener(
-                (net.minecraft.server.packs.resources.ResourceManagerReloadListener) manager -> dev.joblessreincarnation.client.epic.NpcEyes.forget()));
+                (net.minecraft.server.packs.resources.ResourceManagerReloadListener) manager -> {
+                    dev.joblessreincarnation.client.epic.NpcEyes.forget();
+                    dev.joblessreincarnation.client.graduation.GraduationSceneClient.reloaded();
+                }));
         yesman.epicfight.api.client.event.EpicFightClientEventHooks.Camera.LOCK_ON_START.registerEvent(SpellKeys::keepCycleFromLockingOn);
         NeoForge.EVENT_BUS.addListener(ManaReadingPanel::onSystemMessage);
         NeoForge.EVENT_BUS.addListener(ManaReadingPanel::hideItemName);
@@ -81,6 +86,18 @@ public final class JoblessReincarnationClient {
         NeoForge.EVENT_BUS.addListener(dev.joblessreincarnation.client.naming.NamingDemo::register);
         NeoForge.EVENT_BUS.addListener(dev.joblessreincarnation.client.naming.NamingDemo::poll);
         NeoForge.EVENT_BUS.addListener(dev.joblessreincarnation.client.naming.NamingClient::tick);
+        NeoForge.EVENT_BUS.addListener(NpcDialogueClient::tick);
+        NeoForge.EVENT_BUS.addListener(NpcDialogueClient::logout);
+        NeoForge.EVENT_BUS.addListener(NpcDialogueClient::clonePlayer);
+        NeoForge.EVENT_BUS.addListener(NpcDialogueClient::unload);
+        NeoForge.EVENT_BUS.addListener(dev.joblessreincarnation.client.graduation.GraduationInviteScreen::poll);
+        RecallSelectionRequests.installExamPrediction();
+        NeoForge.EVENT_BUS.addListener(dev.joblessreincarnation.client.graduation.GraduationSceneClient::tick);
+        NeoForge.EVENT_BUS.addListener(dev.joblessreincarnation.client.graduation.GraduationSceneClient::logout);
+        NeoForge.EVENT_BUS.addListener(dev.joblessreincarnation.client.graduation.GraduationSceneClient::clonePlayer);
+        NeoForge.EVENT_BUS.addListener(dev.joblessreincarnation.client.graduation.GraduationSceneClient::unload);
+        NeoForge.EVENT_BUS.addListener(dev.joblessreincarnation.client.graduation.GraduationSceneClient::actorLeft);
+        NeoForge.EVENT_BUS.addListener(dev.joblessreincarnation.client.graduation.GraduationStormRenderer::render);
     }
 
     private void registerParticles(RegisterParticleProvidersEvent event) {
@@ -100,6 +117,7 @@ public final class JoblessReincarnationClient {
         // Formal OFF3-02 geometry, animation and texture ship in main resources for ordinary clients.
         event.registerEntityRenderer(ModContent.PRACTICE_DUMMY.get(), PracticeDummyRenderer::new);
         event.registerEntityRenderer(ModContent.ROXY_TUTOR.get(), RoxyRendering::create);
+        event.registerEntityRenderer(ModContent.CARAVAGGIO.get(), dev.joblessreincarnation.client.graduation.CaravaggioRenderer::new);
         event.registerEntityRenderer(ModContent.PAUL_GREYRAT.get(), FamilyRendering.provider(FamilyResidentEntity.Member.PAUL));
         event.registerEntityRenderer(ModContent.ZENITH_GREYRAT.get(), FamilyRendering.provider(FamilyResidentEntity.Member.ZENITH));
         event.registerEntityRenderer(ModContent.LILIA_GREYRAT.get(), FamilyRendering.provider(FamilyResidentEntity.Member.LILIA));
@@ -107,6 +125,8 @@ public final class JoblessReincarnationClient {
     }
 
     private void registerHud(RegisterGuiLayersEvent event) {
+        event.registerAboveAll(ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "npc_narration"), NpcDialogueClient::renderNarration);
+        event.registerAboveAll(ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "graduation_chant"), GraduationChantHud::render);
         event.registerBelow(net.neoforged.neoforge.client.gui.VanillaGuiLayers.CAMERA_OVERLAYS, ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "icicle_cold"), IcicleColdOverlay::render);
         event.registerAbove(net.neoforged.neoforge.client.gui.VanillaGuiLayers.HOTBAR, ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "spell_recall"), SpellRecallBar::render);
         event.registerAboveAll(ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "mana"), ManaHud::render);

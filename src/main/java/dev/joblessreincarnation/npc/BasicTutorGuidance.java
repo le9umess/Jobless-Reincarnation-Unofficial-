@@ -43,7 +43,13 @@ public final class BasicTutorGuidance {
         return new Snapshot(spell, stage, learned, casts, learned ? SpellTraining.nextMilestone(casts) : 0, range);
     }
 
-    public static Component message(Snapshot snapshot) {
+    private static String course(Snapshot s) { return PREFIX + s.spell().id().getPath() + "."; }
+
+    static Component dialogue(Snapshot s) {
+        return Component.translatable(course(s) + "dialogue." + s.stage().name().toLowerCase(Locale.ROOT));
+    }
+
+    static Component rule(Snapshot snapshot) {
         Item book = switch (snapshot.spell()) {
             case EARTH_WALL -> ModContent.EARTH_TOME.get();
             case AIR_BURST -> ModContent.AIR_TOME.get();
@@ -53,18 +59,9 @@ public final class BasicTutorGuidance {
             case STONE_CANNON -> ModContent.STONE_CANNON_TOME.get();
             default -> throw new IllegalArgumentException("Not a basic guidance course: " + snapshot.spell());
         };
-        ChatFormatting color = switch (snapshot.spell()) {
-            case EARTH_WALL -> ChatFormatting.GOLD;
-            case AIR_BURST -> ChatFormatting.AQUA;
-            case WATER_SHIELD -> ChatFormatting.BLUE;
-            case MIRE -> ChatFormatting.GOLD;
-            case STONE_CANNON -> ChatFormatting.GRAY;
-            default -> ChatFormatting.GREEN;
-        };
-        String course = PREFIX + snapshot.spell().id().getPath() + ".";
-        String suffix = snapshot.stage().name().toLowerCase(Locale.ROOT);
+        String course = course(snapshot);
         Component use = Component.keybind("key.use");
-        Component rule = snapshot.stage() == Stage.LEARN
+        return snapshot.stage() == Stage.LEARN
                 ? Component.translatable(course + "rule.learn", book.getDescription(), use)
                 : snapshot.spell() == SpellCatalog.EARTH_WALL
                     ? Component.translatable(course + "rule.practice", snapshot.range(), use,
@@ -72,16 +69,30 @@ public final class BasicTutorGuidance {
                     : snapshot.spell() == SpellCatalog.MIRE
                         ? Component.translatable(course + "rule.practice", snapshot.range(), use, MireEntity.LIFETIME_TICKS / 20)
                         : Component.translatable(course + "rule.practice", snapshot.range(), use);
-        MutableComponent message = Component.translatable(course + "speaker").withStyle(color)
-                .append(Component.translatable(course + "dialogue." + suffix).withStyle(color))
+    }
+
+    static Component progress(Snapshot snapshot) {
+        if (!snapshot.learned()) return Component.translatable(RoxyDialogues.PREFIX + "progress.unlearned");
+        Component stage = Component.translatable("training.jobless_reincarnation." + snapshot.stage().name().toLowerCase(Locale.ROOT));
+        return snapshot.nextMilestone() == 0
+                ? Component.translatable(PREFIX + "progress.adept", stage, snapshot.casts())
+                : Component.translatable(PREFIX + "progress.next", stage, snapshot.casts(), snapshot.nextMilestone());
+    }
+
+    public static Component message(Snapshot snapshot) {
+        ChatFormatting color = switch (snapshot.spell()) {
+            case EARTH_WALL, MIRE -> ChatFormatting.GOLD;
+            case AIR_BURST -> ChatFormatting.AQUA;
+            case WATER_SHIELD -> ChatFormatting.BLUE;
+            case STONE_CANNON -> ChatFormatting.GRAY;
+            default -> ChatFormatting.GREEN;
+        };
+        MutableComponent message = Component.translatable(course(snapshot) + "speaker").withStyle(color)
+                .append(dialogue(snapshot).copy().withStyle(color))
                 .append(Component.literal("\n"))
-                .append(rule.copy().withStyle(ChatFormatting.GRAY));
+                .append(rule(snapshot).copy().withStyle(ChatFormatting.GRAY));
         if (snapshot.stage() != Stage.LEARN) {
-            Component stage = Component.translatable("training.jobless_reincarnation." + suffix);
-            Component progress = snapshot.nextMilestone() == 0
-                    ? Component.translatable(PREFIX + "progress.adept", stage, snapshot.casts())
-                    : Component.translatable(PREFIX + "progress.next", stage, snapshot.casts(), snapshot.nextMilestone());
-            message.append(Component.literal("\n")).append(progress.copy().withStyle(ChatFormatting.GRAY));
+            message.append(Component.literal("\n")).append(progress(snapshot).copy().withStyle(ChatFormatting.GRAY));
         }
         return message;
     }

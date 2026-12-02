@@ -39,18 +39,25 @@ public final class FireTutorGuidance {
 
     /** One private native chat component: named lesson and original dialogue, then actual game rules. */
     public static Component message(Snapshot snapshot) {
+        return Component.translatable(PREFIX + "speaker").withStyle(ChatFormatting.GOLD)
+                .append(dialogue(snapshot).copy().withStyle(ChatFormatting.GOLD))
+                .append(Component.literal("\n"))
+                .append(rule(snapshot).copy().withStyle(ChatFormatting.GRAY));
+    }
+
+    static Component dialogue(Snapshot snapshot) {
+        return Component.translatable(PREFIX + "dialogue." + snapshot.stage().name().toLowerCase(Locale.ROOT));
+    }
+
+    static Component rule(Snapshot snapshot) {
         String suffix = snapshot.stage().name().toLowerCase(Locale.ROOT);
         String ruleKey = PREFIX + "rule." + suffix;
-        Component rule = switch (snapshot.stage()) {
+        return switch (snapshot.stage()) {
             case CAST -> Component.translatable(ruleKey, snapshot.casts(), FireTrainingTrials.CAST_GOAL);
             case DISTANCE -> Component.translatable(ruleKey,
                     snapshot.hits(), FireTrainingTrials.HIT_GOAL, FireTrainingTrials.MIN_RANGE);
             default -> Component.translatable(ruleKey);
         };
-        return Component.translatable(PREFIX + "speaker").withStyle(ChatFormatting.GOLD)
-                .append(Component.translatable(PREFIX + "dialogue." + suffix).withStyle(ChatFormatting.GOLD))
-                .append(Component.literal("\n"))
-                .append(rule.copy().withStyle(ChatFormatting.GRAY));
     }
 
     private FireTutorGuidance() {}

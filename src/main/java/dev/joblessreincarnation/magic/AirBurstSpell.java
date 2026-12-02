@@ -105,6 +105,8 @@ public final class AirBurstSpell {
         ManaData mana = ManaGrowth.prepare(player);
         ManaData.Payment payment = mana.trySpendWithReceipt(MagicConfig.AIR_BURST_COST.getAsInt(), MagicConfig.RECOVERY_DELAY_TICKS.getAsInt(), cooldown, creative, mode);
         if (payment == null) return false;
+        var examCloud = GraduationStormCasting.stamp(player);
+        Vec3 releaseFeet = player.position(), releaseLook = player.getLookAngle();
         ManaGrowth.onSpellPaid(player, payment);
         player.syncData(ModAttachments.MANA);
         player.getCooldowns().addCooldown(ModContent.TRAINING_STAFF.get(), cooldown);
@@ -129,6 +131,7 @@ public final class AirBurstSpell {
                 target.hurtMarked = true; // Send the impulse to the controlling client as well as observers.
         }
         pulseEffects(player);
+        if (examCloud != null) GraduationStormCasting.airReleased(player,examCloud,releaseFeet,releaseLook);
         return true;
     }
 

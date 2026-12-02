@@ -54,12 +54,26 @@ public final class TutorInteractions {
         Long last = replies == null ? null : replies.get(player.getUUID());
         if (last != null && now >= last && now - last < REPLY_INTERVAL_TICKS) return;
         // A rejected duplicate must not extend the conversation or steal another player's gaze.
-        if (!tutor.beginConversation(player)) return;
-        if (!IcicleLesson.interact(player,tutor)) {
-            player.sendSystemMessage(TutorLessons.message(player));
-            if (player.getMainHandItem().is(dev.joblessreincarnation.registry.ModContent.TRAINING_STAFF.get()) && IcicleLesson.progress(player).stage()==0) player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("message.jobless_reincarnation.icicle.lesson.start_hint"));
-        }
+        if (!tutor.validConversationPlayer(player)) return;
+        boolean demonstrating = IcicleLesson.isDemonstrating(tutor);
         REPLIES.computeIfAbsent(tutor, ignored -> new HashMap<>()).put(player.getUUID(), now);
+        RoxyDialogues.begin(player, tutor);
+        if (GraduationExcursion.intercept(player, tutor)) return;
+        // Check a real arrival before starting a conversation, which would halt navigation itself.
+        boolean met = GraduationExam.meet(player, tutor);
+        if (!demonstrating && GraduationExam.canDepart(player, tutor)) {
+            tutor.beginConversation(player);
+            GraduationExam.offerDeparture(player, tutor, met);
+            return;
+        }
+        if (!demonstrating) tutor.beginConversation(player);
+        // Completing the ice course on this click can unlock the first invitation immediately.
+        String ice = IcicleLesson.progress(player).complete() ? null : IcicleLesson.interactionLine(player, tutor);
+        if (!GraduationExam.reply(player, tutor, ice == null ? null : IcicleLesson.line(ice))) {
+            if (ice != null) IcicleLesson.show(player, tutor, ice);
+            else TutorLessons.consult(player, tutor);
+        }
+        if (demonstrating) return;
         // Teaching comes first: asking about a course ends a greeting under way. Anything else said while she greets gets
         // its private reply and lets her finish greeting the person she is facing.
         if (tutor.isGreeting() && !TutorLessons.asksAboutCourse(player)) return;
