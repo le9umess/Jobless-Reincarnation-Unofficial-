@@ -30,7 +30,7 @@ public final class ManaHud {
     public static void render(GuiGraphics graphics, DeltaTracker delta) {
         Minecraft minecraft = Minecraft.getInstance();
         var player = minecraft.player;
-        if (player == null || player.isDeadOrDying() || minecraft.screen instanceof MagicJournalScreen || minecraft.options.hideGui || player.isSpectator()
+        if (player == null || player.isDeadOrDying() || minecraft.screen instanceof JournalPage || minecraft.options.hideGui || player.isSpectator()
                 || minecraft.getDebugOverlay().showDebugScreen() || !player.hasData(ModAttachments.MANA)) return;
         ManaData mana = player.getData(ModAttachments.MANA);
         boolean waterBook = player.getMainHandItem().is(ModContent.WATER_TOME.get());
@@ -62,6 +62,7 @@ public final class ManaHud {
             case MIRE -> 0xFFBBA078;
             case STONE_CANNON -> 0xFFB5B3A9;
             case ICICLE_FIELD -> 0xFFA8EAF2;
+            case CUMULONIMBUS -> 0xFFB9A8FF;
         };
         int detailColor = BODY;
         int pendingCost = 0;
@@ -85,6 +86,7 @@ public final class ManaHud {
                         : spell == SpellCatalog.STONE_CANNON ? "hud.jobless_reincarnation.stone_cannon_ready"
                         : spell == SpellCatalog.ICICLE_FIELD ? "hud.jobless_reincarnation.icicle_field_ready"
                         : spell == SpellCatalog.MIRE ? "hud.jobless_reincarnation.mire_ready"
+                        : spell == SpellCatalog.CUMULONIMBUS ? "hud.jobless_reincarnation.cumulonimbus_ready"
                         : charge >= 1 ? "hud.jobless_reincarnation.fully_shaped_named" : "hud.jobless_reincarnation.shaping_named",
                         spell.title(), (int)(charge * 100));
                 detail = Component.translatable(ready ? (spell == SpellCatalog.EARTH_WALL
@@ -94,7 +96,8 @@ public final class ManaHud {
                         ? "hud.jobless_reincarnation.fire_release" : spell == SpellCatalog.ICICLE_FIELD
                         ? "hud.jobless_reincarnation.icicle_field_release" : spell == SpellCatalog.MIRE
                         ? "hud.jobless_reincarnation.mire_release" : spell == SpellCatalog.STONE_CANNON
-                        ? "hud.jobless_reincarnation.stone_cannon_release" : "hud.jobless_reincarnation.release_cost")
+                        ? "hud.jobless_reincarnation.stone_cannon_release" : spell == SpellCatalog.CUMULONIMBUS
+                        ? "hud.jobless_reincarnation.cumulonimbus_release" : "hud.jobless_reincarnation.release_cost")
                         : "hud.jobless_reincarnation.chant_cost_named", pendingCost);
                 progress = ready ? (spell == SpellCatalog.WATER_BOLT ? charge : 1) : used / (float)Math.max(1,chant);
                 hint = Component.translatable("hud.jobless_reincarnation.cancel_cast",minecraft.options.keyShift.getTranslatedKeyMessage());
@@ -124,6 +127,14 @@ public final class ManaHud {
                     detail = Component.translatable("hud.jobless_reincarnation.release_cancel");
                     detailColor = 0xFFF0CC79; pendingCost = 0;
                 }
+            } else if (spell == SpellCatalog.CUMULONIMBUS && spell.knows(player)) {
+                // A rank rather than a practice stage: name it, with what a cast takes.
+                heading = Component.translatable("hud.jobless_reincarnation.spell_stage_named", spell.title(),
+                        Component.translatable("screen.jobless_reincarnation.journal.cumulonimbus.rank"));
+                detail = Component.translatable("screen.jobless_reincarnation.journal.cost_chant",
+                        spell.manaCost(0.0F), spell.chantTicks(player) / 20);
+                progress = 1;
+                if (holdingStaff) hint = Component.translatable("hud.jobless_reincarnation.staff_hint",minecraft.options.keyUse.getTranslatedKeyMessage());
             } else if (spell.knows(player)) {
                 heading = Component.translatable("hud.jobless_reincarnation.spell_stage_named",spell.title(),SpellTraining.stage(casts).title());
                 detail = SpellTraining.progressText(casts);

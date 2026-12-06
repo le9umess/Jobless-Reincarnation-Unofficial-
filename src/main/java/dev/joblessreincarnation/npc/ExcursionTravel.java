@@ -118,6 +118,32 @@ public final class ExcursionTravel {
     }
     public static boolean busy(ServerLevel level) { return trip(level) != null; }
     public static boolean returning(ServerLevel level) { var t = trip(level); return t != null && !t.live; }
+
+    // Diary snapshots must leave trip recovery and chunk tickets to the travel director.
+    static boolean observesBusy(ServerLevel level) {
+        return recordedTrip(level) != null;
+    }
+
+    static boolean observesReturning(ServerLevel level) {
+        var data = recordedTrip(level);
+        return data != null && !hasLiveTrip(level, data);
+    }
+
+    static boolean observesLiveSession(ServerLevel level, UUID session) {
+        var data = recordedTrip(level);
+        return data != null && session.equals(data.session) && hasLiveTrip(level, data);
+    }
+
+    private static @Nullable ExcursionTravelData recordedTrip(ServerLevel level) {
+        var data = level.dimension() == Level.OVERWORLD ? ExcursionTravelData.existing(level) : null;
+        return data != null && data.session != null ? data : null;
+    }
+
+    private static boolean hasLiveTrip(ServerLevel level, ExcursionTravelData data) {
+        var current = RUNTIME.get(level);
+        return current != null && current.data == data && current.id.equals(data.session) && current.live;
+    }
+
     /** Consult only the live director. Other pasture horses and persisted return walks keep their own rules. */
     static boolean protectsOutboundCrops(ServerLevel level, Mob actor) {
         Trip s = RUNTIME.get(level);
@@ -180,7 +206,7 @@ public final class ExcursionTravel {
         if (!(horse.level() instanceof ServerLevel level)) return null;
         var data = ExcursionTravelData.existing(level);
         return data != null && data.session != null && horse.getUUID().equals(data.horse)
-                && !data.horseHome && !data.tripHorseLost ? data : null;
+                && (!data.horseHome || data.horseStep == 0) && !data.tripHorseLost ? data : null;
     }
     static boolean ownsHorseRoute(CaravaggioEntity horse) {
         return horseTrip(horse) != null;
@@ -308,7 +334,7 @@ public final class ExcursionTravel {
         trip.live = true;
         var plan=GraduationJourney.villagePlan(level);
         if (plan!=null) trip.villageWalk=new MeadowVillageGround(plan,
-                BuenaVillageLayout.load(level.getServer().getResourceManager(),level.getStructureManager()));
+                BuenaVillageLayout.load(level.getServer().getResourceManager(),level.getStructureManager(),plan.layoutVersion));
         closeStray(level);
         RUNTIME.put(level,trip);
         t.claimExcursionMovement();
@@ -961,6 +987,7 @@ public final class ExcursionTravel {
             return Motion.WAITING;
         }
         if (atTetherMark(horse,mark)) {
+            trip.horseWalk.reachedPose();
             halt(horse);
             return Motion.ARRIVED;
         }
@@ -1108,7 +1135,7 @@ public final class ExcursionTravel {
         var visit = s.shelter;
         if (!visit.site.equals(site)) return Motion.BLOCKED;
         if (visit.stage == ExcursionShelterWalk.Stage.INSIDE) return holdShelter(level,id,site);
-        if (now - visit.entered - visit.playerWaitTicks() >= 480 || s.data.trail.size() >= 767) return Motion.BLOCKED;
+        if (now - visit.entered - visit.occupiedTicks() >= 480 || s.data.trail.size() >= 767) return Motion.BLOCKED;
         var mark = site.shelter();
         Motion walk = Motion.MOVING;
         if (visit.stage == ExcursionShelterWalk.Stage.LEAD && s.pausedShelterStep == null) {
@@ -1178,19 +1205,18 @@ public final class ExcursionTravel {
         if (!dome.isEmpty() || !tutorLane.isEmpty() || !horseLane.isEmpty()) {
             if (leading) trip.pausedShelterStep = step;
             halt(t); halt(h);
-            if (visit.stage == ExcursionShelterWalk.Stage.UNTIE || leading || visit.stage == ExcursionShelterWalk.Stage.SETTLE) {
-                Set<ServerPlayer> players = new HashSet<>();
-                for (var lane : List.of(dome, tutorLane, horseLane))
-                    for (Entity entity : lane) if (entity instanceof ServerPlayer player) players.add(player);
-                if (!players.isEmpty()) {
-                    long now = world.getGameTime();
-                    if (now % 20 == 0 && !GraduationShelterGround.valid(world, visit.site, mark)) return Motion.BLOCKED;
-                    boolean onlyHorseLane = dome.isEmpty() && tutorLane.isEmpty()
-                            && horseLane.stream().allMatch(ServerPlayer.class::isInstance);
-                    visit.waitForPlayers(now, players, t, onlyHorseLane);
-                    if (onlyHorseLane && visit.mayShiftHorse(now)) return shiftShelterHorse(world, trip, t, h);
-                    return Motion.WAITING;
-                }
+            Set<ServerPlayer> players = new HashSet<>();
+            for (var lane : List.of(dome, tutorLane, horseLane))
+                for (Entity entity : lane) if (entity instanceof ServerPlayer player) players.add(player);
+            boolean entering = visit.stage != ExcursionShelterWalk.Stage.INSIDE;
+            if (entering || reserveDome && players.isEmpty()) {
+                long now = world.getGameTime();
+                if (now % 20 == 0 && !GraduationShelterGround.valid(world, visit.site, mark)) return Motion.BLOCKED;
+                boolean onlyPlayerHorseLane = dome.isEmpty() && tutorLane.isEmpty()
+                        && horseLane.stream().allMatch(ServerPlayer.class::isInstance);
+                visit.waitForOccupants(now, players, t, onlyPlayerHorseLane);
+                if (onlyPlayerHorseLane && visit.mayShiftHorse(now)) return shiftShelterHorse(world, trip, t, h);
+                return Motion.WAITING;
             }
             return visit.waitForSpace(world.getGameTime());
         }
@@ -1199,9 +1225,14 @@ public final class ExcursionTravel {
         return Motion.ARRIVED;
     }
 
-    static int shelterPlayerWaitTicks(ServerLevel world, UUID id) {
-        var s = trip(world);
-        return active(s,id) && s.shelter != null ? s.shelter.playerWaitTicks() : 0;
+    static int shelterWaitTicks(ServerLevel world, UUID id) {
+        var s = RUNTIME.get(world);
+        return active(s,id) && s.shelter != null ? s.shelter.occupiedTicks() : 0;
+    }
+
+    static boolean waitingForShelterOccupant(ServerLevel world, UUID id, long now) {
+        var s = RUNTIME.get(world);
+        return active(s,id) && s.shelter != null && s.shelter.waitingWithoutPlayer(now);
     }
 
     private static Motion shiftShelterHorse(ServerLevel world, Trip s, RoxyTutorEntity tutor, CaravaggioEntity horse) {
@@ -1465,13 +1496,8 @@ public final class ExcursionTravel {
         boolean pastureReady = false;
         if (!d.horseHome && h != null && h.level() == world && ExcursionFeet.ticking(h)) {
             if (atVillageReturnMark(h,d.pasture,true)) {
-                halt(h);
                 d.horseStep = -1;
-                if (s.lastPastureTick != h.tickCount) {
-                    s.stillAtPasture = s.lastPastureTick == h.tickCount - 1 ? Math.min(3,s.stillAtPasture + 1) : 1;
-                    s.lastPastureTick = h.tickCount;
-                }
-                pastureReady = s.stillAtPasture >= 3;
+                pastureReady = settledAtPasture(s,h);
             } else {
                 s.stillAtPasture = 0;
                 if (d.horseStep == -1) d.horseStep = 0;
@@ -1482,13 +1508,14 @@ public final class ExcursionTravel {
                 ? null : t == null ? rescueLookup(world,d,true,d.returnTicks / 100L) : d.teacherLast;
         boolean foreignHorse = d.horseLast != null && d.horseLast.dimension() != world.dimension() && !d.tripHorseLost;
         boolean findForeign = foreignHorse && !exhausted && foreignLookupWindow(world);
-        var horseFoot = d.horseHome && h != null || d.tripHorseLost || d.horse == null || foreignHorse && !findForeign
+        var horseFoot = d.horseHome && d.horseStep != 0 && h != null || d.tripHorseLost || d.horse == null || foreignHorse && !findForeign
                 ? null : h == null ? rescueLookup(world,d,false,d.returnTicks / 100L) : d.horseLast;
         if (!d.horseHome) {
             if (d.teacherStep>=0) centres.add(GlobalPos.of(world.dimension(),recorded(d,d.teacherStep,true)));
             if (d.horseStep>=0 && !foreignHorse) centres.add(GlobalPos.of(world.dimension(),recorded(d,d.horseStep,false)));
             if (findForeign) centres.add(GlobalPos.of(world.dimension(),d.pasture));
         } else if (!d.teacherLost) {
+            if (d.horseStep == 0) centres.add(GlobalPos.of(world.dimension(), d.pasture));
             centres.add(GlobalPos.of(world.dimension(), nextVillageStep(d)));
             centres.add(GlobalPos.of(world.dimension(), d.home));
         }
@@ -1771,21 +1798,31 @@ public final class ExcursionTravel {
         tutor.graduationJourney().resumeFromPasture();
         horse.leader(null);
         horse.pasture(d.pasture);
+        d.horseStep = -1;
         d.horseHome = true;
         finish(world, s, tutor, horse);
     }
 
-    private static boolean returnStallSource(ServerLevel world, Mob actor, UUID original) {
+    static boolean returnStallSource(ServerLevel world, Mob actor, UUID original) {
         if (actor.level() != world || actor.isNoAi() || !originalForFallback(actor,original)) return false;
         if (ExcursionFeet.standing(actor)) return true;
-        if (!actor.isInWater() || actor.isInLava() || !meetingAreaTicking(actor)) return false;
-        // A floating actor cannot pass the dry standing check. Confirm water in its current body, not merely last tick's contact flag.
+        if (!meetingAreaTicking(actor)) return false;
+        // These are origins for a stalled return only. Both destination footprints must still pass the dry landing checks.
+        if (actor.onClimbable()) return true;
         AABB body = actor.getBoundingBox().deflate(.001);
         BlockPos first = BlockPos.containing(body.minX,body.minY,body.minZ);
-        BlockPos last = BlockPos.containing(body.maxX,body.maxY,body.maxZ);
+        BlockPos last = BlockPos.containing(Math.nextDown(body.maxX),Math.nextDown(body.maxY),Math.nextDown(body.maxZ));
         for (BlockPos at : BlockPos.betweenClosed(first,last)) {
-            var fluid = world.getFluidState(at);
-            if (fluid.is(net.minecraft.tags.FluidTags.WATER) && at.getY()+fluid.getHeight(world,at) > body.minY) return true;
+            var state = world.getBlockState(at);
+            // Vanilla horses cannot climb; a flank can still be caught against the ladder or vine.
+            if (state.is(net.minecraft.tags.BlockTags.CLIMBABLE)) {
+                for (AABB part : state.getShape(world,at).toAabbs())
+                    if (body.intersects(part.move(at))) return true;
+            }
+            if (state.is(Blocks.POWDER_SNOW)) return true;
+            var fluid = state.getFluidState();
+            if ((actor.isInWater() && fluid.is(net.minecraft.tags.FluidTags.WATER) || actor.isInLava() && fluid.is(net.minecraft.tags.FluidTags.LAVA))
+                    && at.getY()+fluid.getHeight(world,at) > body.minY) return true;
         }
         return false;
     }
@@ -1834,6 +1871,7 @@ public final class ExcursionTravel {
             h.pasture(d.pasture);
             d.horseLast = GlobalPos.of(h.level().dimension(),ExcursionFeet.feet(h));
         }
+        d.horseStep = -1;
         d.horseHome = true;
         finish(world,s,t,h);
         return true;
@@ -1987,19 +2025,39 @@ public final class ExcursionTravel {
         double range = Math.max(96,(world.getServer().getPlayerList().getViewDistance()+2)*16.0) + margin;
         return world.players().stream().anyMatch(p -> Math.hypot(p.getX()-where.x,p.getZ()-where.z) <= range);
     }
+    private static boolean settledAtPasture(Trip s, CaravaggioEntity horse) {
+        halt(horse);
+        if (s.lastPastureTick != horse.tickCount) {
+            s.stillAtPasture = s.lastPastureTick == horse.tickCount - 1 ? Math.min(3,s.stillAtPasture + 1) : 1;
+            s.lastPastureTick = horse.tickCount;
+        }
+        return s.stillAtPasture >= 3;
+    }
     private static void finish(ServerLevel world, Trip s, @Nullable RoxyTutorEntity t, @Nullable CaravaggioEntity h) {
         var d = s.data;
         if (!d.teacherLost && !d.tripHorseLost) {
             if (t == null || h == null || t.level() != world || h.level() != world
                     || !originalForFallback(t, d.teacher) || !originalForFallback(h, d.horse)) return;
             if (!atVillageReturnMark(h, d.pasture, true)) {
-                d.horseHome = false;
-                d.horseStep = 0;
                 s.stillAtPasture = 0;
-                s.homeHandedOff = false;
+                if (d.horseHome && h.withinGrazingRange(d.pasture)) {
+                    // The original was already released. Correct a local graze or nudge on foot,
+                    // while the tutor stays home and the lead stays off.
+                    if (d.horseStep != 0) {
+                        ExcursionFeet.stop(h);
+                        s.horseWalk.reset();
+                    }
+                    d.horseStep = 0;
+                    if (ExcursionFeet.ticking(h)) takeStep(s,h,s.horseWalk,0,false);
+                } else {
+                    d.horseHome = false;
+                    d.horseStep = 0;
+                    s.homeHandedOff = false;
+                }
                 d.setDirty();
                 return;
             }
+            if (d.horseHome && d.horseStep == 0 && !settledAtPasture(s,h)) return;
             BlockPos homeGoal = GraduationPairRescue.returnHome(world,d,t);
             var anchor = t.getTutorAnchor();
             boolean useCheckedFoot = d.returnAssisted || anchor == null || anchor.dimension() != world.dimension()

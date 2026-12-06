@@ -123,8 +123,9 @@ public final class CastingData {
     }
     boolean moveSlot(SpellCatalog spell, int to) {
         int from = indexOf(spell);
-        if (from < 0 || to < 0 || to >= SLOT_COUNT || from == to) return false;
-        slots[from] = slots[to];
+        if (to < 0 || to >= SLOT_COUNT || from == to) return false;
+        // A graduate can know ten spells. Assigning an unbound spell frees the displaced one for the journal.
+        if (from >= 0) slots[from] = slots[to];
         slots[to] = spell;
         revision++;
         return true;

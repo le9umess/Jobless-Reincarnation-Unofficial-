@@ -288,9 +288,10 @@ public final class FamilyResidentEntity extends PathfinderMob implements GeoEnti
     }
 
     @Nullable public ServerPlayer conversationPlayer() {
-        if (!(level() instanceof ServerLevel server) || conversationTarget == null
-            || level().getGameTime() >= conversationUntil) return null;
-        return server.getEntity(conversationTarget) instanceof ServerPlayer player && validConversationPlayer(player) ? player : null;
+        if (!(level() instanceof ServerLevel server)) return null;
+        if (conversationTarget != null && level().getGameTime() < conversationUntil
+                && server.getEntity(conversationTarget) instanceof ServerPlayer player && validConversationPlayer(player)) return player;
+        return NpcDialogues.reader(this, conversationTarget);
     }
 
     public boolean isConversing() { return conversationPlayer() != null; }
@@ -330,11 +331,7 @@ public final class FamilyResidentEntity extends PathfinderMob implements GeoEnti
     }
 
     private boolean validConversationPlayer(ServerPlayer player) {
-        return level() instanceof ServerLevel server && server.getServer().isSameThread()
-            && isAlive() && !isRemoved() && server.getEntity(getUUID()) == this
-            && player.level() == server && player.isAlive() && !player.isRemoved() && !player.isSpectator()
-            && server.getEntity(player.getUUID()) == player && player.canInteractWithEntity(this, 0.0)
-            && player.hasLineOfSight(this);
+        return NpcDialogues.validSpeaker(player, this);
     }
 
     private void faceConversationPlayer(ServerPlayer player) {

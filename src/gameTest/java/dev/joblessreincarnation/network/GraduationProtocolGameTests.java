@@ -32,6 +32,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistration;
 @GameTestHolder(JoblessReincarnation.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class GraduationProtocolGameTests {
+    private static final String STAGE_ONE_PROTOCOL = "41";
     private static final Set<ResourceLocation> CHANGED_PAYLOADS = Set.of(GraduationAnswerPayload.TYPE.id(),
             OpenGraduationInvitePayload.TYPE.id(), CourseRecordsResponsePayload.TYPE.id(),
             GraduationScenePayload.TYPE.id(), GraduationSkyPayload.TYPE.id(),
@@ -39,8 +40,8 @@ public final class GraduationProtocolGameTests {
             NpcDialoguePayload.TYPE.id(), NpcDialogueChoicePayload.TYPE.id());
 
     @GameTest(template = "empty")
-    public static void registeredPlayChannelsNegotiate40AndRejectOlderPeers(GameTestHelper h) {
-        var server = registeredPlayVersions();
+    public static void registeredPlayChannelsNegotiate41AndRejectOlderPeers(GameTestHelper h) {
+        var server = registeredPlayVersions(CHANGED_PAYLOADS);
         h.assertValueEqual(server.size(), CHANGED_PAYLOADS.size(), "All graduation and dialogue channels appear in the actual PLAY advertisement");
         var inputs = Set.of(GraduationAnswerPayload.TYPE.id(), NpcDialogueChoicePayload.TYPE.id());
         for (var channel : server) {
@@ -48,11 +49,11 @@ public final class GraduationProtocolGameTests {
             h.assertTrue(channel.flow().equals(Optional.of(flow)) && !channel.optional(), "Required direction of " + channel.id());
         }
 
-        var current = NetworkComponentNegotiator.negotiate(server, advertisingVersion(server, "40"));
+        var current = NetworkComponentNegotiator.negotiate(server, advertisingVersion(server, STAGE_ONE_PROTOCOL));
         h.assertTrue(current.success() && current.components().size() == server.size()
-                        && current.components().stream().allMatch(channel -> channel.version().equals("40")),
-                "Both peers negotiated protocol 40");
-        for (String version : List.of("32", "33", "34", "35", "36", "37", "38", "39")) {
+                        && current.components().stream().allMatch(channel -> channel.version().equals(STAGE_ONE_PROTOCOL)),
+                "Both peers negotiated protocol 41");
+        for (String version : List.of("32", "33", "34", "35", "36", "37", "38", "39", "40")) {
             var old = NetworkComponentNegotiator.negotiate(server, advertisingVersion(server, version));
             h.assertTrue(!old.success() && old.components().isEmpty() && old.failureReasons().keySet().equals(CHANGED_PAYLOADS),
                     "The same channel IDs advertised by a protocol " + version + " peer are rejected");
@@ -253,7 +254,7 @@ public final class GraduationProtocolGameTests {
     }
 
     @SuppressWarnings("unchecked")
-    private static List<NegotiableNetworkComponent> registeredPlayVersions() {
+    private static List<NegotiableNetworkComponent> registeredPlayVersions(Set<ResourceLocation> wanted) {
         // NeoForge's negotiation reply is built from this actual map. Inspect it without
         // creating a ClientConfigurationPacketListener, whose inherited API needs Minecraft on the client.
         try {
@@ -261,7 +262,7 @@ public final class GraduationProtocolGameTests {
             table.setAccessible(true);
             var registered = (Map<ConnectionProtocol, Map<ResourceLocation, PayloadRegistration<?>>>) table.get(null);
             var query = ModdedNetworkQueryPayload.fromRegistry(registered);
-            return query.queries().get(ConnectionProtocol.PLAY).stream().filter(c -> CHANGED_PAYLOADS.contains(c.id()))
+            return query.queries().get(ConnectionProtocol.PLAY).stream().filter(c -> wanted.contains(c.id()))
                     .map(NegotiableNetworkComponent::new).toList();
         } catch (ReflectiveOperationException e) {
             throw new AssertionError("Cannot inspect the NeoForge PLAY registration advertisement", e);
@@ -270,6 +271,26 @@ public final class GraduationProtocolGameTests {
 
     private static List<NegotiableNetworkComponent> advertisingVersion(List<NegotiableNetworkComponent> channels, String version) {
         return channels.stream().map(c -> new NegotiableNetworkComponent(c.id(), version, c.flow(), c.optional())).toList();
+    }
+
+    @GameTest(template = "empty")
+    public static void previewRequiresAllThreeChannelsOnProtocol41(GameTestHelper h) {
+        var ids = Set.of(DiarySnapshotPayload.TYPE.id(), FieldStormPayload.TYPE.id(), FieldStormStrikePayload.TYPE.id());
+        var channels = registeredPlayVersions(ids);
+        h.assertTrue(channels.size() == ids.size() && channels.stream().allMatch(c -> !c.optional()
+                        && c.flow().equals(Optional.of(PacketFlow.CLIENTBOUND)) && c.version().equals(STAGE_ONE_PROTOCOL)),
+                "The three required clientbound preview payloads advertise the same protocol 41 as graduation");
+        var matching = NetworkComponentNegotiator.negotiate(channels, advertisingVersion(channels, STAGE_ONE_PROTOCOL));
+        h.assertTrue(matching.success() && matching.components().size() == ids.size(),
+                "A matching peer can receive all three preview payloads");
+        var incomplete = channels.stream().filter(c -> !c.id().equals(FieldStormStrikePayload.TYPE.id())).toList();
+        h.assertFalse(NetworkComponentNegotiator.negotiate(channels, incomplete).success(),
+                "A protocol 41 peer missing the strike payload is rejected");
+        for (String old : List.of("40", "teaser-1")) {
+            h.assertFalse(NetworkComponentNegotiator.negotiate(channels, advertisingVersion(channels, old)).success(),
+                    "Preview channels reject " + old);
+        }
+        h.succeed();
     }
 
     private GraduationProtocolGameTests() {}

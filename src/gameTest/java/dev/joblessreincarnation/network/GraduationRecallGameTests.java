@@ -29,7 +29,10 @@ public final class GraduationRecallGameTests {
     @GameTest(template = "empty")
     public static void fullRemappedBarLendsOnlyTheLearnedIceSlot(GameTestHelper h) {
         var owner = new FakePlayer(h.getLevel(), new GameProfile(UUID.randomUUID(), "TrialRecall"));
-        for (SpellCatalog spell : SpellCatalog.values()) owner.getData(ModAttachments.KNOWLEDGE).learn(spell.id());
+        owner.setItemInHand(InteractionHand.MAIN_HAND, ModContent.TRAINING_STAFF.get().getDefaultInstance());
+        for (SpellCatalog spell : SpellCatalog.values()) {
+            if (spell != SpellCatalog.CUMULONIMBUS) owner.getData(ModAttachments.KNOWLEDGE).learn(spell.id());
+        }
         SpellCatalog.normalizeSelection(owner);
         var data = owner.getData(ModAttachments.CASTING);
         h.assertTrue(SpellCasting.moveSlot(owner, SpellCatalog.ICICLE_FIELD.id(), 1, data.revision()), "Move ice to key 2");
@@ -60,8 +63,11 @@ public final class GraduationRecallGameTests {
         h.assertValueEqual(data.revision(), revision, "Reading trial targets never advances the saved revision");
         h.assertValueEqual(CastingData.CODEC.encodeStart(NbtOps.INSTANCE, data).getOrThrow(), saved,
                 "Reading trial targets preserves saved current, previous and all nine bindings");
-        h.assertTrue(SpellCatalog.byId(storm) == null && !owner.getData(ModAttachments.KNOWLEDGE).knows(storm),
-                "The trial is absent from ordinary practice and knowledge");
+        h.assertTrue(SpellCatalog.byId(storm) == SpellCatalog.CUMULONIMBUS && !owner.getData(ModAttachments.KNOWLEDGE).knows(storm),
+                "The trial borrows the registered field spell ID without teaching the ungraduated student");
+        h.assertFalse(SpellCasting.select(owner, storm) || SpellCasting.moveSlot(owner, storm, trialSlot, revision),
+                "The borrowed spell cannot be permanently selected or assigned to a key");
+        h.assertValueEqual(data.revision(), revision, "Denied permanent selections preserve the student's bindings");
 
         var peer = new FakePlayer(h.getLevel(), new GameProfile(UUID.randomUUID(), "TrialPeer"));
         h.assertValueEqual(GraduationRecallSlots.trialSlot(peer), -1, "An unlearned observer has no ice binding");

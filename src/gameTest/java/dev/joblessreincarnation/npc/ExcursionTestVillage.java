@@ -10,11 +10,17 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.TicketType;
+import net.minecraft.world.level.ChunkPos;
+import java.util.List;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.FakePlayer;
 
 final class ExcursionTestVillage implements AutoCloseable {
+    private static final TicketType<UUID> ROUTE = TicketType.create("jr_exam_test_route", UUID::compareTo);
+    private final UUID routeTicket = UUID.randomUUID();
+    private List<ChunkPos> routeChunks = List.of();
     final GameTestHelper h;
     final ServerLevel world;
     final BlockPos gate, home;
@@ -34,6 +40,17 @@ final class ExcursionTestVillage implements AutoCloseable {
         gate = gatePosition; home = gate.offset(-9,0,-3);
         oldVillage = BuenaVillageData.get(world); oldTravel = ExcursionTravelData.existing(world); oldCalendar = GraduationExamData.existing(world);
     }
+    /** Only fixtures whose assertion requires a continuously simulated walk opt into these tickets. */
+    void pinRoute(BlockPos from, BlockPos to) {
+        routeChunks = ChunkPos.rangeClosed(new ChunkPos(from), new ChunkPos(to)).toList();
+        for (var chunk : routeChunks) world.getChunkSource().addRegionTicket(ROUTE, chunk, 2, routeTicket, true);
+    }
+
+    boolean routeReady() {
+        return routeChunks.stream().allMatch(chunk -> world.isPositionEntityTicking(chunk.getMiddleBlockPosition(gate.getY()))
+                && world.areEntitiesLoaded(chunk.toLong()));
+    }
+
     void install() {
         world.setDayTime(6000);
         world.getDataStorage().set(ExcursionTravelData.NAME,null);
@@ -64,6 +81,7 @@ final class ExcursionTestVillage implements AutoCloseable {
     @Override public void close() {
         if (closed) return;
         closed=true;
+        for (var chunk : routeChunks) world.getChunkSource().removeRegionTicket(ROUTE, chunk, 2, routeTicket, true);
         ExcursionTravel.unload(world);
         if(viewer!=null) viewer.discard();
         if(horse!=null) horse.discard();

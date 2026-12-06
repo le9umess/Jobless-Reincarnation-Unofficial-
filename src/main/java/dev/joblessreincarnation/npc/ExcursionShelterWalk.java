@@ -23,8 +23,9 @@ final class ExcursionShelterWalk {
     @Nullable BlockPos studentAt;
     private long obstruction = Long.MIN_VALUE;
     private final Map<UUID, Long> nextNotice = new HashMap<>();
-    private long lastPlayerWait = Long.MIN_VALUE;
-    private int horseLaneTicks, playerWaitTicks;
+    private long lastSpaceWait = Long.MIN_VALUE;
+    private boolean waitingWithoutPlayer;
+    private int horseLaneTicks, occupiedTicks;
     boolean horseShifted;
 
     ExcursionShelterWalk(GraduationField.Site site, long now) {
@@ -38,14 +39,16 @@ final class ExcursionShelterWalk {
     }
 
     void spaceCleared() {
+        waitingWithoutPlayer = false;
         obstruction = Long.MIN_VALUE;
     }
 
-    void waitForPlayers(long now, Set<ServerPlayer> blockers, RoxyTutorEntity tutor, boolean horseLaneOnly) {
-        if (now != lastPlayerWait) {
-            if (lastPlayerWait != now - 1) horseLaneTicks = 0;
-            lastPlayerWait = now;
-            playerWaitTicks++;
+    void waitForOccupants(long now, Set<ServerPlayer> blockers, RoxyTutorEntity tutor, boolean horseLaneOnly) {
+        waitingWithoutPlayer = blockers.isEmpty();
+        if (now != lastSpaceWait) {
+            if (lastSpaceWait != now - 1) horseLaneTicks = 0;
+            lastSpaceWait = now;
+            occupiedTicks++;
             horseLaneTicks = horseLaneOnly ? horseLaneTicks + 1 : 0;
         }
         obstruction = Long.MIN_VALUE;
@@ -56,12 +59,12 @@ final class ExcursionShelterWalk {
         }
     }
 
-    int playerWaitTicks() {
-        return playerWaitTicks;
-    }
+    int occupiedTicks() { return occupiedTicks; }
+
+    boolean waitingWithoutPlayer(long now) { return waitingWithoutPlayer && lastSpaceWait == now; }
 
     boolean mayShiftHorse(long now) {
-        return !horseShifted && (stage == Stage.LEAD || stage == Stage.SETTLE) && lastPlayerWait == now
+        return !horseShifted && (stage == Stage.LEAD || stage == Stage.SETTLE) && lastSpaceWait == now
                 && horseLaneTicks >= 60 && horseLaneTicks % 20 == 0;
     }
 

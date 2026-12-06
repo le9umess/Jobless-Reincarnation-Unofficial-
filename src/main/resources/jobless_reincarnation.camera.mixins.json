@@ -13,7 +13,10 @@
     "PickLimitMinecraftMixin",
     "PickLimitGameRendererMixin",
     "HeldReleaseMixin",
-    "MovePacketSentMixin"
+    "MovePacketSentMixin",
+    "FirstPersonModelRenderEngineMixin",
+    "FirstPersonModelPlayerPatchMixin",
+    "FirstPersonModelCompatMixin"
   ],
   "injectors": {
     "defaultRequire": 1

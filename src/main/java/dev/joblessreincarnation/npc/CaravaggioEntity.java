@@ -57,6 +57,7 @@ public final class CaravaggioEntity extends Horse {
     public int leaderId() { return entityData.get(LEADER); }
     void leader(@Nullable RoxyTutorEntity teacher) { entityData.set(LEADER, teacher == null ? -1 : teacher.getId()); }
     void pasture(BlockPos pos) { pasture = pos.immutable(); }
+    boolean withinGrazingRange(BlockPos mark) { return blockPosition().distSqr(mark) <= 25; }
 
     @Override protected void registerGoals() {
         goalSelector.addGoal(0, new FloatGoal(this));
@@ -71,7 +72,7 @@ public final class CaravaggioEntity extends Horse {
         private int retry;
         ReturnToPastureGoal() { setFlags(EnumSet.of(Flag.MOVE)); }
         @Override public boolean canUse() {
-            return tickCount >= retry && pasture != null && !isPassenger() && blockPosition().distSqr(pasture) > 25
+            return tickCount >= retry && pasture != null && !isPassenger() && !withinGrazingRange(pasture)
                     && !ExcursionTravel.ownsHorseRoute(CaravaggioEntity.this);
         }
         @Override public boolean canContinueToUse() {

@@ -108,11 +108,7 @@ public final class FamilyLoadSmokeGameTests {
         for (FamilyResidentEntity.Member member : FamilyResidentEntity.Member.values())
             for (int i = 0; i < FamilyInteractions.LINES_PER_MEMBER; i++) {
                 Component line = FamilyInteractions.line(member, i);
-                helper.assertTrue(line.getContents() instanceof TranslatableContents format
-                        && format.getKey().equals("message.jobless_reincarnation.family.line")
-                        && format.getArgs().length == 2
-                        && format.getArgs()[1] instanceof Component text
-                        && text.getContents() instanceof TranslatableContents key
+                helper.assertTrue(line.getContents() instanceof TranslatableContents key
                         && key.getKey().equals("message.jobless_reincarnation.family." + member.id() + "." + i),
                     member + " line " + i + " uses its own key");
             }

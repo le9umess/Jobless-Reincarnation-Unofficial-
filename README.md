@@ -6,62 +6,93 @@ growing up in Buena Village, learning magic from Roxy and the sword from Paul, a
 非官方的免费同人模组：在 Minecraft 里经历《无职转生》的幼年篇，在布耶纳村长大，跟洛琪希学魔术、跟保罗学剑，
 认识希露菲。
 
-Version 0.3.0: Roxy's graduation exam. 版本 0.3.0：洛琪希的毕业考试。
+Version 0.4.0: Fittoa Region, refreshed Buena Village, townsfolk, dialogues, Diary, standalone Cumulonimbus, and village container loot. 版本 0.4.0：菲托亚领地、新版布耶纳村、村内普通居民、四角色交谈框、日记、考场外豪雷积雨云与全村容器奖励。
 
-## What is in 0.3.0 / 0.3.0 有什么
+## What is in 0.4.0 / 0.4.0 有什么
 
-- **New in 0.3.0.**
-  - Roxy's Graduation Exam. Finish the Icicle Field lesson and Roxy invites you to her graduation exam; if you already
-    finished it in 0.2.0, just right-click her. On the morning she books, meet her at Buena Village's south entrance and
-    follow her and Paul's beloved horse Caravaggio to a lone tree in the meadows outside the village, where she
-    demonstrates Cumulonimbus, Saint-tier water magic. If the two of them get genuinely stuck on terrain after an exam
-    site has been chosen, they move on to the exam tree and she sends you the coordinates; the same applies on the way
-    back to the village.
-  - Then it is your turn. While she shelters in an Earth Fortress, you cast Cumulonimbus yourself: keep the cloud going
-    until the countdown ends, or work out a mana-saving trick; if you get stuck, ask her for a hint (up to three). Pass,
-    and she gives you a Migurd Amulet. For now Cumulonimbus can only be cast in the exam.
-  - Right-clicking Roxy opens her own dialogue box at the bottom of the screen, without pausing the game.
-- **Buena Village.** When a new world has a suitable site, one village is built into the new terrain: the Greyrat home
-  with Paul's sparring ground beside its yard, the square, a watermill on the stream, fields, twelve houses, the
-  hunter's cabin by the forest and a watchtower. You then start about 240–320 blocks outside the village, facing it. If a new world has no suitable site, the first player to join is told once; joining again does not repeat it.
-- **Five characters.** Paul, Zenith, Lilia and Roxy live in the Greyrat home; Sylphie waits under the big tree on the
-  hill. Each has their own model and Epic Fight animations. All five blink; Roxy and Sylphie smile when they greet you,
-  and Roxy waves when you come near.
+- **New in 0.4.0.**
+  - **"Fittoa Region" world type & refreshed Buena Village.** Creating a world still defaults to vanilla "Default", while
+    "Create New World -> World -> World Type" now offers **`Fittoa Region`** to start at Buena Village on the Fittoa
+    meadows under standard world settings, with terrain beyond the starting area generating normally from the seed.
+    Newly generated Buena Villages feature a refreshed layout, updated interiors, nighttime public street lamps, and
+    smoother starting-meadow slopes. Worlds without Buena Village (for example, Generate Structures off, worlds created
+    before installing the mod, or standard seeds where no site was found) show a one-time notice and a banner in the
+    **Magic Journal**; in singleplayer, the banner includes a **"New Fittoa World"** button that saves and exits to
+    Create New World with "Fittoa Region" and your current seed preselected (leaving your original world intact).
+  - **Buena Village townsfolk.** Newly generated Buena Villages now have ambient ordinary residents — Townsman,
+    Townswoman, Child, and a passing Traveler — strolling around the well plaza, farms, watermill, and lanes alongside
+    the five named characters. They glance toward passing players and do not take ordinary damage (not vanilla villagers:
+    no trading, breeding, zombie conversion, dialogue, or quests yet).
+  - **Buena Village container loot & Greyrat House items.** Newly generated 0.4.0 Buena Villages populate all **89
+    openable village containers (39 chests and 50 barrels)**: **87 containers** roll across three loot tiers matched to
+    each building and room across cottages, the well plaza, farmhouses, the watermill, Rawls' cabin, the watchtower, and
+    ordinary Greyrat House rooms (68 tier-1 including all 50 barrels, 16 tier-2, and 3 tier-3) with practical supplies,
+    Asura Kingdom coins circulated across Fittoa (**Asura Copper Coin**, **Asura Large Copper Coin**, **Asura Silver
+    Coin**), and local keepsakes (**Dried Vatirus Bundle**, **Asuran Flour Sack**, **Plain Linen Handkerchief**). Newly
+    reserved 0.4.0 Greyrat Houses also keep **2 dedicated chests** (leaving bookshelves untouched, while the house's
+    other 7 chests and 11 barrels join the tiered pool): the upstairs bedroom **birthday chest** holds **Paul's Gift
+    Sword** (iron-sword tier with a dedicated 3D held model and Epic Fight iron-sword combat profile; usable in regular
+    combat, while Paul's sword lesson and dummy hits still require the Practice Wooden Sword), a **Practice Wooden
+    Sword**, an **Apprentice Wand**, and a **Scorched Practice Board**; the ground-floor **living room chest (map and
+    notes)** holds the **Greyrat Map Scroll** and **Roxy's Lesson Notes** (a 5-page vanilla written book rendered in the
+    client's active language).
+  - **Dialogue boxes for Paul, Zenith, Lilia, and Sylphie, plus the Diary.** Following Roxy's dialogue box from 0.3.0,
+    **Paul, Zenith, Lilia, and Sylphie** now all use bottom-of-screen dialogue boxes with portraits and nameplate emblems
+    without pausing the game, including Sylphie's water-lesson dialogue (the 10-second demonstration window starts only
+    after choosing "Watch this") and two-page narration under the tree. After choosing what your family calls you, you
+    receive a physical **Diary** item (synced with the **Diary** tab in the Magic Journal) that records story milestones
+    page by page with a toggleable corner toast ("A new diary page") and next-step hints.
+  - **Standalone Cumulonimbus & wand-tip charging.** Players who have passed Roxy's graduation exam (including upgraded
+    0.3.0 graduates) can now cast **Cumulonimbus** outside the exam site: select it in the Magic Journal or place it on
+    the 9-slot Recall bar, then hold use with the **Apprentice Wand** while not crouching (~4 s chant, 50 mana, cannot
+    be overdrawn; crouch and release to cancel). Condensing mist, a miniature storm core, and small arcs appear at the
+    wand tip for the caster (softened when Minecraft's "Options -> Accessibility Settings... -> Hide Lightning Flashes"
+    is on). Releasing gathers a local storm cloud (~2 s forming, ~9 s heavy rain in a 16-block radius) and calls down up
+    to 3 lightning strikes (up to 6 damage each) prioritizing open-sky hostiles while sparing named residents, Buena
+    townsfolk, and your own pets, and respecting server PvP and team friendly-fire rules; it does not change global
+    weather, start fires, or break blocks.
+  - **Graduation exam & client setting fixes.** Fixed graduation-exam blockers where entities obstructed Roxy's path or
+    Earth Fortress site and horse-escort edge cases; also fixed the client-only issue present since 0.1.0 where saving
+    Epic Fight's settings turned "First-person Model" (`first_person_model`) off.
+- **Buena Village.** In "Fittoa Region" worlds (or standard worlds where a suitable site is found), one Buena Village
+  is built into the terrain: the Greyrat home with Paul's sparring ground beside its yard, the well plaza, a watermill
+  on the stream, fields, cottages, Rawls' cabin by the forest, and a watchtower. Existing 0.3.0 villages and earlier
+  homestead saves keep their original layouts untouched.
+- **Five named characters & village townsfolk.** Paul, Zenith, Lilia, and Roxy live in the Greyrat home; Sylphie waits
+  under the big tree on the hill — each with custom models, Epic Fight animations, blinking, and dedicated portrait
+  dialogue boxes — alongside Buena Village's ambient townsfolk in newly generated 0.4.0 villages.
 - **What should they call you?** The first time you join a world, choose how the family addresses you: Rudy, your game
   name, or a name of your own (up to 16 characters). You can change it later in the Magic Journal.
-- **Magic with Roxy.** Nine spells: eight learned from tomes (Water Ball, Water Shield, Earth Wall, Air Burst, Healing,
-  Fire Ball, Mire and Stone Cannon) and Icicle Field, which Roxy teaches in person. Practice makes them stronger, and Water Ball, Fire Ball and Stone Cannon take three
-  different forms as you master them. Mana is a crystal in the corner of the screen rather than a number; pick spells
-  from a recall bar, and when you run short, overdraw one more spell at a price.
-- **The sword with Paul.** Train with a practice wooden sword and awaken battle aura. Learn the first technique of each
-  of three schools — Arm Strike (Sword God style), Flow (Water God style) and Tear Pouch (North God style) — and work
-  out the Longsword of Light yourself: a charged cut that dashes you forward.
-- **Sparring with Paul.** The first mini-boss: a two-phase match inside a ring marked on the ground, sword only in the
-  first phase and magic allowed in the second. Paul's own sparring attacks stop short of killing you, though outside
-  damage can still hurt you; if you lose, he helps you back up.
-- **Also:** the Mana Reader, a practice dummy, the books on the Greyrat shelves with short guides, an over-the-shoulder
-  combat view in Epic Fight's combat mode (it can be turned off in the config), a brass look for the hotbar and status
-  bars (a built-in resource pack, on by default), and first-person arm animations through Punchy!.
+- **Magic with Roxy & Graduation Exam.** Ten spells in total: eight learned from tomes (Water Ball, Water Shield, Earth
+  Wall, Air Burst, Healing, Fire Ball, Mire, and Stone Cannon), Icicle Field taught in person by Roxy, and Saint-tier
+  water magic Cumulonimbus unlocked by passing Roxy's Graduation Exam outside the village (awarding the Migurd Amulet).
+  Practice strengthens your spells, and Water Ball, Fire Ball, and Stone Cannon evolve through three forms as you master
+  them. Mana appears as a crystal in the corner of the screen; pick spells from the Recall bar, and overdraw one more
+  spell at a price when running short (except Cumulonimbus).
+- **The sword with Paul & Sparring.** Train with a Practice Wooden Sword to awaken battle aura and learn the first
+  technique of three schools — Arm Strike (Sword God style), Flow (Water God style), and Tear Pouch (North God style) —
+  plus Longsword of Light. Challenge Paul to a two-phase sparring match inside a ring on the ground (sword only in phase
+  one, magic allowed in phase two); his sparring strikes stop short of killing you, and if you lose he helps you up.
+- **Also:** the Mana Reader, practice dummy, Greyrat bookshelf guides, an over-the-shoulder combat view in Epic Fight's
+  combat mode (configurable), a built-in brass hotbar/HUD resource pack (on by default), and first-person arm animations
+  through Punchy!.
+- **In development (not in 0.4.0):** Fortress City of Roa and subsequent chapters are currently in development and are
+  not included in 0.4.0.
 
-- **0.3.0 新增**：
-  - 洛琪希的毕业考试：学完冰结领域，洛琪希会约你参加毕业考试（在 0.2.0 里学完的，右键她就会收到邀约）。到了约好的那天一早，
-    在布耶纳村南口会合，跟着她和保罗的爱马卡拉瓦乔走到村外草地的孤树旁，看她示范水圣级魔术“豪雷积雨云”。定下考场以后，
-    她和马在途中确实被地形卡住时，会先移到考场树下并告诉你坐标，回村路上同理；
-  - 接着轮到你：她躲进土堡，你亲自施放豪雷积雨云，撑满倒数即可合格，也可以试着寻找省魔力的巧解，卡住时可以向她要提示（最多三次）。
-    合格后她送你米格路德族护身符。豪雷积雨云目前只能在考场里放；
-  - 右键洛琪希会在屏幕下方打开她专用的对话框，游戏不会暂停。
-- **布耶纳村**：新世界里找到合适的村址时生成一座，长在新生成的地形里：格雷拉特家宅和院子旁边保罗的练剑空地、广场、
-  小河边的水车、田地、12 户民居、罗尔兹家的小屋和瞭望塔。这时出生点在村外约 240–320 格，面朝村子。新建世界没找到村址时，第一个进来的玩家会收到一次提示，重新进入不会再提示。
-- **五位人物**：保罗、塞妮丝、莉莉雅、洛琪希住在格雷拉特家，希露菲在山丘的大树下。每人都有自己的模型和史诗战斗动作。
-  五个人都会眨眼；洛琪希和希露菲打招呼时会笑，你走近时洛琪希会招手。
-- **怎么称呼你**：第一次进入世界时，选家人怎么叫你：鲁迪、游戏名，或者自己起一个（最多 16 个字）。以后可以在魔术手札里改。
-- **跟洛琪希学魔术**：九种术式：八种从魔法书学（水弹术、水盾术、土壁、冲击波、治疗术、火球术、泥沼、岩炮弹），冰结领域由洛琪希亲自教。越练越强，
-  水弹术、火球术、岩炮弹练到后面会变成三种不同的样子。魔力显示成屏幕角上的一颗晶体，不是数字；用回想栏选术，魔力见底时还能付出代价透支一发。
-- **跟保罗学剑**：用练习木剑练习，觉醒斗气。学三个流派各自的第一招：剑神流·击臂、水神流·流、北神流·落泪弹；再自己悟出
-  光之太刀：蓄力后向前突进的一刀。
-- **保罗对练**：第一个小 Boss。地上画出场地圈，分两管血，第一管只能用剑，第二管可以用魔术。保罗自己的切磋攻击不会致命，其他来源的伤害仍会生效；输了他会扶你起来。
-- **另外**：测魔晶、练剑木人桩、格雷拉特家书架上的藏书和导读，史诗战斗模式下的肩后战斗视角（配置里可以关掉），
-  快捷栏和状态栏的黄铜样式（默认开着的内置资源包），装 Punchy! 后的第一人称手部动作。
+- **0.4.0 新增**：
+  - **「菲托亚领地」世界类型与新版布耶纳村**：新建世界默认仍是原版「默认」；在「创建新的世界 → 世界 → 世界类型」中现可选择 **`菲托亚领地`**，在常规世界设置下于菲托亚草原上的布耶纳村开局，起点区以外的地貌仍随种子正常生成。新版布耶纳村更新了村落布局、建筑内饰、夜间公共街灯与开局草坡过渡。若当前世界没有布耶纳村（例如关闭了「生成结构」、装模组前建档或默认世界未找到村址），进入后会收到一次性提示，**魔术手札**顶部也会显示横幅；单人存档还可通过**「用菲托亚预设新建世界」**保存退出，沿用当前种子打开预选「菲托亚领地」的新建界面（原存档保留不变）。
+  - **布耶纳村普通居民**：新建世界生成新版布耶纳村时，水井广场、农田旁、水车坊与民居小巷一带现常驻一批普通居民（男居民、女居民、孩童与过路旅人），与五位剧情角色一起为村庄增添日常烟火气。他们会在各自片区附近缓慢走动、看向路过玩家且不会受伤（非原版村民，暂不提供交易、繁殖、对话或任务）。
+  - **布耶纳村容器奖励与格雷拉特家宅物品**：`0.4.0` 新建并生成的新版布耶纳村中，全村 **89 处可开启的容器（39 只箱子与 50 个木桶）**均有收获，其中 **87 处（37 只箱子、50 个木桶）**按民居、水井广场、农舍、水车坊、罗尔斯小屋、瞭望塔与家宅普通房间的用途分为三档随机掉落（一档 68 处含全村 50 桶、二档 16 处、三档 3 处），内含实用物资、菲托亚领地通用的阿斯拉王国钱币（**阿斯拉铜币**、**阿斯拉大铜币**、**阿斯拉银币**）与地方物件（**芭缇尔丝干花束**、**阿斯朗麦粉袋**、**素布手帕**）。升级后首次预约并生成的**格雷拉特家宅**另保留 **2 只专属箱**（书架保持原状，其余 7 只箱子与 11 个木桶亦归入全村随机分档）：二楼卧室的**生日箱**内含**保罗送的真剑**（普通铁剑档位，配独立三维手持模型与史诗战斗同版本铁剑配置；用于常规战斗，不可替代练习木剑开课或击桩）、**练习木剑**、**初学者魔杖**与**焦痕练字木板**；一楼的**起居室箱（地图和讲义）**内含**家藏大陆简图**与 5 页原版成书**《洛琪希的讲义》**（按客户端当前语言显示）。
+  - **四位角色的交谈框与日记**：继 0.3.0 洛琪希的对话框之后，**保罗、塞妮丝、莉莉雅、希露菲**也全面接入带立绘与名牌徽记的底部交谈框（不暂停游戏），希露菲的水弹请教在点击「看好了」后才开始 10 秒演示计时并附树下两页专属旁白。选好家人称呼后会自动收到实体**《日记》**（并与魔术手札「日记」标签同步），逐页记录成长历程，附可开关的右上角新页提醒与下一步提示。
+  - **考场外豪雷积雨云与杖尖蓄雷**：通过洛琪希毕业考试并学会**豪雷积雨云**的玩家（含 0.3.0 升级档），现可在考场外施放这门水圣级魔术：在魔术手札选为当前术式或放入回想栏后，主手持**初学者魔杖**不蹲下按住使用键咏唱约 4 秒（耗魔 50 点，不可透支；潜行松手取消）。咏唱期间杖尖呈现水汽凝聚、微缩雷云核与细小电弧（仅施法者可见；开启原版「选项 → 辅助功能设置… → 隐藏天空闪烁效果」可收敛亮弧）。松手后在 16 格范围内聚云约 2 秒、降下约 9 秒局部豪雨并劈落最多 3 道落雷（每道最高 6 点伤害），优先击中露天敌对生物，不会劈中剧情住户、普通居民与自己的宠物，对其他玩家遵循服务器 PvP 与友伤规则；不改全局天气、不点火、不毁方块。
+  - **毕业考试与客户端设置修复**：修复考试途中实体占位与拴马护送的多处卡点；同时彻底修复自 0.1.0 起在史诗战斗设置中点保存会把「第一人称模型」（`first_person_model`）存成关闭的问题。
+- **布耶纳村**：在「菲托亚领地」世界（或默认世界找到合适村址时）生成一座布耶纳村，含格雷拉特家宅与练剑空地、水井广场、水车坊、田地、民居、罗尔斯小屋与瞭望塔。既有 0.3.0 老村庄与早期农庄存档保持原布局不被覆盖。
+- **五位剧情人物与普通居民**：保罗、塞妮丝、莉莉雅、洛琪希住在格雷拉特家，希露菲在山丘大树下，均有独立模型、史诗战斗动作、眨眼表现与底部立绘交谈框；0.4.0 新建村庄中还有普通居民常驻村落各处。
+- **怎么称呼你**：第一次进入世界时，选家人怎么叫你：鲁迪、游戏名，或者自己起一个（最多 16 个字），之后可在魔术手札里改。
+- **跟洛琪希学魔术与毕业考试**：共十种术式：八种从魔法书学（水弹术、水盾术、土壁、冲击波、治疗术、火球术、泥沼、岩炮弹），冰结领域由洛琪希亲自示范，学成后通过村外毕业考试习得水圣级魔术「豪雷积雨云」并获赠米格路德族护身符。水弹术、火球术、岩炮弹随熟练度演化出三种形态；魔力以角落晶体呈现，支持回想栏选术与透支施法（豪雷积雨云不可透支）。
+- **跟保罗学剑与对练**：用练习木剑训练并觉醒斗气，习得剑神流·击臂、水神流·流、北神流·落泪弹与光之太刀；与保罗在场地圈内进行两阶段切磋（第一阶段仅限剑术，第二阶段可用魔术），保罗自己的攻击不会致命，落败后他会扶你起来。
+- **另外**：测魔晶、练剑木人桩、格雷拉特家书架藏书与导读、史诗战斗肩后战斗视角（可配置开关）、快捷栏与状态栏黄铜内置资源包（默认开启），以及装 Punchy! 后的第一人称手部动作。
+- **开发中（不在 0.4.0 里）**：要塞都市罗亚及后续篇章目前正在开发中，尚未包含在 0.4.0 内。
 
 ## Requirements / 需要
 
@@ -69,7 +100,8 @@ Version 0.3.0: Roxy's graduation exam. 版本 0.3.0：洛琪希的毕业考试�
 - Epic Fight, exactly 21.17.3.1 — client and server
 - GeckoLib 4.9.3 or later 4.x — client and server
 - Punchy! 3.0 or later — client only; dedicated servers do not need it. 0.1.0 was tested with 3.0 and 3.2a on our own
-  machine (single player, and a local dedicated server with two clients); the real-client checks of 0.1.1 (screens and the one-time message) and of 0.2.0 used 3.0. Newer versions have not been tested.
+  machine (single player, and a local dedicated server with two clients); the real-client checks from 0.1.1 through
+  0.4.0 used 3.0. Newer versions have not been tested.
 
 The game stops with an error that names the missing mod if any of these is absent.
 
@@ -77,68 +109,61 @@ The game stops with an error that names the missing mod if any of these is absen
 - 史诗战斗（Epic Fight）必须正好是 21.17.3.1：客户端和服务端都要
 - GeckoLib 4.9.3 或更新的 4.x：客户端和服务端都要
 - Punchy! 3.0 或更新：只装客户端，专用服不用装。0.1.0 在本机测过 3.0 和 3.2a（单人，以及本机专用服加两个客户端），
-  0.1.1 的真客户端检查（画面和提示）和 0.2.0 的真客户端检查用的都是 3.0；更新的版本没测过
+  0.1.1 至 0.4.0 的真客户端检查用的都是 3.0；更新的版本没测过
 
 缺少其中任何一个，游戏加载时会报错并写明缺哪个。
 
 ## Known limitations / 已知问题和限制
 
-- **Updating from 0.2.0.** The network protocol changed from 32 to 40: update the server and every player together.
-  Back up your worlds first, and try the update on a copy. The first start of 0.3.0 adds a `[graduationStorm]` section
-  to the mod's server config; your other settings stay as they were.
-- **Cumulonimbus only in the exam for now.** Passing the exam records it as mastered, but it cannot be cast anywhere
-  else yet; it will become a spell of its own in a later version.
-- **A trip may not reach the exam.** In worlds with the village, a single trip may fail to find a reachable exam site
-  and turn back early; you can book again afterwards. In our fixed sample of 20 worlds, 16 had the village, and in 8 of
-  those a single walk on this version reached the start of the exam. Typical cases are no suitable open meadow within
-  300 blocks outside the village, or a site across a river that the walk does not confirm; the move-ahead safeguard
-  only works once an exam tree has been chosen.
-- **Logging out mid-trip cancels it.** If the examinee logs out on the way, that trip is canceled; book again after
-  logging back in, without losing eligibility. In multiplayer, only the student who booked that morning takes the exam;
-  others can follow and watch.
+- **Updating from 0.3.0.** The network protocol changed from 40 to 41: update the server and every player together
+  (0.3.0 clients are rejected before joining a 0.4.0 server). Back up your worlds first and test on a copy, as worlds
+  saved in 0.4.0 are not guaranteed to roll back to 0.3.0. Existing public 0.3.0 Buena Villages keep their original
+  layout, five named residents, bookshelves, chest items, player inventory/equipment, spell proficiencies, and
+  course/exam progress while silently backfilling completed diary pages; new townsfolk and all 89 village reward
+  containers (87 tiered containers plus Greyrat House's 2 dedicated chests) appear only in newly generated 0.4.0
+  villages (the two dedicated house chests populate on fresh 0.4.0 village reservations). In multiplayer, village and
+  house containers are shared per village while
+  later players can still craft the Practice Wooden Sword and Apprentice Wand as usual.
+- **Physical Diary right-page scroll.** When a long right-hand page scrolls in the physical Diary, the bottom edge of
+  the viewport can occasionally show a half line of text; scrolling and reading still work normally.
+- **Default world type vs. "Fittoa Region".** Creating a new world still defaults to vanilla "Default". For a reliable
+  start at Buena Village on the Fittoa meadows, choose **"Fittoa Region"** under "Create New World -> World -> World
+  Type". In vanilla "Default" worlds, some random seeds may still not generate Buena Village (without Buena Village, or
+  with a spawn-egg Roxy, village story and the graduation exam do not trigger), and a graduation excursion may turn back
+  early if no open meadow exists within 300 blocks outside the village (you can rebook afterwards).
+- **Logging out mid-trip cancels it.** If the examinee logs out on the way to the exam, that trip is canceled; book
+  again after logging back in without losing eligibility. In multiplayer, only the student who booked that morning takes
+  the exam; others can follow and watch.
 - **Casting while jumping or falling.** In combat view, a spell fired at the moment you jump, or while you are falling,
   may not fly exactly where the crosshair points.
 - **A stray prompt after closing a menu.** The magic panel sometimes asks you to release the use key; your next press
   works normally.
-- **An occasional crash.** In our tests, a client that was only watching crashed while a test tool was switching
+- **An occasional crash.** In earlier tests, a client that was only watching crashed while a test tool was switching
   windows. It has not happened again, and the cause is not known yet.
-- **Epic Fight's first-person model saved as off (client only).** Since 0.1.0, clicking Save in Epic Fight's settings
-  while this mod is installed saves "First-person Model" (`first_person_model`) as off. You see no difference while the
-  mod is installed, but after removing it (or in other Epic Fight modpacks sharing the same game directory without
-  version isolation), Epic Fight's combat-mode first-person animations are missing until you turn First-person Model
-  back on in the Model tab of Epic Fight's settings and save. Saves and multiplayer are not affected; a fix is planned.
-- **Start a new world.** The village only generates in newly created worlds. Worlds made without the mod will not get one.
-- **The first world creation takes a while.** The mod surveys for a village site and then prepares your spawn; the
-  loading screen shows how many of the candidate sites it has checked. On our test machine the 15 seeds that got a village took about 10–74 seconds, and a world where no site passes took about 93–95 seconds of searching; these are samples, not limits, and it may take longer on other hardware or under load. Default, Large Biomes and Amplified worlds have no time limit for the search; Single Biome worlds and modpacks that replace the world generator have a fixed amount of work. Reopening the world skips the initial village-site search.
-- **Some worlds have no village.** If no suitable site is found, no village is generated, the spawn is vanilla's and the first player to join is told once; without the mod's Buena Village (or with a Roxy spawned from a spawn egg) there is no story and no graduation exam. In our 0.3.0 sample of 20 fixed worlds, 4 found no site (an earlier 16-seed test of the site search: 1). Worlds created with 0.1.0 that have no village stay that way; create a new world to play the full start.
-- **Lightly tested.** The village search was tested with 16 seeds, and no other world-generation mods. Multiplayer was tested on a local
-  dedicated server, with up to 180 ms of simulated latency, but not over the internet.
-- **Saves.** Worlds saved with 0.1.0 are meant to keep working in later versions. For 0.3.0, copies of 0.2.0 worlds
-  were checked: on a dedicated server the village and residents stayed intact; in singleplayer checks, a player who had
-  finished the Icicle Field lesson kept spells and progress and received the exam invitation, and one who had not
-  started it continued normally. Opening a 0.1.x world directly in 0.3.0 has not been tested.
+- **Earlier Epic Fight client config (pre-0.4.0 only).** The bug where saving Epic Fight settings turned off
+  `first_person_model` is fixed in 0.4.0; if an earlier version already saved it as off and you later uninstall this
+  mod, turn First-person Model back on in Epic Fight's Model tab and save once.
+- **First world creation in vanilla "Default" worlds.** When not using "Fittoa Region", the first creation surveys for a
+  village site and may take longer on slower hardware or under load (reopening the world skips the search). Worlds made
+  without the mod do not backfill a village.
+- **Lightly tested.** Multiplayer for 0.4.0 was verified on a local loopback dedicated server with two real clients
+  (including private dialogues, reconnect persistence, and old-client rejection), and earlier builds were tested with up
+  to 180 ms simulated latency, but not over the open internet or alongside other world-generation mods.
+- **Saves.** For 0.4.0, a real public 0.3.0 village save copy was upgraded, saved, and reloaded on a dedicated server
+  with player inventory/equipment, spell proficiencies, course progress, exam invite, five named residents, bookshelves,
+  and all 30 existing chests intact. Opening a 0.1.x or 0.2.0 world directly in 0.4.0 has not been tested.
 
-- **从 0.2.0 升级**：联机协议从 32 升到了 40，服务端和每位玩家要一起换。先备份存档，最好先在副本上试。
-  第一次用 0.3.0 开服时，模组的服务端配置里会补上 `[graduationStorm]` 一节，其他设置不变。
-- **豪雷积雨云暂时只能在考场里放**：考过以后记为已掌握，但在考场外还放不了；单独的术式留到后续版本。
-- **一趟可能走不到开考**：有村子的世界里，一趟出行仍可能没能选到走得到的考场而提前返村，返村后可以再约。固定的 20 个世界里
-  16 个有村子，本版每个世界走一趟有 8 个开考。常见情况是村外 300 格内没有合适的开阔草地，或考场隔着河、实走中没能确认；
-  “先移到考场树下”的保险要在选定考场树以后才有用。
-- **考生中途下线**：赴考途中考生下线，这一趟取消；重新登录后再约，不扣资格。联机时只有约了那天早上的考生本人能考，其他人可以跟着去看。
+- **从 0.3.0 升级**：联机协议从 40 升到了 41，专用服和每位玩家必须一起更新（0.3.0 客户端会在入服前被拒）。升级前请先备份存档并在副本上测试，用 0.4.0 保存过的世界不保证能退回 0.3.0。既有公开 0.3.0 老布耶纳村保留原布局、五位剧情住户、书架、箱内物品，以及玩家背包、装备、术式熟练度与课程/考试进度，并静默补录已完成的日记页；新版普通居民与全村 89 处容器奖励（含 87 处三档随机容器与格雷拉特家宅 2 只专属箱）只在 0.4.0 新建并生成的村庄里出现（家宅专属箱以升级后首次预约的新版家宅为准）。联机时同村容器由玩家共享一份，后来者仍可照常合成练习木剑与初学者魔杖。
+- **实体日记右页滚动边缘**：翻开实体日记且右页正文较长需要滚动时，可视区最底边偶尔会露出半行字，不影响上下滚动阅读。
+- **默认世界类型与「菲托亚领地」**：新建世界默认仍是原版「默认」。想稳定在菲托亚草原的布耶纳村开局，请在「创建新的世界 → 世界 → 世界类型」选择**「菲托亚领地」**。若仍使用原版「默认」随机地形，部分种子可能不生成布耶纳村（没有本模组布耶纳村，或洛琪希由刷怪蛋放出时，不触发村庄剧情与毕业考试），村外 300 格内缺少开阔草地时毕业考单趟也可能提前返村（返村后可再约）。
+- **考生中途下线**：赴考途中考生下线会取消这一趟出行；重登后可再约，不扣资格。联机时只有约了那天早上的考生本人能考，其他人可以跟着旁观。
 - **起跳、下落时施法**：战斗视角下，刚起跳那一刻或下落途中射出的术式，可能不会正好飞向准星。
 - **关掉菜单后的提示**：魔术面板偶尔会提示先松开施法键，下一次按下就正常了。
-- **偶发崩溃**：测试时，一个只用来旁观的客户端在测试工具切换窗口时崩溃过；之后没有再出现，原因还没查清。
-- **史诗战斗第一人称模型被存成关闭（仅客户端）**：自 0.1.0 起，装着本模组时在史诗战斗设置里点保存，会把“第一人称模型”
-  （`first_person_model`）存成关闭。装着本模组看不出区别；卸载以后（或启动器没开版本隔离、多个整合包共用游戏目录时），
-  史诗战斗战斗模式的第一人称动作会消失，到史诗战斗设置的模型页（Model）重新打开 First-person Model 并保存即可。
-  不影响存档和联机，计划在后续版本修复。
-- **要新建世界**：布耶纳村只在新建的世界里生成，没装模组时建的世界不会补出村子。
-- **第一次创建世界要等一会儿**：模组要先找村址、再安排出生点，加载画面上会显示已看多少处、共多少处。在我们的测试机上，找到村子的 15 个种子约 10–74 秒；
-  整张表都没有合格位置的世界，光找村址就要约 93–95 秒。这些是样本，不是上限，其他硬件或机器负载下可能更久。默认、巨型生物群系、放大化世界找村址没有时限；“单一生物群系”世界和换了世界生成器的模组环境有固定的工作量上限。再打开这个世界时会跳过首次村址搜索。
-- **部分世界没有村子**：找不到合适的地方时就不生成村子，出生点照原版，第一个进世界的玩家会收到一次提示；没有本模组的布耶纳村（或洛琪希是用刷怪蛋放出来的），就没有剧情和毕业考试。0.3.0 固定的 20 个测试世界里有 4 个没找到（更早的 16 个种子选址测试里有 1 个）。用 0.1.0 建的、已经没有村子的世界升级后仍然没有，想体验完整开局请新建世界。
-- **测得不多**：选址测了 16 个种子，没测别的地形模组；联机只在本机的专用服上测过，最多模拟了 180 毫秒的延迟，没有实际异地联机。
-- **存档**：以后的版本都要能打开 0.1.0 存下的世界。0.3.0 核过 0.2.0 存档的副本：专用服上村子和村民都在；单人对照里，
-  学完冰结课的玩家保留术式和进度并收到考试邀约，没开课的玩家照常。0.1.x 的世界直接用 0.3.0 打开，还没测过。
+- **偶发崩溃**：更早的测试中，一个仅用于旁观的客户端在测试工具切换窗口时崩溃过；之后未再复现，原因尚未查清。
+- **早期版本的史诗战斗客户端配置（仅限 0.4.0 之前）**：在史诗战斗设置中点保存把 `first_person_model` 存成关闭的问题已在 0.4.0 修复；若此前旧版已存成关闭、日后卸掉本模组，只需到史诗战斗设置的模型页（Model）重新打开 First-person Model 并保存一次。
+- **原版「默认」世界首次建档耗时**：不用「菲托亚领地」时，首次创建世界需要先搜寻村址，在配置较低或高负载环境下可能耗时较久（再次打开世界会跳过搜索）；没装模组时建的世界不会补出村子。
+- **测试范围有限**：0.4.0 的联机在本机回环专用服加两个真实客户端上通过了私有对白、重连持久化与旧版拒连验证，更早版本测过最高 180 毫秒模拟延迟，尚未做实际异地公网联机或与其他地形模组的兼容测试。
+- **存档**：0.4.0 已在专用服上验证公开 0.3.0 真实旧村存档副本的升级、保存与重开，玩家背包/装备、术式熟练度、课程进度、考试邀约、五位住户、书架与 30 只旧箱均完整保留。直接从 0.1.x 或 0.2.0 跨版本升级到 0.4.0 尚未实测。
 
 ## Building from source / 从源码构建
 

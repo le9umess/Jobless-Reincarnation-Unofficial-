@@ -124,7 +124,12 @@ public final class GraduationShelterGameTests {
         shelterTrip(test,false,true);
     }
 
-    private enum Step { PICKUP, TREE, TIE, ENTER, HOLD, EXIT, RETURN }
+    @GameTest(template="graduation_road", batch="graduationRepeatedHorseRecovery", skyAccess=true, timeoutTicks=1800)
+    public static void recoveredTetherMarkRefundsOnlyTheCompletedCorrection(GameTestHelper test) {
+        shelterTrip(test,false,false,true);
+    }
+
+    private enum Step { PICKUP, TREE, TIE, RECOVER, ENTER, HOLD, EXIT, RETURN }
 
     @GameTest(template = "graduation_road", batch = "graduationShelterTerrace", skyAccess = true)
     public static void oneStepWalkStillRequiresAFlatDomeAndRoomForTheWholeHorse(GameTestHelper test) {
@@ -179,6 +184,10 @@ public final class GraduationShelterGameTests {
     }
 
     private static void shelterTrip(GameTestHelper test, boolean clever, boolean displace) {
+        shelterTrip(test,clever,displace,false);
+    }
+
+    private static void shelterTrip(GameTestHelper test, boolean clever, boolean displace, boolean repeatRecovery) {
         var f = new ExcursionTestVillage(test);
         try {
             f.install();
@@ -199,7 +208,7 @@ public final class GraduationShelterGameTests {
                 Step step = Step.PICKUP;
                 Vec3 lastTutor = f.teacher.position(), lastHorse = f.horse.position();
                 boolean ledToShelter;
-                int held;
+                int held, pushes, recoveries;
                 void returning() {
                     ExcursionTravel.beginReturn(f.world,id);
                     test.assertTrue(ExcursionTravel.returning(f.world) && id.equals(ExcursionTravel.sessionId(f.world)),
@@ -235,7 +244,27 @@ public final class GraduationShelterGameTests {
                                         && f.world.getBlockState(obstruction).is(Blocks.GLASS)
                                         && f.horse.leaderId() < 0,"Ingress checks today's dome before releasing the tree rope");
                                 f.world.removeBlock(obstruction,false);
-                                step = Step.ENTER;
+                                step = repeatRecovery ? Step.RECOVER : Step.ENTER;
+                            }
+                            case RECOVER -> {
+                                Vec3 tether = Vec3.atBottomCenterOf(site.horse());
+                                if (pushes < 45) {
+                                    f.horse.moveTo(tether.add(Vec3.atLowerCornerOf(site.face().getNormal()).scale(.7)));
+                                    f.horse.setDeltaMovement(Vec3.ZERO);
+                                    f.horse.setOnGround(true);
+                                    test.assertTrue(ExcursionFeet.standing(f.horse), "Each push begins a real, supported correction");
+                                    pushes++;
+                                }
+                                motion = ExcursionTravel.holdTether(f.world,id,site);
+                                if (pushes == 45 && motion == ExcursionTravel.Motion.ARRIVED) {
+                                    test.assertTrue(f.horse.position().distanceTo(tether)<=.14, "The original horse reached its knot unaided");
+                                    if (++recoveries == 5) {
+                                        f.close();
+                                        test.succeed();
+                                        return;
+                                    }
+                                    pushes = 0;
+                                }
                             }
                             case ENTER -> {
                                 motion = ExcursionTravel.enterShelter(f.world,id,site);

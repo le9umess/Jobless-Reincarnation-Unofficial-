@@ -100,8 +100,8 @@ public final class PaulDuelGameTests {
         recognize(s.player);click(s.player,s.paul,true);click(s.player,s.paul,true);
         s.fixture.helper.assertTrue(PaulDuel.bout(s.paul)==null,"One same-tick input cannot confirm its own invitation");
         after(s,6,()->{
-            click(s.player,s.paul,true);
-            s.fixture.helper.assertTrue(PaulDuel.bout(s.paul)!=null,"Second real interaction starts the encounter in the open arena; "+arenaDiagnostic(s));
+            DialogueChannelChecks.choose(s.player,s.player.talks.getLast(),0);
+            s.fixture.helper.assertTrue(PaulDuel.bout(s.paul)!=null,"Explicit acceptance starts the encounter in the open arena; "+arenaDiagnostic(s));
             after(s,65,()->{
                 PaulDuel.Bout b=PaulDuel.bout(s.paul);
                 s.fixture.helper.assertTrue(b!=null&&b.active(),"Intro completes before actual combat begins");
@@ -120,9 +120,25 @@ public final class PaulDuelGameTests {
     public static void nativeInvitationKeepsFirstLessonAndOwnership(GameTestHelper h){
         Setup s=setup(h);
         s.fixture.checked(()->{
-            click(s.player,s.paul,true);h.assertTrue(PaulDuel.bout(s.paul)==null,"First lesson is required");
+            click(s.player,s.paul,true);h.assertTrue(PaulDuel.bout(s.paul)==null
+                    && DialogueChannelChecks.hasPage(s.player.talks.getLast(),"duel.jobless_reincarnation.paul.not_ready"),"First lesson is required");
             click(s.player,s.paul,false);h.assertTrue(s.player.getData(ModAttachments.SWORD_TRAINING).started(),"Ordinary wooden-sword consultation still starts the existing lesson");
+            recognize(s.player);click(s.player,s.paul,true);
+            var offer=s.player.talks.getLast();
+            h.assertValueEqual(offer.choices().size(),2,"The challenger can accept or decline");
+            recognize(s.peer);click(s.peer,s.paul,true);DialogueChannelChecks.choose(s.peer,offer,0);
+            h.assertTrue(PaulDuel.bout(s.paul)==null && s.peer.talks.isEmpty(),"A second player cannot take the open invitation");
+            DialogueChannelChecks.choose(s.player,offer,1);
+            h.assertTrue(DialogueChannelChecks.hasPage(s.player.talks.getLast(),"duel.jobless_reincarnation.paul.later"),"Explicit decline replies privately");
+            click(s.player,s.paul,true);var stale=s.player.talks.getLast();s.player.setItemInHand(InteractionHand.MAIN_HAND,ItemStack.EMPTY);
+            DialogueChannelChecks.choose(s.player,stale,0);
+            h.assertTrue(PaulDuel.bout(s.paul)==null,"An accepted stale equipment offer cannot start a bout");
+            s.player.sword();
             begin(s,(x,b)->{
+                h.assertTrue(s.player.talks.stream().anyMatch(t->DialogueChannelChecks.hasPage(t,"duel.jobless_reincarnation.paul.follow")),"Accept opens the follow-up talk");
+                h.assertTrue(s.player.payloads.stream().anyMatch(p->p instanceof BossBarPayload bar && bar.line()!=null
+                                && DialogueChannelChecks.contains(bar.line(),"duel.jobless_reincarnation.paul.start"))
+                        && DialogueChannelChecks.chatCount(s.player.messages,"duel.jobless_reincarnation.paul.start")==0,"Paul's opening call uses only the boss subtitle");
                 recognize(s.peer);click(s.peer,s.paul,true);
                 h.assertTrue(PaulDuel.opponent(s.paul)==s.player&&PaulDuel.forPlayer(s.peer)==null,"Bystander cannot replace the enrolled challenger");
                 h.assertTrue(s.player.payloads.stream().anyMatch(p->p instanceof BossBarPayload v&&v.participant()),"Challenger receives own full HUD state");
@@ -234,7 +250,7 @@ public final class PaulDuelGameTests {
             var home=s.paul.getHomeAnchor();
             s.player.setPos(start.add(0,0,-2));recognize(s.player);click(s.player,s.paul,true);
             after(s,6,()->{
-                click(s.player,s.paul,true);PaulDuel.Bout b=PaulDuel.bout(s.paul);
+                DialogueChannelChecks.choose(s.player,s.player.talks.getLast(),0);PaulDuel.Bout b=PaulDuel.bout(s.paul);
                 h.assertTrue(b!=null&&b.arena.centre().distanceTo(start)>12,"Finds the adjoining clearing, not a ring under the roof");
                 s.player.setPos(b.arena.centre().add(0,0,-2));
                 after(s,340,()->{

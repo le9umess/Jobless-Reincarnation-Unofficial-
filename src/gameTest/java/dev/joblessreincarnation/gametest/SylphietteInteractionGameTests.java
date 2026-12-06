@@ -1,6 +1,7 @@
 package dev.joblessreincarnation.gametest;
 
 import com.mojang.authlib.GameProfile;
+import dev.joblessreincarnation.network.NpcDialoguePayload;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
@@ -79,7 +80,7 @@ public final class SylphietteInteractionGameTests {
     }
 
     private static final class Reader extends FakePlayer {
-        final List<ClientboundSystemChatPacket> messages = new ArrayList<>();
+        final List<NpcDialoguePayload> messages = new ArrayList<>();
         boolean spectator;
 
         Reader(ServerLevel level) {
@@ -94,10 +95,11 @@ public final class SylphietteInteractionGameTests {
         }
 
         private void capture(Packet<?> packet) {
-            // Concurrent GameTest result broadcasts are unrelated chat. Any Sylphiette reply, including
-            // one erroneously sent by another fixture/NPC, still matches and is counted.
             if (packet instanceof ClientboundSystemChatPacket chat
-                    && translationKeys(chat.content()).stream().anyMatch(key -> key.startsWith(PREFIX))) messages.add(chat);
+                    && translationKeys(chat.content()).stream().anyMatch(key -> key.startsWith(PREFIX)))
+                throw new AssertionError("Duplicate resident chat: " + chat.content());
+            var talk = DialogueChannelChecks.talk(packet);
+            if (talk != null) messages.add(talk);
         }
 
         @Override public boolean isSpectator() { return spectator || super.isSpectator(); }
@@ -156,10 +158,12 @@ public final class SylphietteInteractionGameTests {
     private static void lines(GameTestHelper helper, Reader player, int... expected) {
         helper.assertValueEqual(player.messages.size(), expected.length, "Only intended player receives the expected private reply count");
         for (int i = 0; i < expected.length; i++) {
-            List<String> keys = translationKeys(player.messages.get(i).content()).stream()
+            List<String> keys = translationKeys(player.messages.get(i).pages().getFirst()).stream()
                 .filter(key -> key.equals(PREFIX + "0") || key.equals(PREFIX + "1") || key.equals(PREFIX + "2")).toList();
             helper.assertValueEqual(keys, List.of(PREFIX + expected[i]), "The actual packet contains precisely the expected dialogue in the three-line cycle");
-            helper.assertFalse(player.messages.get(i).overlay(), "Conversation uses private chat, not an action bar");
+            var turn=player.messages.get(i);
+            helper.assertTrue(turn.speaker().equals(Component.translatable("entity.jobless_reincarnation.sylphiette"))
+                    && turn.pages().size()==1 && turn.choices().isEmpty(), "Private one-page talk attributed to Sylphiette");
         }
     }
     private static void noAttachments(GameTestHelper helper, Reader player) {
@@ -215,15 +219,14 @@ public final class SylphietteInteractionGameTests {
         return result.toString();
     }
     private static void actualPacketCodecsAndBothLocales(GameTestHelper helper, Reader player) {
-        for (ClientboundSystemChatPacket packet : player.messages) {
+        for (NpcDialoguePayload packet : player.messages) {
             var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), helper.getLevel().registryAccess());
             try {
-                ClientboundSystemChatPacket.STREAM_CODEC.encode(buffer, packet);
-                var decoded = ClientboundSystemChatPacket.STREAM_CODEC.decode(buffer);
-                helper.assertValueEqual(decoded.content(), packet.content(), "Native chat codec preserves this real structured reply");
-                helper.assertFalse(decoded.overlay(), "Native codec retains private chat placement");
+                NpcDialoguePayload.STREAM_CODEC.encode(buffer, packet);
+                var decoded = NpcDialoguePayload.STREAM_CODEC.decode(buffer);
+                helper.assertValueEqual(decoded, packet, "The actual dialogue packet round-trips");
                 for (String locale : List.of("zh_cn", "en_us")) {
-                    String text = localized(helper, language(locale), decoded.content());
+                    String text = localized(helper, language(locale), decoded.pages().getFirst());
                     helper.assertFalse(text.isBlank() || text.contains(PREFIX) || text.contains("%s"), "Both packaged locales resolve without missing keys or arguments");
                 }
             } finally { buffer.release(); }
@@ -323,7 +326,10 @@ public final class SylphietteInteractionGameTests {
         }));
         helper.runAfterDelay(SylphietteEntity.CONVERSATION_TICKS, () -> guarded(f, () -> {
             try (f) {
-                helper.assertFalse(f.npc.isConversing(), "Rejected cooldown, offhand, and spectator clicks never extend the original pause");
+                helper.assertTrue(f.npc.isConversing(), "The open private turn holds the speaker beyond the ordinary pause");
+                DialogueChannelChecks.choose(f.actor, f.actor.messages.getLast(), -1);
+                DialogueChannelChecks.choose(f.peer, f.peer.messages.getLast(), -1);
+                helper.assertFalse(f.npc.isConversing(), "Closing both turns releases the pause without extending it");
                 helper.succeed();
             }
         }));

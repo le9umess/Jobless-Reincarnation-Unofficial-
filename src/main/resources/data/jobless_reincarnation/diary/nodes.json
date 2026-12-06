@@ -1,0 +1,176 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "birth",
+      "order": 10,
+      "fact": "birth",
+      "title": "diary.jobless_reincarnation.birth.title",
+      "lines": ["diary.jobless_reincarnation.birth.line1", "diary.jobless_reincarnation.birth.line2"],
+      "hints": [
+        {"when": "village_home", "text": "diary.jobless_reincarnation.hint.visit_home"},
+        {"when": "courtyard_lesson", "text": "diary.jobless_reincarnation.hint.courtyard"},
+        {"when": "practice", "text": "diary.jobless_reincarnation.hint.practice"},
+        {"when": "always", "text": "diary.jobless_reincarnation.hint.quiet"}
+      ]
+    },
+    {
+      "id": "greyrat_home",
+      "order": 20,
+      "fact": "greyrat_home",
+      "title": "diary.jobless_reincarnation.greyrat_home.title",
+      "lines": ["diary.jobless_reincarnation.greyrat_home.line1", "diary.jobless_reincarnation.greyrat_home.line2"],
+      "hints": [
+        {"when": "courtyard_lesson", "text": "diary.jobless_reincarnation.hint.courtyard"}
+      ]
+    },
+    {
+      "id": "first_spell",
+      "order": 30,
+      "fact": "first_spell",
+      "title": "diary.jobless_reincarnation.first_spell.title",
+      "lines": ["diary.jobless_reincarnation.first_spell.line1", "diary.jobless_reincarnation.first_spell.line2"],
+      "hints": [
+        {"when": "tree_visit", "text": "diary.jobless_reincarnation.hint.tree"},
+        {"when": "courtyard_lesson", "text": "diary.jobless_reincarnation.hint.courtyard"},
+        {"when": "practice", "text": "diary.jobless_reincarnation.hint.practice"}
+      ]
+    },
+    {
+      "id": "first_sword_lesson",
+      "order": 40,
+      "fact": "first_sword_lesson",
+      "title": "diary.jobless_reincarnation.first_sword_lesson.title",
+      "lines": ["diary.jobless_reincarnation.first_sword_lesson.line1", "diary.jobless_reincarnation.first_sword_lesson.line2"],
+      "hints": []
+    },
+    {
+      "id": "meet_sylphiette",
+      "order": 50,
+      "fact": "meet_sylphiette",
+      "title": "diary.jobless_reincarnation.meet_sylphiette.title",
+      "lines": ["diary.jobless_reincarnation.meet_sylphiette.line1", "diary.jobless_reincarnation.meet_sylphiette.line2"],
+      "hints": []
+    },
+    {
+      "id": "sylphiette_first_lesson",
+      "order": 60,
+      "fact": "sylphiette_first_lesson",
+      "title": "diary.jobless_reincarnation.sylphiette_first_lesson.title",
+      "lines": ["diary.jobless_reincarnation.sylphiette_first_lesson.line1", "diary.jobless_reincarnation.sylphiette_first_lesson.line2"],
+      "hints": []
+    },
+    {
+      "id": "paul_duel",
+      "order": 70,
+      "fact": "paul_duel",
+      "title": "diary.jobless_reincarnation.paul_duel.title",
+      "lines": ["diary.jobless_reincarnation.paul_duel.line1", "diary.jobless_reincarnation.paul_duel.line2"],
+      "hints": []
+    },
+    {
+      "id": "mire_slow",
+      "order": 80,
+      "fact": "mire_slow",
+      "title": "diary.jobless_reincarnation.mire_slow.title",
+      "lines": ["diary.jobless_reincarnation.mire_slow.line1", "diary.jobless_reincarnation.mire_slow.line2"],
+      "hints": []
+    },
+    {
+      "id": "water_shield_block",
+      "order": 90,
+      "fact": "water_shield_block",
+      "title": "diary.jobless_reincarnation.water_shield_block.title",
+      "lines": ["diary.jobless_reincarnation.water_shield_block.line1", "diary.jobless_reincarnation.water_shield_block.line2"],
+      "hints": []
+    },
+    {
+      "id": "water_course",
+      "order": 100,
+      "fact": "water_course",
+      "title": "diary.jobless_reincarnation.water_course.title",
+      "lines": ["diary.jobless_reincarnation.water_course.line1", "diary.jobless_reincarnation.water_course.line2"],
+      "hints": [
+        {"when": "tree_visit", "text": "diary.jobless_reincarnation.hint.tree"},
+        {"when": "courtyard_lesson", "text": "diary.jobless_reincarnation.hint.courtyard"}
+      ]
+    },
+    {
+      "id": "fire_course",
+      "order": 110,
+      "fact": "fire_course",
+      "title": "diary.jobless_reincarnation.fire_course.title",
+      "lines": ["diary.jobless_reincarnation.fire_course.line1", "diary.jobless_reincarnation.fire_course.line2"],
+      "hints": []
+    },
+    {
+      "id": "icicle_course",
+      "order": 120,
+      "fact": "icicle_course",
+      "title": "diary.jobless_reincarnation.icicle_course.title",
+      "lines": ["diary.jobless_reincarnation.icicle_course.line1", "diary.jobless_reincarnation.icicle_course.line2"],
+      "hints": [
+        {"when": "teacher_returning", "text": "diary.jobless_reincarnation.hint.returning"},
+        {"when": "exam_ready", "text": "diary.jobless_reincarnation.hint.talk_teacher"}
+      ]
+    },
+    {
+      "id": "exam_invitation",
+      "order": 130,
+      "fact": "exam_invitation",
+      "title": "diary.jobless_reincarnation.exam_invitation.title",
+      "lines": ["diary.jobless_reincarnation.exam_invitation.line1", "diary.jobless_reincarnation.exam_invitation.line2"],
+      "hints": [
+        {"when": "teacher_returning", "text": "diary.jobless_reincarnation.hint.returning"},
+        {"when": "invited", "text": "diary.jobless_reincarnation.hint.arrange"},
+        {"when": "before_dawn", "text": "diary.jobless_reincarnation.hint.wait_dawn"},
+        {"when": "at_gate", "text": "diary.jobless_reincarnation.hint.gate"},
+        {"when": "booked", "text": "diary.jobless_reincarnation.hint.meet_at_dawn"},
+        {"when": "rebook", "text": "diary.jobless_reincarnation.hint.rebook"}
+      ]
+    },
+    {
+      "id": "exam_meeting",
+      "order": 140,
+      "fact": "exam_meeting",
+      "title": "diary.jobless_reincarnation.exam_meeting.title",
+      "lines": ["diary.jobless_reincarnation.exam_meeting.line1", "diary.jobless_reincarnation.exam_meeting.line2"],
+      "hints": [
+        {"when": "teacher_returning", "text": "diary.jobless_reincarnation.hint.returning"},
+        {"when": "examining", "text": "diary.jobless_reincarnation.hint.try_storm"},
+        {"when": "demonstrating", "text": "diary.jobless_reincarnation.hint.watch_teacher"},
+        {"when": "depart", "text": "diary.jobless_reincarnation.hint.depart"},
+        {"when": "before_dawn", "text": "diary.jobless_reincarnation.hint.wait_dawn"},
+        {"when": "at_gate", "text": "diary.jobless_reincarnation.hint.gate"},
+        {"when": "booked", "text": "diary.jobless_reincarnation.hint.meet_at_dawn"},
+        {"when": "rebook", "text": "diary.jobless_reincarnation.hint.rebook"}
+      ]
+    },
+    {
+      "id": "exam_demonstration",
+      "order": 150,
+      "fact": "exam_demonstration",
+      "title": "diary.jobless_reincarnation.exam_demonstration.title",
+      "lines": ["diary.jobless_reincarnation.exam_demonstration.line1", "diary.jobless_reincarnation.exam_demonstration.line2"],
+      "hints": [
+        {"when": "teacher_returning", "text": "diary.jobless_reincarnation.hint.returning"},
+        {"when": "examining", "text": "diary.jobless_reincarnation.hint.try_storm"},
+        {"when": "demonstrating", "text": "diary.jobless_reincarnation.hint.watch_teacher"},
+        {"when": "depart", "text": "diary.jobless_reincarnation.hint.depart"},
+        {"when": "rebook", "text": "diary.jobless_reincarnation.hint.rebook"}
+      ]
+    },
+    {
+      "id": "graduation",
+      "order": 160,
+      "fact": "graduation",
+      "title": "diary.jobless_reincarnation.graduation.title",
+      "lines": ["diary.jobless_reincarnation.graduation.line1", "diary.jobless_reincarnation.graduation.line2"],
+      "hints": [
+        {"when": "teacher_returning", "text": "diary.jobless_reincarnation.hint.returning"},
+        {"when": "gift_pending", "text": "diary.jobless_reincarnation.hint.gift"},
+        {"when": "graduated", "text": "diary.jobless_reincarnation.hint.after_graduation"}
+      ]
+    }
+  ]
+}

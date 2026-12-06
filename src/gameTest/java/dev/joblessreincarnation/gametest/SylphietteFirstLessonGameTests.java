@@ -28,15 +28,27 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class SylphietteFirstLessonGameTests {
     private static final class Reader extends ServerPlayer {
+        dev.joblessreincarnation.network.NpcDialoguePayload offer;
         Reader(ServerLevel level, String name) {
             super(level.getServer(), level, new GameProfile(UUID.randomUUID(), name), net.minecraft.server.level.ClientInformation.createDefault());
             connection = new ServerGamePacketListenerImpl(server, new Connection(PacketFlow.SERVERBOUND), this,
                     CommonListenerCookie.createInitial(getGameProfile(), false)) {
-                @Override public void send(Packet<?> packet) {}
-                @Override public void send(Packet<?> packet, net.minecraft.network.PacketSendListener listener) {}
+                @Override public void send(Packet<?> packet) { capture(packet); }
+                @Override public void send(Packet<?> packet, net.minecraft.network.PacketSendListener listener) { capture(packet); }
             };
             getAbilities().instabuild = false;
         }
+        private void capture(Packet<?> packet) {
+            var talk=DialogueChannelChecks.talk(packet);
+            if(talk!=null)offer=talk;
+        }
+        boolean accept(SylphietteEntity child) {
+            connection.handleInteract(net.minecraft.network.protocol.game.ServerboundInteractPacket.createInteractionPacket(child,false,net.minecraft.world.InteractionHand.MAIN_HAND));
+            if(offer==null || !DialogueChannelChecks.hasPage(offer,"message.jobless_reincarnation.sylphiette.lesson.observe")) return false;
+            DialogueChannelChecks.choose(this,offer,0);
+            return SylphietteFirstLesson.observingPlayer(child)==this;
+        }
+
     }
 
     private static SylphietteEntity sylph(GameTestHelper helper, double x, double z) {
@@ -59,7 +71,7 @@ public final class SylphietteFirstLessonGameTests {
         MagicKnowledge knowledge = new MagicKnowledge();
         knowledge.learn(WaterMagic.SPELL);
         reader.setData(ModAttachments.KNOWLEDGE, knowledge);
-        helper.assertTrue(SylphietteFirstLesson.beginObservation(reader, sylphiette), "Valid meeting starts the transient lesson");
+        helper.assertTrue(reader.accept(sylphiette), "Valid meeting starts the transient lesson");
         SylphietteFirstLesson.onWaterCast(reader);
         // Her attempt starts after the delay; its closing line and the advancement come at the attempt's FINISH_TICK.
         helper.runAfterDelay(SylphietteFirstLesson.ATTEMPT_DELAY_TICKS + 3, () -> helper.assertFalse(
@@ -80,7 +92,7 @@ public final class SylphietteFirstLessonGameTests {
         MagicKnowledge knowledge = new MagicKnowledge();
         knowledge.learn(WaterMagic.SPELL);
         reader.setData(ModAttachments.KNOWLEDGE, knowledge);
-        helper.assertTrue(SylphietteFirstLesson.beginObservation(reader, sylphiette), "Valid meeting starts the transient lesson");
+        helper.assertTrue(reader.accept(sylphiette), "Valid meeting starts the transient lesson");
         // Ten ticks before the invitation would run out: the attempt itself must not be cut off by the session's end.
         int late = SylphietteFirstLesson.SESSION_TICKS - 10;
         helper.runAfterDelay(late, () -> SylphietteFirstLesson.onWaterCast(reader));
@@ -101,8 +113,16 @@ public final class SylphietteFirstLessonGameTests {
         MagicKnowledge knowledge = new MagicKnowledge();
         knowledge.learn(WaterMagic.SPELL);
         first.setData(ModAttachments.KNOWLEDGE, knowledge);
-        helper.assertTrue(SylphietteFirstLesson.beginObservation(first, sylphiette), "First player owns the session");
+        helper.assertTrue(first.accept(sylphiette), "First player owns the session");
         SylphietteFirstLesson.onWaterCast(second);
+        long acceptedAt=helper.getLevel().getGameTime();
+        helper.runAfterDelay(SylphietteFirstLesson.SESSION_TICKS, () -> {
+            helper.assertValueEqual(helper.getLevel().getGameTime()-acceptedAt,200L,"Sample the first tick outside the window");
+            first.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,ModContent.TRAINING_STAFF.get().getDefaultInstance());
+            first.setData(ModAttachments.MANA,dev.joblessreincarnation.magic.ManaData.full(100));
+            helper.assertTrue(WaterMagic.cast(first),"An expired lesson does not block a normal water spell");
+            helper.assertFalse(SylphietteFirstLesson.hasActiveSession(sylphiette),"The late spell cannot start her attempt");
+        });
         helper.runAfterDelay(SylphietteFirstLesson.SESSION_TICKS + 5, () -> {
             helper.assertFalse(StoryAdvancements.hasCompleted(first, StoryAdvancements.SYLPHIETTE_FIRST_LESSON),
                     "Timeout alone grants no completion");

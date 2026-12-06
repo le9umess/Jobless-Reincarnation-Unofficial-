@@ -12,8 +12,8 @@ import net.minecraft.world.phys.Vec3;
  * cut a quiet sound off at sixteen blocks, so the loudness falls with distance here instead, never below a floor
  * share, so that everyone watching hears it. The sound category sliders apply as usual.
  */
-final class GraduationLocalSounds {
-    static void play(Minecraft client, SoundEvent sound, SoundSource source, Vec3 at, float volume, float pitch,
+public final class GraduationLocalSounds {
+    public static void play(Minecraft client, SoundEvent sound, SoundSource source, Vec3 at, float volume, float pitch,
             double fullWithin, double fadedBy, float floor) {
         float gain = gain(volume, client.gameRenderer.getMainCamera().getPosition().distanceTo(at),
                 fullWithin, fadedBy, floor);

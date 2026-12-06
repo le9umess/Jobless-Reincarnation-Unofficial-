@@ -8,31 +8,41 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import yesman.epicfight.api.animation.types.AttackAnimation;
-import yesman.epicfight.config.ClientConfig;
 import yesman.epicfight.world.capabilities.EpicFightCapabilities;
 
 /**
  * Local presentation only, active when the optional Punchy! client mod is installed.
- * Punchy draws the first-person arms, so Epic Fight's own first-person model stays off (otherwise both draw arms),
- * and Epic Fight attacks, which skip the vanilla swing, start one so that Punchy plays its arm animation.
+ * Punchy draws the first-person arms, so Epic Fight's own first-person model stays off (otherwise both draw arms):
+ * where Epic Fight reads its "First-person Model" setting, the FirstPersonModel mixins see it off. The setting itself
+ * is never written, so saving Epic Fight's settings keeps the player's own choice, which Epic Fight follows again
+ * without this mod. Epic Fight attacks, which skip the vanilla swing, start one so that Punchy plays its arm animation.
  */
 public final class PunchyFirstPerson {
     private static final int PREDICTION_TICKS = 8;
+    private static boolean installed;
     private static Object lastAttack;
     private static boolean wasPressed;
     private static int predictedAt = -PREDICTION_TICKS;
 
     public static void install() {
         if (!ModList.get().isLoaded("punchy")) return;
+        installed = true;
         NeoForge.EVENT_BUS.addListener(PunchyFirstPerson::tick);
         NeoForge.EVENT_BUS.addListener(PunchyFirstPerson::keepMainHandPriority);
+    }
+
+    /**
+     * Whether Punchy draws the first-person arms. Then Epic Fight's own first-person model must stay off; otherwise
+     * Epic Fight follows its own setting.
+     */
+    public static boolean drawsFirstPersonArms() {
+        return installed;
     }
 
     private static void tick(ClientTickEvent.Post event) {
         var client = Minecraft.getInstance();
         var player = client.player;
         if (player == null) return;
-        ClientConfig.enableAnimatedFirstPersonModel = false;
         var patch = EpicFightCapabilities.getPlayerPatch(player);
         if (patch == null || !patch.isEpicFightMode()) {
             lastAttack = null;

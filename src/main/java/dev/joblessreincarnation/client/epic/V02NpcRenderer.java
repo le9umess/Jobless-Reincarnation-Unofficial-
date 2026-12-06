@@ -5,37 +5,118 @@ import com.mojang.math.Axis;
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.client.npc.NpcHeldModels;
 import dev.joblessreincarnation.compat.epic.FriendlyNpcEpicPatch;
+import dev.joblessreincarnation.npc.FamilyResidentEntity;
+import dev.joblessreincarnation.npc.SylphietteEntity;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.item.ItemStack;
+import yesman.epicfight.api.animation.AnimationManager;
+import yesman.epicfight.api.animation.Pose;
+import yesman.epicfight.api.animation.types.StaticAnimation;
 import yesman.epicfight.api.asset.AssetAccessor;
 import yesman.epicfight.api.client.model.Meshes.MeshAccessor;
 import yesman.epicfight.api.client.model.SkinnedMesh;
 import yesman.epicfight.api.model.Armature;
-import yesman.epicfight.api.utils.math.MathUtils;
 import yesman.epicfight.client.renderer.patched.entity.PatchedEntityRenderer;
+import yesman.epicfight.gameasset.Armatures;
 
 /** The original Gecko renderer retains name/shadow handling; the approved mesh owns the body pass. */
 public final class V02NpcRenderer<T extends PathfinderMob> extends PatchedEntityRenderer<T, FriendlyNpcEpicPatch<T>,
         EntityRenderer<T>, SkinnedMesh> {
+    private static final Map<String, MeshAccessor<SkinnedMesh>> MESHES = new ConcurrentHashMap<>();
+    private static final V02NpcRenderer<FamilyResidentEntity> PAUL_PORTRAIT = new V02NpcRenderer<>("paul_epic", "paul", 1.1F, true);
+    private static final V02NpcRenderer<FamilyResidentEntity> ZENITH_PORTRAIT = new V02NpcRenderer<>("zenith_epic", "zenith", 1.0F, false);
+    private static final V02NpcRenderer<FamilyResidentEntity> LILIA_PORTRAIT = new V02NpcRenderer<>("lilia_epic", "lilia", 1.0F, false);
+    private static final V02NpcRenderer<SylphietteEntity> SYLPHIE_PORTRAIT = new V02NpcRenderer<>("sylphiette_epic", "sylphie", 0.53F, false);
+
     private final MeshAccessor<SkinnedMesh> mesh;
     private final ResourceLocation texture;
+    private final ResourceLocation idleClip;
     /** The eye shapes swapped in for blinks and expressions, or null to keep the painted eyes. */
     @org.jetbrains.annotations.Nullable private final NpcEyes eyes;
     private final float scale;
     private final boolean practiceSword;
+    private Armature sourceRig, portraitRig;
+
     public V02NpcRenderer(String name, float scale, boolean practiceSword) {
-        mesh = MeshAccessor.create(JoblessReincarnation.MOD_ID, "entity/" + name, loader -> loader.loadSkinnedMesh(SkinnedMesh::new));
+        this(name, defaultIdleRole(name), scale, practiceSword);
+    }
+
+    private V02NpcRenderer(String name, String idleRole, float scale, boolean practiceSword) {
+        mesh = MESHES.computeIfAbsent(name, key -> MeshAccessor.create(JoblessReincarnation.MOD_ID, "entity/" + key,
+                loader -> loader.loadSkinnedMesh(SkinnedMesh::new)));
         texture = ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "textures/entity/" + name + ".png");
+        idleClip = ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "v02/" + idleRole + "/idle");
         eyes = NpcEyes.forSkin(name);
         this.scale = scale;
         this.practiceSword = practiceSword;
+    }
+
+    private static String defaultIdleRole(String skinName) {
+        if ("sylphiette_epic".equals(skinName)) return "sylphie";
+        return skinName.endsWith("_epic") ? skinName.substring(0, skinName.length() - 5) : skinName;
+    }
+
+    /** Draw a GUI dialogue portrait on a private rig so the live NPC's Epic Fight patch is never disturbed. */
+    public static void drawFamilyPortrait(FamilyResidentEntity resident, PoseStack poses, MultiBufferSource buffers, boolean heldProp) {
+        V02NpcRenderer<FamilyResidentEntity> portrait = switch (resident.member()) {
+            case PAUL -> PAUL_PORTRAIT;
+            case ZENITH -> ZENITH_PORTRAIT;
+            case LILIA -> LILIA_PORTRAIT;
+        };
+        portrait.drawPortrait(resident, poses, buffers, heldProp);
+    }
+
+    /** Draw Sylphie's GUI dialogue portrait on a private rig with her separate ears and ahoge. */
+    public static void drawSylphiePortrait(SylphietteEntity child, PoseStack poses, MultiBufferSource buffers) {
+        SYLPHIE_PORTRAIT.drawPortrait(child, poses, buffers, false);
+    }
+
+    private void drawPortrait(LivingEntity entity, PoseStack poses, MultiBufferSource buffers, boolean heldProp) {
+        poses.pushPose();
+        try {
+            Armature rig = privateRig();
+            rig.setPose(rawIdlePose());
+            poses.scale(scale, scale, scale);
+            SkinnedMesh model = mesh.get();
+            model.initialize();
+            RenderType skin = RenderType.entityTranslucent(eyes != null ? eyes.skin(entity) : texture);
+            if (entity instanceof SylphietteEntity child && model.hasPart("rightEar") && model.hasPart("leftEar") && model.hasPart("ahoge")) {
+                SylphietteSecondaryMotion.draw(child, model, rig, poses, buffers, skin, LightTexture.FULL_BRIGHT, 0);
+            } else {
+                model.draw(poses, buffers, skin, LightTexture.FULL_BRIGHT, 1, 1, 1, 1,
+                        OverlayTexture.NO_OVERLAY, rig, rig.getPoseMatrices());
+            }
+            if (heldProp && practiceSword) renderPracticeSword(rig, poses, buffers, LightTexture.FULL_BRIGHT);
+        } finally {
+            poses.popPose();
+        }
+    }
+
+    private Armature privateRig() {
+        var source = Armatures.BIPED.get();
+        if (source != sourceRig) {
+            sourceRig = source;
+            portraitRig = source.deepCopy();
+        }
+        return portraitRig;
+    }
+
+    private Pose rawIdlePose() {
+        var ref = AnimationManager.<StaticAnimation>byKey(idleClip);
+        if (ref == null) return new Pose();
+        var clip = ref.get();
+        return clip == null || clip.getTotalTime() <= 0 ? new Pose() : clip.getRawPose(0);
     }
     @Override public AssetAccessor<SkinnedMesh> getDefaultMesh() { return mesh; }
     @Override public void render(T entity, FriendlyNpcEpicPatch<T> patch, EntityRenderer<T> original,

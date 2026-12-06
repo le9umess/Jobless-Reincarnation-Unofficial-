@@ -1,6 +1,7 @@
 package dev.joblessreincarnation.registry;
 
 import dev.joblessreincarnation.JoblessReincarnation;
+import dev.joblessreincarnation.diary.DiaryItem;
 import dev.joblessreincarnation.encounter.RastaBearEntity;
 import dev.joblessreincarnation.npc.FamilyResidentEntity;
 import dev.joblessreincarnation.npc.MigurdAmuletItem;
@@ -48,7 +49,12 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
+import java.util.List;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.SwordItem;
+import net.minecraft.world.item.Tiers;
+import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.level.block.SoundType;
@@ -99,6 +105,30 @@ public final class ModContent {
                 @Override public StreamCodec<? super RegistryFriendlyByteBuf, SpellBurstOptions> streamCodec() { return SpellBurstOptions.STREAM_CODEC; }
             });
 
+    private static Item.Properties rewardProperties(String id, boolean coin) {
+        String key = "tooltip." + JoblessReincarnation.MOD_ID + "." + id;
+        List<Component> lines = coin
+                ? List.of(Component.translatable(key + ".line1"), Component.translatable(key + ".line2"))
+                : List.of(Component.translatable(key));
+        return new Item.Properties().component(DataComponents.LORE, new ItemLore(lines));
+    }
+
+    private static DeferredItem<Item> reward(String id, boolean coin) {
+        return ITEMS.register(id, () -> new Item(rewardProperties(id, coin)));
+    }
+
+    public static final DeferredItem<Item> ASURA_COPPER_COIN = reward("asura_copper_coin", true);
+    public static final DeferredItem<Item> ASURA_LARGE_COPPER_COIN = reward("asura_large_copper_coin", true);
+    public static final DeferredItem<Item> ASURA_SILVER_COIN = reward("asura_silver_coin", true);
+    public static final DeferredItem<Item> DRIED_VATIRUS_BUNDLE = reward("dried_vatirus_bundle", false);
+    public static final DeferredItem<Item> ASURAN_FLOUR_SACK = reward("asuran_flour_sack", false);
+    public static final DeferredItem<Item> PLAIN_LINEN_HANDKERCHIEF = reward("plain_linen_handkerchief", false);
+    public static final DeferredItem<SwordItem> PAULS_GIFT_SWORD = ITEMS.register("pauls_gift_sword",
+            () -> new SwordItem(Tiers.IRON, rewardProperties("pauls_gift_sword", false)
+                    .attributes(SwordItem.createAttributes(Tiers.IRON, 3, -2.4F))));
+    public static final DeferredItem<Item> SCORCHED_PRACTICE_BOARD = reward("scorched_practice_board", false);
+    public static final DeferredItem<Item> GREYRAT_MAP_SCROLL = reward("greyrat_map_scroll", false);
+
     public static final DeferredItem<WaterTomeItem> WATER_TOME = ITEMS.register("water_tome",
             () -> new WaterTomeItem(new Item.Properties().stacksTo(1)));
 
@@ -133,6 +163,7 @@ public final class ModContent {
 
     public static final DeferredItem<TrainingRecordItem> TRAINING_RECORD = ITEMS.register("training_record",
             () -> new TrainingRecordItem(new Item.Properties().stacksTo(1)));
+    public static final DeferredItem<DiaryItem> DIARY = ITEMS.register("diary", DiaryItem::new);
     public static final DeferredItem<MigurdAmuletItem> MIGURD_AMULET = ITEMS.register("migurd_amulet", MigurdAmuletItem::new);
 
     public static final DeferredItem<TearPouchItem> TEAR_POUCH = ITEMS.register("tear_pouch", TearPouchItem::new);
@@ -229,6 +260,14 @@ public final class ModContent {
     public static final DeferredItem<DeferredSpawnEggItem> SYLPHIETTE_SPAWN_EGG = ITEMS.register("sylphiette_spawn_egg", () ->
             new DeferredSpawnEggItem(SYLPHIETTE, 0xF4ECDC, 0x7CA854, new Item.Properties()));
 
+    // Ordinary passers-by: one type for all four roles, an adult's box (children scale it, see TownsfolkEntity).
+    // Placed by structure templates; deliberately no spawn egg.
+    public static final DeferredHolder<EntityType<?>, EntityType<dev.joblessreincarnation.npc.TownsfolkEntity>> TOWNSFOLK = ENTITIES.register(
+            dev.joblessreincarnation.npc.TownsfolkEntity.ID, () ->
+            EntityType.Builder.<dev.joblessreincarnation.npc.TownsfolkEntity>of(dev.joblessreincarnation.npc.TownsfolkEntity::new, MobCategory.CREATURE)
+                    .sized(0.6F, 1.8F).eyeHeight(1.62F).clientTrackingRange(10).updateInterval(2)
+                    .build(JoblessReincarnation.MOD_ID + ":" + dev.joblessreincarnation.npc.TownsfolkEntity.ID));
+
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> MAGIC_TAB = TABS.register("magic", () ->
             CreativeModeTab.builder().title(Component.translatable("itemGroup.jobless_reincarnation"))
                     .withTabsBefore(CreativeModeTabs.COMBAT).icon(() -> WATER_TOME.get().getDefaultInstance())
@@ -245,8 +284,18 @@ public final class ModContent {
                     output.accept(MANA_READER.get());
                         output.accept(TRAINING_BOARD_ITEM.get());
                         output.accept(TRAINING_RECORD.get());
+                        output.accept(DIARY.get());
                         output.accept(MIGURD_AMULET.get());
                         output.accept(PRACTICE_WOODEN_SWORD.get());
+                        output.accept(ASURA_COPPER_COIN.get());
+                        output.accept(ASURA_LARGE_COPPER_COIN.get());
+                        output.accept(ASURA_SILVER_COIN.get());
+                        output.accept(DRIED_VATIRUS_BUNDLE.get());
+                        output.accept(ASURAN_FLOUR_SACK.get());
+                        output.accept(PLAIN_LINEN_HANDKERCHIEF.get());
+                        output.accept(PAULS_GIFT_SWORD.get());
+                        output.accept(SCORCHED_PRACTICE_BOARD.get());
+                        output.accept(GREYRAT_MAP_SCROLL.get());
                         for (SchoolForm form : SchoolForm.values()) output.accept(form.note());
                         output.accept(TEAR_POUCH.get());
                         output.accept(PRACTICE_DUMMY_ITEM.get());

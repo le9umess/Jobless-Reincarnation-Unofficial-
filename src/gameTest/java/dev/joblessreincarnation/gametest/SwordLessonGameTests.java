@@ -1,6 +1,7 @@
 package dev.joblessreincarnation.gametest;
 
 import com.mojang.authlib.GameProfile;
+import dev.joblessreincarnation.network.NpcDialoguePayload;
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.advancement.StoryAdvancements;
 import dev.joblessreincarnation.npc.FamilyResidentEntity;
@@ -103,6 +104,7 @@ public final class SwordLessonGameTests {
     static class Actor extends ServerPlayer implements AutoCloseable {
         final List<dev.joblessreincarnation.magic.SpellBurstOptions> spellBursts = new ArrayList<>();
         final List<ClientboundSystemChatPacket> messages = new ArrayList<>();
+        final List<NpcDialoguePayload> talks = new ArrayList<>();
         int flowOpeningCues;
         int forcedFlowCues;
         int lightCutCues;
@@ -128,6 +130,8 @@ public final class SwordLessonGameTests {
         }
 
         private void capture(Packet<?> packet) {
+            var turn=DialogueChannelChecks.talk(packet);
+            if(turn!=null) talks.add(turn);
             if(packet instanceof net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket cue
                     && cue.getParticle() instanceof dev.joblessreincarnation.magic.SpellBurstOptions burst)spellBursts.add(burst);
             if (packet instanceof net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket particles
@@ -174,7 +178,7 @@ public final class SwordLessonGameTests {
             NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedInEvent(this));
             flush();
             updates.clear();
-            messages.clear();
+            messages.clear(); talks.clear();
         }
         void flush() { getAdvancements().flushDirty(this); }
         void recover() {
@@ -292,7 +296,8 @@ public final class SwordLessonGameTests {
         }
         return component.getSiblings().stream().anyMatch(child -> hasKey(child, key));
     }
-    private static boolean heard(Actor actor, String key) { return actor.messages.stream().anyMatch(packet -> hasKey(packet.content(), key)); }
+    private static boolean heard(Actor actor, String key) { return actor.messages.stream().anyMatch(packet -> hasKey(packet.content(), key))
+                || actor.talks.stream().anyMatch(turn -> DialogueChannelChecks.hasPage(turn,key)); }
     private static void interact(Actor actor, Entity target, InteractionHand hand, boolean specific, boolean crouching) {
         actor.connection.handleInteract(specific
                 ? ServerboundInteractPacket.createInteractionPacket(target, crouching, hand, new Vec3(0, 1, 0))
@@ -481,9 +486,9 @@ public final class SwordLessonGameTests {
             helper.assertFalse(heard(peer, "message.jobless_reincarnation.family.paul_greyrat.0"), "The existing reply remains private");
             helper.startSequence().thenExecuteAfter(21, () -> f.checked(() -> {
                 start(helper, actor, paul);
-                int replies = actor.messages.size();
+                int replies = actor.talks.size();
                 interact(actor, paul, InteractionHand.MAIN_HAND, false, false);
-                helper.assertValueEqual(actor.messages.size(), replies, "The second native interaction branch is throttled without another reply");
+                helper.assertValueEqual(actor.talks.size(), replies, "The second native interaction branch is throttled without another reply");
                 helper.assertFalse(peer.hasData(ModAttachments.SWORD_TRAINING), "Another registered player gains no course state");
                 actor.setGameMode(GameType.CREATIVE);
             })).thenExecuteAfter(21, () -> f.checked(() -> {

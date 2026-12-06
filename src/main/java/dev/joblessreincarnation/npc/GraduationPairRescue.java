@@ -245,7 +245,7 @@ final class GraduationPairRescue {
                 || !world.getBlockState(BlockPos.containing(feet).below()).is(Blocks.GRASS_BLOCK)) return false;
         var plan = GraduationJourney.villagePlan(world);
         if (plan == null || !plan.id.equals(data.village)) return false;
-        var layout = BuenaVillageLayout.load(world.getServer().getResourceManager(),world.getStructureManager());
+        var layout = BuenaVillageLayout.load(world.getServer().getResourceManager(),world.getStructureManager(),plan.layoutVersion);
         if (touches(layout.mud,plan.originX,plan.originZ,box)) return false;
         for (var part : layout.parts) {
             if (part.kind() == BuenaVillageLayout.Kind.TREE || !plan.hasPart(part.key())) continue;

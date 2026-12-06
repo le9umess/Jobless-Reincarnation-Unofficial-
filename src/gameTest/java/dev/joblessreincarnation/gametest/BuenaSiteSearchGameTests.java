@@ -17,8 +17,6 @@ import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -118,12 +116,25 @@ public final class BuenaSiteSearchGameTests {
         h.succeed();
     }
     @GameTest(template="empty")
-    public static void noSiteNoticeComesOnceAndOnlyAfterAFailedNewWorld(GameTestHelper h){
-        var server=h.getLevel().getServer();
-        h.assertTrue(!BuenaVillageGeneration.takeNoSiteHint(server),"Nothing is shown unless this run's new world just failed (old saves, reopened worlds)");
-        BuenaVillageGeneration.armNoSiteHintForTest(server);
-        h.assertTrue(BuenaVillageGeneration.takeNoSiteHint(server),"The first player after a failed new-world search is told");
-        h.assertTrue(!BuenaVillageGeneration.takeNoSiteHint(server),"...only once");
+    public static void villageAbsenceUsesTheSavedReasonAndLeavesUnfinishedWorldsAlone(GameTestHelper h){
+        for(String note:List.of("no_suitable_unbuilt_site","search_work_cap"))
+            h.assertValueEqual(VillageAbsence.Reason.find(record(h,note),true),VillageAbsence.Reason.NO_SITE,
+                    "A completed site search with recorded cause "+note);
+        h.assertValueEqual(VillageAbsence.Reason.find(null,false),VillageAbsence.Reason.STRUCTURES_DISABLED,
+                "An old world with structures disabled has a distinct explanation");
+        h.assertValueEqual(VillageAbsence.Reason.find(null,true),VillageAbsence.Reason.LEGACY,
+                "An existing pre-mod world with structures enabled has no village record");
+        h.assertValueEqual(VillageAbsence.Reason.find(record(h,"search_time_budget"),true),VillageAbsence.Reason.LEGACY,
+                "The saved 0.1.0 timeout belongs with legacy worlds");
+        for(String note:List.of("pending","searching","unrecognized_note"))
+            h.assertTrue(VillageAbsence.Reason.find(record(h,note),true)==null,"No terminal absence for "+note);
+        var future=new CompoundTag();future.putInt("format",99);
+        h.assertTrue(VillageAbsence.Reason.find(BuenaVillageData.load(future,h.getLevel().registryAccess()),true)==null,
+                "A future format remains unknown");
+        var reserved=record(h,"pending");reserved.reserve(flatAt(h,176,-80),1,2);
+        h.assertTrue(reserved.generatedChunks()==0 && VillageAbsence.Reason.find(reserved,true)==null,
+                "A reserved village with zero generated chunks already has a valid plan");
+        h.assertTrue(VillageAbsence.Reason.find(reserved,false)==null,"A saved village takes precedence over a changed structure setting");
         h.succeed();
     }
     private static BuenaVillageLayout layout(GameTestHelper h){return BuenaVillageLayout.load(h.getLevel().getServer().getResourceManager(),h.getLevel().getStructureManager());}
@@ -184,17 +195,24 @@ public final class BuenaSiteSearchGameTests {
         h.succeed();
     }
     private static int notices(ServerPlayer player){
+        var fittoa=net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID,"fittoa");
+        boolean hasPreset=player.registryAccess().registry(net.minecraft.core.registries.Registries.WORLD_PRESET)
+                .map(registry->registry.containsKey(fittoa)).orElse(false);
+        String expectedKey="message.jobless_reincarnation.buena.no_site"+(hasPreset?"":".no_preset");
+        return notices(player,expectedKey);
+    }
+    private static int notices(ServerPlayer player,String expectedKey){
         var channel=(EmbeddedChannel)player.connection.getConnection().channel();
         int n=0;
         for(Object m:channel.outboundMessages())
-            if(m instanceof ClientboundSystemChatPacket chat&&chat.content().getContents() instanceof TranslatableContents key
-                    &&key.getKey().equals("message.jobless_reincarnation.buena.no_site"))n++;
+            if(m instanceof ClientboundSystemChatPacket chat&&!chat.overlay()&&chat.content().getContents() instanceof TranslatableContents key
+                    &&key.getKey().equals(expectedKey))n++;
         return n;
     }
     /** A real ServerPlayer with a real game connection whose packets stay in an embedded channel; not in any level list. */
-    private static ServerPlayer probePlayer(GameTestHelper h,String name){
+    private static ServerPlayer probePlayer(GameTestHelper h,GameProfile profile){
         var server=h.getLevel().getServer();
-        var cookie=CommonListenerCookie.createInitial(new GameProfile(UUID.randomUUID(),name),false);
+        var cookie=CommonListenerCookie.createInitial(profile,false);
         var player=new ServerPlayer(server,h.getLevel(),cookie.gameProfile(),cookie.clientInformation());
         var connection=new Connection(PacketFlow.SERVERBOUND);
         new EmbeddedChannel(connection);
@@ -202,21 +220,29 @@ public final class BuenaSiteSearchGameTests {
         return player;
     }
     @GameTest(template="empty")
-    public static void noSiteNoticeReachesTheFirstLoginOnly(GameTestHelper h){
-        var server=h.getLevel().getServer();
-        BuenaVillageGeneration.armNoSiteHintForTest(server);
-        // The login handler itself. A full mock login cannot run here: Epic Fight's login handler refuses to send its
-        // payload over an unnegotiated connection. Real logins are checked on a dedicated server with a client.
-        var first=probePlayer(h,"jr-notice-first");var second=probePlayer(h,"jr-notice-second");
-        BuenaVillageGeneration.firstPlayerAfterNoSite(new PlayerEvent.PlayerLoggedInEvent(first));
-        BuenaVillageGeneration.firstPlayerAfterNoSite(new PlayerEvent.PlayerLoggedInEvent(second));
-        h.assertValueEqual(notices(first),1,"The first player to log in after a failed new-world search is told once");
-        h.assertValueEqual(notices(second),0,"The next login is not told");
-        h.assertTrue(!BuenaVillageGeneration.takeNoSiteHint(server),"Nothing is left to show");
-        boolean subscribed=false;
-        try{subscribed=BuenaVillageGeneration.class.getMethod("firstPlayerAfterNoSite",PlayerEvent.PlayerLoggedInEvent.class).isAnnotationPresent(SubscribeEvent.class);}
-        catch(NoSuchMethodException missing){}
-        h.assertTrue(subscribed,"The handler listens to the login event");
+    public static void noSiteNoticeIsPerPlayerAndSurvivesPlayerDataReload(GameTestHelper h){
+        var first=probePlayer(h,new GameProfile(UUID.randomUUID(),"jr-notice-first"));
+        var second=probePlayer(h,new GameProfile(UUID.randomUUID(),"jr-notice-second"));
+        VillageAbsence.notifyPlayer(first,VillageAbsence.Reason.NO_SITE);
+        h.assertValueEqual(notices(first),1,"First player receives one system chat notice");
+        h.assertValueEqual(notices(second),0,"Second player's notice has not yet been delivered");
+        VillageAbsence.notifyPlayer(second,VillageAbsence.Reason.NO_SITE);
+        VillageAbsence.notifyPlayer(first,VillageAbsence.Reason.NO_SITE);
+        h.assertValueEqual(notices(first),1,"Repeated notification for the first player is suppressed");
+        h.assertValueEqual(notices(second),1,"The second profile independently receives its own notice");
+        String eggNotice="message.jobless_reincarnation.tutor.spawn_egg_no_story";
+        for(var original:List.of(first,second)){
+            VillageAbsence.explainEggTutor(original);
+            VillageAbsence.explainEggTutor(original);
+            h.assertValueEqual(notices(original,eggNotice),1,"Each player hears the egg tutor explanation once");
+            var saved=original.saveWithoutId(new CompoundTag());
+            var returning=probePlayer(h,original.getGameProfile());
+            returning.load(saved);
+            VillageAbsence.notifyPlayer(returning,VillageAbsence.Reason.NO_SITE);
+            VillageAbsence.explainEggTutor(returning);
+            h.assertValueEqual(notices(returning,eggNotice),0,"The saved profile remembers the tutor explanation");
+            h.assertValueEqual(notices(returning),0,"A new connection loading the same saved profile stays quiet");
+        }
         h.succeed();
     }
     @GameTest(template="empty")

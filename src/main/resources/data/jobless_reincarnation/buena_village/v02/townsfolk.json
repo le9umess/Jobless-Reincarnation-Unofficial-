@@ -1,0 +1,127 @@
+{
+  "format": 1,
+  "settlement": "buena",
+  "layout_sha256": "99a0f4305062cbb4c48daf3d5df9563d0d40fc514924ec76b61f76a37a9241b3",
+  "slots": [
+    {
+      "slot": "well_nw",
+      "feet": [
+        81,
+        1,
+        85
+      ],
+      "yaw": -90,
+      "role": "child",
+      "variant": "a",
+      "home_radius": 1
+    },
+    {
+      "slot": "well_ne",
+      "feet": [
+        95,
+        1,
+        82
+      ],
+      "yaw": 90,
+      "role": "woman",
+      "variant": "a",
+      "home_radius": 1
+    },
+    {
+      "slot": "well_w",
+      "feet": [
+        80,
+        1,
+        88
+      ],
+      "yaw": -90,
+      "role": "child",
+      "variant": "b",
+      "home_radius": 1
+    },
+    {
+      "slot": "well_se",
+      "feet": [
+        95,
+        1,
+        99
+      ],
+      "yaw": 180,
+      "role": "guard_traveler",
+      "variant": "a",
+      "home_radius": 1
+    },
+    {
+      "slot": "farm_north",
+      "feet": [
+        111,
+        1,
+        71
+      ],
+      "yaw": -90,
+      "role": "man",
+      "variant": "a",
+      "home_radius": 1
+    },
+    {
+      "slot": "mill_yard",
+      "feet": [
+        132,
+        1,
+        100
+      ],
+      "yaw": 180,
+      "role": "man",
+      "variant": "b",
+      "home_radius": 1
+    },
+    {
+      "slot": "farm_south",
+      "feet": [
+        66,
+        1,
+        128
+      ],
+      "yaw": 180,
+      "role": "woman",
+      "variant": "a",
+      "home_radius": 1
+    },
+    {
+      "slot": "lane_southeast",
+      "feet": [
+        118,
+        1,
+        132
+      ],
+      "yaw": 90,
+      "role": "woman",
+      "variant": "b",
+      "home_radius": 1
+    },
+    {
+      "slot": "lane_west",
+      "feet": [
+        67,
+        1,
+        96
+      ],
+      "yaw": -90,
+      "role": "man",
+      "variant": "a",
+      "home_radius": 1
+    },
+    {
+      "slot": "lane_southwest",
+      "feet": [
+        56,
+        1,
+        123
+      ],
+      "yaw": 180,
+      "role": "woman",
+      "variant": "b",
+      "home_radius": 1
+    }
+  ]
+}

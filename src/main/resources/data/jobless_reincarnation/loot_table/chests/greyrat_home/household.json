@@ -1,0 +1,59 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "jobless_reincarnation:greyrat_map_scroll"
+        }
+      ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:written_book",
+          "functions": [
+            {
+              "function": "minecraft:set_book_cover",
+              "title": "Roxy's Lesson Notes",
+              "author": "洛琪希 / Roxy",
+              "generation": 0
+            },
+            {
+              "function": "minecraft:set_written_book_pages",
+              "mode": "replace_all",
+              "pages": [
+                {
+                  "translate": "book.jobless_reincarnation.roxy_lecture.page1"
+                },
+                {
+                  "translate": "book.jobless_reincarnation.roxy_lecture.page2"
+                },
+                {
+                  "translate": "book.jobless_reincarnation.roxy_lecture.page3"
+                },
+                {
+                  "translate": "book.jobless_reincarnation.roxy_lecture.page4"
+                },
+                {
+                  "translate": "book.jobless_reincarnation.roxy_lecture.page5"
+                }
+              ]
+            },
+            {
+              "function": "minecraft:set_name",
+              "target": "item_name",
+              "name": {
+                "translate": "book.jobless_reincarnation.roxy_lecture.title"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -39,6 +39,10 @@ public final class EpicSpellCastGameTests {
     public static void eachExistingSpellHasAnIsolatedFreeEntryAndCancellation(GameTestHelper h){
         for(var spell:SpellCatalog.values()){
             var p=caster(h,spell);var peer=caster(h,spell);start(p);
+            if (spell == SpellCatalog.CUMULONIMBUS) {
+                h.assertFalse(EpicCastController.hasActiveVisual(p), "A non-graduate cannot start the field storm pose");
+                continue;
+            }
             h.assertTrue(EpicCastController.hasActiveVisual(p)&&p.getData(ModAttachments.EPIC_WATER_PHASE)==EpicCastAnimations.phase(spell,false),"Accepted item use exposes the selected spell's entry: "+spell);
             for(int t=0;t<10;t++)p.tickUse();sync(p);
             h.assertTrue(p.getData(ModAttachments.EPIC_WATER_PHASE)==EpicCastAnimations.phase(spell,true),"Hold has the same spell identity: "+spell);

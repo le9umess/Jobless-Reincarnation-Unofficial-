@@ -26,6 +26,8 @@ final class ExcursionWalker {
     private long poseObserved;
     private int poseStill, poseWork;
 
+    void reachedPose() { poseWork = 0; }
+
     void reset() { goal = null; witness = null; idle = stalledAtNode = attempt = resting = 0; closest = Double.POSITIVE_INFINITY; nextPlan = 0; observed = Long.MIN_VALUE; }
     ExcursionTravel.Motion move(Mob actor, BlockPos destination, @Nullable CaravaggioEntity widthControl) {
         return move(actor,destination,widthControl,null);
@@ -241,7 +243,7 @@ final class ExcursionWalker {
             actor.setDeltaMovement(0, actor.getDeltaMovement().y, 0);
             if (fresh) poseStill++;
             if (poseStill < 3) return ExcursionTravel.Motion.MOVING;
-            poseWork = 0;
+            reachedPose();
             return ExcursionTravel.Motion.ARRIVED;
         }
         // Only active attempts to reach this mark spend the budget. Waiting for the student

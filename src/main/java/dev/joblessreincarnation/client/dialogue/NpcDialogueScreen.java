@@ -6,7 +6,6 @@ import dev.joblessreincarnation.client.HudConfig;
 import dev.joblessreincarnation.client.dialogue.DialogueVisuals.Control;
 import dev.joblessreincarnation.client.dialogue.DialogueVisuals.Panel;
 import dev.joblessreincarnation.network.NpcDialoguePayload;
-import dev.joblessreincarnation.npc.RoxyTutorEntity;
 import java.util.List;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
@@ -15,6 +14,7 @@ import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
+import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /** A conversation over the live world. All story actions belong to the currently displayed server revision. */
@@ -176,7 +176,8 @@ public final class NpcDialogueScreen extends Screen {
         if (layout == null || minecraft.options.hideGui) return;
         long now = Util.getMillis();
         var actor = NpcDialogueClient.speakerEntity(message);
-        portraits.draw(graphics, actor instanceof RoxyTutorEntity tutor ? tutor : null, panel(now), voice(now), opacity(now));
+        var speaker = DialogueSpeaker.resolve(actor, message);
+        portraits.draw(graphics, actor, speaker, panel(now), voice(now), opacity(now));
     }
 
     @Override
@@ -186,6 +187,7 @@ public final class NpcDialogueScreen extends Screen {
         update(now);
         if (minecraft.options.hideGui) return;
         Panel p = panel(now);
+        var speaker = DialogueSpeaker.resolve(NpcDialogueClient.speakerEntity(message), message);
         Component name = log ? Control.LOG.label : answer >= 0 && minecraft.player != null
                 ? minecraft.player.getDisplayName() : message.speaker();
         RenderSystem.enableBlend();
@@ -194,7 +196,7 @@ public final class NpcDialogueScreen extends Screen {
         // During the short slide-in, the bottom of the plate enters from behind the status rows.
         g.enableScissor(0, 0, width, Math.max(hudBottom, 8 + p.height()));
         try {
-            DialogueVisuals.plate(g, font, p, name, !log && answer < 0);
+            DialogueVisuals.plate(g, font, p, name, !log && answer < 0 ? speaker : null);
             int x = p.x() + DialogueLayout.MARGIN, y = p.y() + DialogueLayout.BODY_TOP;
             if (log) {
                 drawLog(g, p, x, y);
@@ -207,7 +209,7 @@ public final class NpcDialogueScreen extends Screen {
                     available -= line.glyphs();
                     y += DialogueLayout.LINE;
                 }
-                if (hasMenu() && reader.complete()) drawMenu(g, p, x, y);
+                if (hasMenu() && reader.complete()) drawMenu(g, p, x, y, speaker);
                 else if (reader.complete() && !hasMenu()) DialogueVisuals.arrow(g, p, lastPage(), now);
                 reader.drawn();
             }
@@ -221,13 +223,13 @@ public final class NpcDialogueScreen extends Screen {
         super.render(g, mouseX, mouseY, partialTick);
     }
 
-    private void drawMenu(GuiGraphics g, Panel p, int x, int y) {
+    private void drawMenu(GuiGraphics g, Panel p, int x, int y, @Nullable DialogueSpeaker speaker) {
         var menu = layout.menu;
         DialogueVisuals.scrollBar(g, p.right() - DialogueLayout.MARGIN - 3, y, menu.height,
                 menu.first(), menu.end() - menu.first(), layout.choices.size());
         for (int i = menu.first(); i < menu.end(); i++) {
             var choice = layout.choices.get(i);
-            DialogueVisuals.option(g, font, x, y, layout.rowWidth, choice, i, i == menu.selected(), i == pressedRow);
+            DialogueVisuals.option(g, font, x, y, layout.rowWidth, choice, speaker, i, i == menu.selected(), i == pressedRow);
             y += choice.height() + DialogueMenu.GAP;
         }
     }

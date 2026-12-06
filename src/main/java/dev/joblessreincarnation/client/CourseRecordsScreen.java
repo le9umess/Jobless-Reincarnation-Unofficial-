@@ -8,9 +8,11 @@ import dev.joblessreincarnation.network.GraduationAnswerPayload;
 import dev.joblessreincarnation.network.GraduationAnswerPayload.Action;
 import dev.joblessreincarnation.npc.GraduationView;
 import dev.joblessreincarnation.training.CourseRecordSnapshot;
+import dev.joblessreincarnation.worldgen.buena.VillageAbsence;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Objects;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -25,9 +27,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
+import org.jetbrains.annotations.Nullable;
 
 /** The player's course records and graduation appointment, as reported by the server. */
-public final class CourseRecordsScreen extends Screen {
+public final class CourseRecordsScreen extends Screen implements JournalPage {
     private static final String KEY = "screen.jobless_reincarnation.journal.courses.";
     private static final int INK = 0x493D2F;
     private static final int MUTED = 0x77654E;
@@ -38,6 +41,8 @@ public final class CourseRecordsScreen extends Screen {
     private static int nextNonce;
     private static CourseRecordsScreen activeScreen;
 
+    private @Nullable Component absenceText;
+    private @Nullable VillageAbsenceBanner absenceBanner;
     private final LocalPlayer owner;
     private final ClientLevel world;
     private final EnumMap<Page, CourseRow> rows = new EnumMap<>(Page.class);
@@ -49,7 +54,8 @@ public final class CourseRecordsScreen extends Screen {
     private boolean openingGraduation;
     private int left, top, panelWidth, panelHeight, bodyTop, bodyBottom, navX, navWidth, detailX, detailWidth;
     private int rowHeight, navScroll, maximumNavScroll, scroll, maximumScroll;
-    private Button refreshButton, backButton, doneButton, graduationButton;
+    private Button refreshButton, doneButton, graduationButton;
+    private JournalTabs tabs;
 
     private enum Page {
         WATER_BOLT("water"), FIRE_BALL("fire"), SWORD("sword"), ICICLE_FIELD("icicle"), GRADUATION("graduation");
@@ -76,12 +82,17 @@ public final class CourseRecordsScreen extends Screen {
 
     @Override
     protected void init() {
+        // The journal's tabs replace the old title and the way back to the spells.
         panelWidth = Math.min(440, width - 16);
         panelHeight = Math.min(286, height - 12);
         left = (width - panelWidth) / 2;
         top = (height - panelHeight) / 2;
-        bodyTop = top + 42;
         bodyBottom = top + panelHeight - 50;
+        absenceText = validOwner() ? VillageAbsence.banner(owner) : null;
+        absenceBanner = VillageAbsenceBanner.measure(font, absenceText, panelWidth - 30,
+                bodyBottom - (top + 36), 32);
+        bodyTop = absenceBanner == null ? top + 42 : top + 36 + absenceBanner.height();
+        if (absenceBanner != null) absenceBanner.addAction(this, left + 15, top + 34, panelWidth - 30, this::addRenderableWidget);
         navX = left + 12;
         navWidth = Math.min(132, Math.max(100, panelWidth / 3 - 6));
         detailX = left + navWidth + 26;
@@ -98,11 +109,10 @@ public final class CourseRecordsScreen extends Screen {
         }
         graduationButton = addRenderableWidget(Button.builder(Component.empty(), button -> answerGraduation())
                 .bounds(detailX, bodyBottom - 20, Math.min(112, detailWidth), 20).build());
+        tabs = new JournalTabs(font, left, top, panelWidth, 0, JournalTabs.Tab.COURSES, this::addRenderableWidget);
         int buttonY = top + panelHeight - 42;
-        backButton = addRenderableWidget(Button.builder(text("back"), button -> openSpells())
-                .bounds(left + 12, buttonY, 92, 20).build());
         refreshButton = addRenderableWidget(Button.builder(text("refresh"), button -> requestSnapshot(false))
-                .bounds(left + 110, buttonY, 92, 20).build());
+                .bounds(left + 12, buttonY, 92, 20).build());
         doneButton = addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose())
                 .bounds(left + panelWidth - 76, buttonY, 64, 20).build());
         boolean resizing = activeScreen == this;
@@ -158,7 +168,8 @@ public final class CourseRecordsScreen extends Screen {
 
     @Override
     public Component getNarrationMessage() {
-        return sync.overdue() ? title.copy().append("\n").append(text("failed")) : super.getNarrationMessage();
+        Component narration = sync.overdue() ? title.copy().append("\n").append(text("failed")) : super.getNarrationMessage();
+        return absenceText == null ? narration : narration.copy().append("\n").append(absenceText);
     }
 
     @Override
@@ -168,6 +179,11 @@ public final class CourseRecordsScreen extends Screen {
     public void tick() {
         if (!validOwner()) {
             onClose();
+            return;
+        }
+        if (!Objects.equals(absenceText, VillageAbsence.banner(owner))
+                || (absenceBanner != null && absenceBanner.actionAvailabilityChanged())) {
+            rebuildWidgets();
             return;
         }
         switch (sync.tick()) {
@@ -185,12 +201,8 @@ public final class CourseRecordsScreen extends Screen {
     public void removed() {
         if (activeScreen == this) activeScreen = null;
         requestedInviteId = 0;
-        if (minecraft == null || !(minecraft.screen instanceof MagicJournalScreen)) JournalInput.closing();
+        if (minecraft == null || !(minecraft.screen instanceof JournalPage)) JournalInput.closing();
         super.removed();
-    }
-
-    private void openSpells() {
-        if (minecraft != null) minecraft.setScreen(new MagicJournalScreen());
     }
 
     private void browse(Page course) {
@@ -472,12 +484,11 @@ public final class CourseRecordsScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         if (!validOwner() || !owner.connection.getConnection().isConnected()) return;
         super.render(graphics, mouseX, mouseY, partialTick);
+        if (absenceBanner != null) absenceBanner.render(graphics, font, left + 15, top + 34, panelWidth - 30);
         graphics.enableScissor(navX, bodyTop, navX + navWidth, bodyBottom);
         for (CourseRow row : rows.values()) row.render(graphics, mouseX, mouseY, partialTick);
         graphics.disableScissor();
-        graphics.drawString(font, title, left + 15, top + 15, INK, false);
-        Component mode = text("subtitle");
-        graphics.drawString(font, mode, left + panelWidth - 15 - font.width(mode), top + 15, MUTED, false);
+        tabs.renderName(graphics, font);
         if (sync.overdue() && ready())
             graphics.drawString(font, text("failed"), left + 15, top + panelHeight - 19, WARNING, false);
         int bottom = detailBottom();
@@ -543,7 +554,7 @@ public final class CourseRecordsScreen extends Screen {
     public record Bounds(int x, int y, int width, int height) {}
     public Bounds courseBounds(CourseRecordSnapshot.Course course) { return bounds(rows.get(Page.valueOf(course.name()))); }
     public Bounds refreshBounds() { return bounds(refreshButton); }
-    public Bounds backBounds() { return bounds(backButton); }
+    public Bounds backBounds() { return bounds(tabs.button(JournalTabs.Tab.SPELLS)); }
     public Bounds doneBounds() { return bounds(doneButton); }
     public boolean hasResponse() { return ready(); }
     public int detailScroll() { return scroll; }

@@ -8,6 +8,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 public final class ModNetworking {
+    private static final String PROTOCOL_VERSION = "41";
+
     public static void register(RegisterPayloadHandlersEvent event) {
         // PayloadRegistrar defaults to the logical main thread.
         // Public 0.1.x uses 31; 0.2.0 with Icicle Field uses 32.
@@ -17,7 +19,11 @@ public final class ModNetworking {
         // 38 adds a ready phase and synchronizes the longer demonstration with its countdown.
         // 39 adds private NPC dialogue pages and replies to a specific offered turn.
         // 40 separates the student's private casting state from nearby and distant storm visuals.
-        var registrar = event.registrar("40");
+        // 41 adds the private absence notice, diary snapshots and field storm visuals.
+        var registrar = event.registrar(PROTOCOL_VERSION);
+        var teaser = event.registrar(PROTOCOL_VERSION);
+        DiaryNetworking.register(teaser);
+        FieldStormNetworking.register(teaser);
         GraduationRecallPayload.register(registrar);
         registrar.playToClient(GraduationStudentPayload.TYPE, GraduationStudentPayload.STREAM_CODEC, (payload, context) -> {
             if (!context.connection().isConnected()) return;
@@ -35,7 +41,7 @@ public final class ModNetworking {
                 (payload, context) -> payload.applyClient());
         registrar.playToServer(NpcDialogueChoicePayload.TYPE, NpcDialogueChoicePayload.STREAM_CODEC, (payload, context) -> {
             if (context.player() instanceof ServerPlayer player)
-                dev.joblessreincarnation.npc.RoxyDialogues.answer(player, payload);
+                dev.joblessreincarnation.npc.NpcDialogues.answer(player, payload);
         });
         registrar.playToClient(GraduationScenePayload.TYPE, GraduationScenePayload.STREAM_CODEC,
                 (payload, context) -> payload.applyClient());
@@ -54,7 +60,10 @@ public final class ModNetworking {
                 dev.joblessreincarnation.naming.Naming.answer(player, payload.later() ? null : payload.choice());
         });
         registrar.playToServer(OpenJournalPayload.TYPE, OpenJournalPayload.STREAM_CODEC, (payload, context) -> {
-            if (context.player() instanceof ServerPlayer player) SpellCasting.openJournal(player);
+            if (context.player() instanceof ServerPlayer player) {
+                SpellCasting.openJournal(player);
+                dev.joblessreincarnation.diary.PlayerDiary.sync(player);
+            }
         });
         registrar.playToServer(SelectSpellPayload.TYPE, SelectSpellPayload.STREAM_CODEC, (payload, context) -> {
             if (context.player() instanceof ServerPlayer player && !dev.joblessreincarnation.magic.GraduationStormCasting.active(player)

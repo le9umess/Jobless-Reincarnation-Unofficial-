@@ -32,8 +32,7 @@ public final class NamingGameTests {
 
     /** The two names inside a family line: the short form, then the full form. */
     private static Component[] namesIn(Component line) {
-        var outer = (TranslatableContents) line.getContents();
-        var said = (TranslatableContents) ((Component) outer.getArgs()[1]).getContents();
+        var said = (TranslatableContents) line.getContents();
         return new Component[] {(Component) said.getArgs()[0], (Component) said.getArgs()[1]};
     }
 

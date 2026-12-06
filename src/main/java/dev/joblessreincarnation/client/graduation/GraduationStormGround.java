@@ -14,12 +14,26 @@ import java.util.Arrays;
 
 /** Outdoor surfaces beneath the demonstration. Sampling is incremental and never requests a chunk. */
 final class GraduationStormGround {
-    private static final int HALF = 32;
-    private static final int WIDTH = 2 * HALF + 1;
     private static final int MISSING = Integer.MIN_VALUE;
-    private final int[] surface = new int[WIDTH * WIDTH];
+    /** The sampled square reaches half blocks each way; the shadow fades out by footprint; surfaces above ceiling are left out. */
+    private final int half, size;
+    private final float footprint, ceiling;
+    private final int[] surface;
     private final BlockPos.MutableBlockPos sample = new BlockPos.MutableBlockPos();
     private int cursor;
+
+    /** The exam's ground: its shadow over the 32 blocks around the field's middle, below the cloud floor. */
+    GraduationStormGround() {
+        this(32, 32, GraduationCloudShape.BASE_HEIGHT);
+    }
+
+    GraduationStormGround(int half, float footprint, float ceiling) {
+        this.half = half;
+        this.size = 2 * half + 1;
+        this.footprint = footprint;
+        this.ceiling = ceiling;
+        this.surface = new int[size * size];
+    }
 
     void clear() {
         Arrays.fill(surface, MISSING);
@@ -27,15 +41,15 @@ final class GraduationStormGround {
     }
 
     void sample(ClientLevel level, Vec3 centre) {
-        int ox = Mth.floor(centre.x) - HALF, oz = Mth.floor(centre.z) - HALF;
+        int ox = Mth.floor(centre.x) - half, oz = Mth.floor(centre.z) - half;
         // Sample adjacent columns together so newly visible slopes appear as strips, not speckles.
         // Start at the upwind edge. The leading shadow reaches the tree later in the chant.
         for (int n = 0; n < 80; n++) {
-            int x = ox + cursor / WIDTH, z = oz + cursor % WIDTH;
-            int i = (z - oz) * WIDTH + (x - ox);
+            int x = ox + cursor / size, z = oz + cursor % size;
+            int i = (z - oz) * size + (x - ox);
             int h = level.hasChunkAt(sample.set(x, 0, z))
                     ? level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z) : MISSING;
-            surface[i] = h > centre.y - 24 && h < centre.y + GraduationCloudShape.BASE_HEIGHT ? h : MISSING;
+            surface[i] = h > centre.y - 24 && h < centre.y + ceiling ? h : MISSING;
             if (++cursor == surface.length) cursor = 0;
         }
     }
@@ -51,24 +65,29 @@ final class GraduationStormGround {
         drawSurface(matrix, out, centre, leadingEdge, opacity, null);
     }
 
+    /** A shadow whose leading edge is given, for a cloud on its own clock. */
+    void shadowAt(Matrix4f matrix, VertexConsumer out, Vec3 centre, float front, float opacity) {
+        if (opacity > 0) drawSurface(matrix, out, centre, front, opacity, null);
+    }
+
     void strikeLight(Matrix4f matrix, VertexConsumer out, Vec3 centre, Vec3 hit, float age) {
         float light = 1 - smooth(age / GraduationPlayback.FLASH_TICKS);
         if (light > 0) drawSurface(matrix, out, centre, 0, light, hit);
     }
 
     private void drawSurface(Matrix4f m, VertexConsumer out, Vec3 c, float front, float opacity, Vec3 hit) {
-        float dx = (float) (Mth.floor(c.x) - c.x) - HALF;
-        float dz = (float) (Mth.floor(c.z) - c.z) - HALF;
+        float dx = (float) (Mth.floor(c.x) - c.x) - half;
+        float dz = (float) (Mth.floor(c.z) - c.z) - half;
         int tint = hit == null ? 0x19243A : 0xDBCFF5;
-        for (int row = 0; row < WIDTH; row++) {
+        for (int row = 0; row < size; row++) {
             float z = row + dz;
             if (hit != null && Math.abs(z - hit.z) > 13) continue;
-            int start = row * WIDTH;
-            for (int col = 0; col < WIDTH;) {
+            int start = row * size;
+            for (int col = 0; col < size;) {
                 int left = col, h = surface[start + col++];
                 if (h == MISSING) continue;
                 // Identical-height neighbours share geometry; stop at every step in the terrain.
-                while (col < WIDTH && col - left < 7 && surface[start + col] == h) col++;
+                while (col < size && col - left < 7 && surface[start + col] == h) col++;
                 float x1 = left + dx, x2 = col + dx;
                 float y = (float) (h - c.y + (hit == null ? .012 : .018));
                 int a = alpha(x1, y, z, front, opacity, hit), b = alpha(x2, y, z, front, opacity, hit);
@@ -82,14 +101,14 @@ final class GraduationStormGround {
         }
     }
 
-    private static int alpha(float x, float y, float z, float front, float opacity, Vec3 hit) {
+    private int alpha(float x, float y, float z, float front, float opacity, Vec3 hit) {
         if (hit != null) {
             double rx = x - hit.x, rz = z - hit.z, ry = y - hit.y;
             return (int) (168 * opacity * Math.max(0, 1 - (rx * rx + rz * rz + .5 * ry * ry) / 144));
         }
-        float footprint = smooth(1 - (x * x + z * z * 1.25f) / (32 * 32));
+        float within = smooth(1 - (x * x + z * z * 1.25f) / (footprint * footprint));
         float passed = smooth((front - (.89f * x + .45f * z) + 3) / 10);
-        return (int) (100 * opacity * footprint * passed);
+        return (int) (100 * opacity * within * passed);
     }
 
     static int leafCount(ParticleStatus detail) {
@@ -108,8 +127,8 @@ final class GraduationStormGround {
             float bend = Mth.sin(flight * Mth.PI);
             float x = -14 + 25 * flight + 2.1f * bend + (i % 4) * 1.1f;
             float z = -15 + (i * 13 % 23) + 7 * flight + (i % 2 == 0 ? 3f : -3f) * bend;
-            int gx = Mth.floor(x - originX) + HALF, gz = Mth.floor(z - originZ) + HALF;
-            int h = surface[gz * WIDTH + gx];
+            int gx = Mth.floor(x - originX) + half, gz = Mth.floor(z - originZ) + half;
+            int h = surface[gz * size + gx];
             if (h == MISSING) continue;
             float y = (float) (h - centre.y) + .18f + bend * (.65f + i % 3 * .30f);
             float twist = Mth.sin(ticks * .16f + i * 2.4f);

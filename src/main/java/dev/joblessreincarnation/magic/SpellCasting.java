@@ -24,6 +24,7 @@ public final class SpellCasting {
             player.displayClientMessage(Component.translatable("message.jobless_reincarnation.learn_selected", spell.title()), true);
             return false;
         }
+        if (spell == SpellCatalog.CUMULONIMBUS && !FieldStorm.canOpen(player)) return false;
         int cost = spell.manaCost(0);
         ManaData mana = ManaGrowth.prepare(player);
         if ((!mana.canCast(cost, player.getAbilities().instabuild) && !ManaDepletion.canOvercast(player, spell))
@@ -53,6 +54,8 @@ public final class SpellCasting {
     }
     public static void predictBegin(Player player, ItemStack stack) {
         if (player.level().isClientSide && player.isUsingItem() && player.getUseItem() == stack) {
+            var trial = GraduationStormCasting.prediction(player);
+            if (trial != null && trial.selected().equals(SpellCatalog.CUMULONIMBUS.id())) return;
             SpellCatalog spell = SpellCatalog.byId(GraduationStormCasting.effectiveSelection(player));
             if (spell != null) player.getData(ModAttachments.CASTING).begin(spell, player, stack);
         }

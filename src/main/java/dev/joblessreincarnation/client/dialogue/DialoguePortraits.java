@@ -4,8 +4,11 @@ import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.math.Axis;
 import dev.joblessreincarnation.JoblessReincarnation;
+import dev.joblessreincarnation.client.epic.V02NpcRenderer;
 import dev.joblessreincarnation.client.npc.RoxyRendering;
+import dev.joblessreincarnation.npc.FamilyResidentEntity;
 import dev.joblessreincarnation.npc.RoxyTutorEntity;
+import dev.joblessreincarnation.npc.SylphietteEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.model.PlayerModel;
@@ -17,6 +20,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.PlayerModelPart;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -40,24 +44,27 @@ public final class DialoguePortraits {
         });
     }
 
-    void draw(GuiGraphics g, @Nullable RoxyTutorEntity tutor, DialogueVisuals.Panel panel, float playerVoice, float opacity) {
+    void draw(GuiGraphics g, @Nullable LivingEntity actor, @Nullable DialogueSpeaker speaker, DialogueVisuals.Panel panel,
+              float playerVoice, float opacity) {
         int width = g.guiWidth();
         if (width < 340 || opacity <= 0) return;
+        boolean hasActor = actor != null && speaker != null && speaker.matches(actor);
         int npcX = Math.max(panel.x() - 45, 40);
         int playerX = Math.min(panel.right() + 45, width - 40);
         int arcTop = panel.bottom() - DialogueLayout.BASE_HEIGHT - 45;
         float npcEmphasis = 1 - playerVoice;
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
-        if (tutor != null) arc(g, npcX, arcTop, npcEmphasis, opacity);
+        if (hasActor) arc(g, npcX, arcTop, npcEmphasis, opacity);
         if (width >= 400) arc(g, playerX, arcTop, playerVoice, opacity);
 
-        // Crop below the thighs, as in the approved orthographic previews (7 model pixels above the feet).
-        if (tutor != null) {
-            float npcScale = 96 * Mth.lerp(npcEmphasis, .85f, 1);
-            begin(g, npcX + 12, g.guiHeight() + 7 * npcScale / 16, npcScale, 22, .5f + .5f * npcEmphasis, opacity);
+        // Crop below the thighs, tuned per character mesh height (Sylphie framed for child height).
+        if (hasActor) {
+            float npcScale = speaker.talkScale() * Mth.lerp(npcEmphasis, .85f, 1);
+            begin(g, npcX + speaker.talkXOffset(), g.guiHeight() + speaker.talkFeetOffset() * npcScale,
+                    npcScale, 22, .5f + .5f * npcEmphasis, opacity);
             try {
-                RoxyRendering.drawPortrait(tutor, g.pose(), g.bufferSource(), true);
+                drawActor(g, actor, true);
             } finally {
                 end(g, opacity);
             }
@@ -80,18 +87,31 @@ public final class DialoguePortraits {
         g.blitSprite(DialogueVisuals.ARC, x - 45, y, 90, 70);
     }
 
-    static void head(GuiGraphics g, RoxyTutorEntity tutor, int x, int y, float opacity) {
-        float scale = 40.5f;
+    static void head(GuiGraphics g, LivingEntity actor, DialogueSpeaker speaker, int x, int y, float opacity) {
+        float scale = speaker.medallionScale();
+        float feet = speaker == DialogueSpeaker.ROXY
+                ? y + 23 + 17 * scale / 16
+                : y + 11.5f + speaker.medallionFaceMid() * scale;
         g.enableScissor(x, y, x + 23, y + 23);
         try {
-            begin(g, x + 11.5f, y + 23 + 17 * scale / 16, scale, 12, 1, opacity);
+            begin(g, x + 11.5f, feet, scale, 12, 1, opacity);
             try {
-                RoxyRendering.drawPortrait(tutor, g.pose(), g.bufferSource(), false);
+                drawActor(g, actor, false);
             } finally {
                 end(g, opacity);
             }
         } finally {
             g.disableScissor();
+        }
+    }
+
+    private static void drawActor(GuiGraphics g, LivingEntity actor, boolean heldProp) {
+        if (actor instanceof RoxyTutorEntity tutor) {
+            RoxyRendering.drawPortrait(tutor, g.pose(), g.bufferSource(), heldProp);
+        } else if (actor instanceof FamilyResidentEntity resident) {
+            V02NpcRenderer.drawFamilyPortrait(resident, g.pose(), g.bufferSource(), heldProp);
+        } else if (actor instanceof SylphietteEntity child) {
+            V02NpcRenderer.drawSylphiePortrait(child, g.pose(), g.bufferSource());
         }
     }
 

@@ -17,6 +17,7 @@ public final class EpicNpcRemodel {
             event.registerEntityPatch(ModContent.ZENITH_GREYRAT.get(), entity -> new FriendlyNpcEpicPatch<>(entity));
             event.registerEntityPatch(ModContent.LILIA_GREYRAT.get(), entity -> new FriendlyNpcEpicPatch<>(entity));
             event.registerEntityPatch(ModContent.SYLPHIETTE.get(), entity -> new FriendlyNpcEpicPatch<>(entity));
+            event.registerEntityPatch(ModContent.TOWNSFOLK.get(), TownsfolkEpicPatch::new);
         });
         bus.addListener(EpicNpcRemodel::setup);
         bus.addListener(EpicNpcRemodel::attributes);
@@ -29,12 +30,13 @@ public final class EpicNpcRemodel {
             Armatures.registerEntityTypeArmature(ModContent.ZENITH_GREYRAT.get(), Armatures.BIPED);
             Armatures.registerEntityTypeArmature(ModContent.LILIA_GREYRAT.get(), Armatures.BIPED);
             Armatures.registerEntityTypeArmature(ModContent.SYLPHIETTE.get(), Armatures.BIPED);
+            Armatures.registerEntityTypeArmature(ModContent.TOWNSFOLK.get(), Armatures.BIPED);
         });
     }
     private static void attributes(EntityAttributeModificationEvent event) {
         event.add(ModContent.PAUL_GREYRAT.get(), net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE, 4.0);
         for (var type : List.of(ModContent.PAUL_GREYRAT.get(), ModContent.ZENITH_GREYRAT.get(),
-                ModContent.LILIA_GREYRAT.get(), ModContent.SYLPHIETTE.get())) {
+                ModContent.LILIA_GREYRAT.get(), ModContent.SYLPHIETTE.get(), ModContent.TOWNSFOLK.get())) {
             event.add(type, EpicFightAttributes.WEIGHT);
             event.add(type, EpicFightAttributes.ARMOR_NEGATION);
             event.add(type, EpicFightAttributes.IMPACT);

@@ -4,10 +4,10 @@ import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.advancement.StoryAdvancements;
 import dev.joblessreincarnation.magic.WaterMagic;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
-import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -17,6 +17,7 @@ import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A short, transient tree lesson; only its completed advancement persists. Once the invited player has shown her a
@@ -38,6 +39,7 @@ public final class SylphietteFirstLesson {
         long expiresAt;
         Phase phase = Phase.INVITED;
         long attemptAt, attemptStart;
+        boolean expired(long now) { return phase == Phase.INVITED ? now >= expiresAt : now > expiresAt; }
         Session(ServerPlayer player, SylphietteEntity sylphiette, long expiresAt) {
             this.player = player; this.sylphiette = sylphiette; this.expiresAt = expiresAt;
         }
@@ -45,27 +47,49 @@ public final class SylphietteFirstLesson {
     private static final Map<SylphietteEntity, Session> BY_NPC = new WeakHashMap<>();
     private static final Map<UUID, Session> BY_PLAYER = new HashMap<>();
 
-    /** Starts only after an already-valid private conversation; ordinary meeting text remains unchanged. */
-    public static boolean beginObservation(ServerPlayer player, SylphietteEntity sylphiette) {
-        if (!valid(player, sylphiette) || player.isFakePlayer() || !WaterMagic.isLearned(player)
-                || StoryAdvancements.hasCompleted(player, StoryAdvancements.SYLPHIETTE_FIRST_LESSON)
-                || BY_PLAYER.containsKey(player.getUUID()) || BY_NPC.containsKey(sylphiette)) return false;
+    private static final String DIALOGUE = "dialogue.jobless_reincarnation.sylphiette.";
+
+    private static boolean eligible(ServerPlayer player, SylphietteEntity sylphiette) {
+        return NpcDialogues.validSpeaker(player, sylphiette) && !player.isFakePlayer() && WaterMagic.isLearned(player)
+                && !StoryAdvancements.hasCompleted(player, StoryAdvancements.SYLPHIETTE_FIRST_LESSON)
+                && !BY_PLAYER.containsKey(player.getUUID()) && !BY_NPC.containsKey(sylphiette);
+    }
+
+    static boolean offer(ServerPlayer player, SylphietteEntity sylphiette) {
+        if (!eligible(player, sylphiette)) return false;
+        var invitation = NpcDialogues.Invitation.WATER_LESSON;
+        var other = NpcDialogues.invitee(sylphiette, invitation);
+        if (other != null && other != player) return false;
+        sylphiette.beginLessonConversation(player);
+        NpcDialogues.invite(player, sylphiette, invitation, () -> !BY_NPC.containsKey(sylphiette) && !BY_PLAYER.containsKey(player.getUUID()), line("observe"),
+                new NpcDialogues.Option(Component.translatable(DIALOGUE + "choice.show"), () -> beginObservation(player, sylphiette)),
+                new NpcDialogues.Option(Component.translatable(DIALOGUE + "choice.later"), () ->
+                        NpcDialogues.say(player, sylphiette, Component.translatable(DIALOGUE + "lesson.later"))));
+        return true;
+    }
+
+    /** Commit the timed lesson only on an affirmative, still-eligible turn. */
+    private static void beginObservation(ServerPlayer player, SylphietteEntity sylphiette) {
+        if (!eligible(player, sylphiette)) return;
         Session session = new Session(player, sylphiette,
                 player.serverLevel().getGameTime() + SESSION_TICKS);
         BY_PLAYER.put(player.getUUID(), session); BY_NPC.put(sylphiette, session);
         sylphiette.beginLessonConversation(player);
-        player.sendSystemMessage(line("observe"));
-        return true;
     }
 
-    /** Read-only reservation for ordinary presentation; does not extend or complete a lesson. */
+    /** Both an unanswered request and the accepted lesson reserve her gaze. Only the latter has a cast timer. */
+    static @Nullable ServerPlayer audience(SylphietteEntity sylphiette) {
+        var observer = observingPlayer(sylphiette);
+        return observer != null ? observer : NpcDialogues.invitee(sylphiette, NpcDialogues.Invitation.WATER_LESSON);
+    }
+
     public static boolean hasActiveSession(SylphietteEntity sylphiette) { return observingPlayer(sylphiette) != null; }
 
-    public static ServerPlayer observingPlayer(SylphietteEntity sylphiette) {
+    public static @Nullable ServerPlayer observingPlayer(SylphietteEntity sylphiette) {
         Session session = BY_NPC.get(sylphiette);
         if (session == null || !valid(session.player, sylphiette)
                 || session.player.distanceToSqr(sylphiette) > CAST_DISTANCE * CAST_DISTANCE
-                || sylphiette.level().getGameTime() > session.expiresAt) return null;
+                || session.expired(sylphiette.level().getGameTime())) return null;
         return session.player;
     }
 
@@ -73,14 +97,15 @@ public final class SylphietteFirstLesson {
     public static void onWaterCast(ServerPlayer player) {
         Session session = BY_PLAYER.get(player.getUUID());
         if (player.getAbilities().instabuild || player.isFakePlayer()
-                || session == null || session.phase != Phase.INVITED || !valid(player, session.sylphiette)
+                || session == null || session.phase != Phase.INVITED || session.expired(player.serverLevel().getGameTime())
+                || !valid(player, session.sylphiette)
                 || player.distanceToSqr(session.sylphiette) > CAST_DISTANCE * CAST_DISTANCE) return;
         session.phase = Phase.DEMONSTRATED;
         session.attemptAt = player.serverLevel().getGameTime() + ATTEMPT_DELAY_TICKS;
         // A demonstration late in the invitation still gets its attempt: the session lasts until the attempt is over.
         session.expiresAt = Math.max(session.expiresAt, session.attemptAt + SylphietteLessonVisuals.ATTEMPT_TICKS);
         session.sylphiette.holdForLesson(player, session.expiresAt);
-        player.sendSystemMessage(line("try"));
+        NpcDialogues.narrate(player, session.sylphiette, List.of(line("try")));
     }
 
     @SubscribeEvent public static void tick(ServerTickEvent.Post event) {
@@ -90,7 +115,7 @@ public final class SylphietteFirstLesson {
             ServerPlayer player = session.player;
             if (player == null || !valid(player, session.sylphiette)
                     || player.distanceToSqr(session.sylphiette) > CAST_DISTANCE * CAST_DISTANCE
-                    || now > session.expiresAt) { remove(session); continue; }
+                    || session.expired(now)) { remove(session); continue; }
             if (session.phase == Phase.DEMONSTRATED && now >= session.attemptAt) {
                 session.phase = Phase.ATTEMPTING;
                 session.attemptStart = now;
@@ -100,22 +125,18 @@ public final class SylphietteFirstLesson {
             if (session.phase == Phase.ATTEMPTING && session.sylphiette.level() instanceof ServerLevel level) {
                 int attemptTick = (int) (now - session.attemptStart);
                 SylphietteLessonVisuals.attemptTick(level, session.sylphiette, attemptTick);
-                if (attemptTick == SylphietteLessonVisuals.FINISH_TICK) finish(player);
+                if (attemptTick == SylphietteLessonVisuals.FINISH_TICK) finish(session);
                 if (attemptTick >= SylphietteLessonVisuals.ATTEMPT_TICKS) remove(session);
             }
         }
     }
 
-    private static void finish(ServerPlayer player) {
-        player.sendSystemMessage(line("finish"));
-        StoryAdvancements.onSylphietteFirstLesson(player);
+    private static void finish(Session session) {
+        NpcDialogues.narrate(session.player, session.sylphiette, List.of(line("finish"), line("finish_2")));
+        StoryAdvancements.onSylphietteFirstLesson(session.player);
     }
 
-    /** "<name>: <line>" in green, like her other lines (SylphietteInteractions.line). */
-    private static Component line(String key) {
-        return Component.translatable(LINES + "line", Component.translatable("entity.jobless_reincarnation." + SylphietteEntity.ID),
-                Component.translatable(LINES + "lesson." + key)).withStyle(ChatFormatting.GREEN);
-    }
+    private static Component line(String key) { return Component.translatable(LINES + "lesson." + key); }
 
     private static boolean valid(ServerPlayer player, SylphietteEntity sylphiette) {
         return player != null && sylphiette != null && player.isAlive() && !player.isRemoved() && !player.isSpectator()

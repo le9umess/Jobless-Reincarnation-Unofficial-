@@ -1,0 +1,4 @@
+{
+  "structures": [{"structure": "jobless_reincarnation:fittoa_farmstead", "weight": 1}],
+  "placement": {"type": "minecraft:random_spread", "spacing": 1, "separation": 0, "salt": 168397527}
+}

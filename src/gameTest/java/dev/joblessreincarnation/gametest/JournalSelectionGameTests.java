@@ -83,6 +83,10 @@ public final class JournalSelectionGameTests {
         player.setData(ModAttachments.MANA, new ManaData(52, 100, 33, 17));
         player.getCooldowns().addCooldown(ModContent.TRAINING_STAFF.get(), 35);
         for (SpellCatalog spell : SpellCatalog.values()) {
+            if (spell == SpellCatalog.CUMULONIMBUS) {
+                helper.assertFalse(SpellCasting.select(player, spell.id()), "A raw knowledge entry cannot substitute for graduation");
+                continue;
+            }
             helper.assertTrue(SpellCasting.select(player, spell.id()), "Learned spell can be chosen: " + spell);
             helper.assertValueEqual(SpellCatalog.selected(player), spell, "Exact requested selection");
             helper.assertValueEqual(player.getData(ModAttachments.KNOWLEDGE).snapshot(), before, "Choice does not train/teach");

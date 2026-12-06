@@ -16,6 +16,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -30,6 +31,7 @@ import java.util.UUID;
 public final class ExcursionReturnLead0031GameTests {
     private enum Course {
         STRAIGHT,
+        PASTURE_EDGE,
         BEND,
         SEPARATED,
         FOREIGN
@@ -54,6 +56,27 @@ public final class ExcursionReturnLead0031GameTests {
             timeoutTicks = 4400)
     public static void straightReturnWaitsAndTheOriginalHorseCatchesUp(GameTestHelper h) {
         start(h, Course.STRAIGHT);
+    }
+
+    @GameTest(template="graduation_road",batch="releasedPastureEdge",skyAccess=true,timeoutTicks=4400)
+    public static void releasedHorseWalksBackFromPastureEdgeWithoutRelinking(GameTestHelper h) {
+        start(h, Course.PASTURE_EDGE);
+    }
+
+    // Place the already released original at a legal grazing corner on the tick the tutor
+    // reaches her house. The normal return clock runs after entity ticks and owns the correction.
+    @SubscribeEvent
+    public static void atHouse(EntityTickEvent.Post event) {
+        var trial=active;
+        if (trial==null || trial.course!=Course.PASTURE_EDGE || !trial.handed || trial.edgeStart!=null
+                || event.getEntity()!=trial.v.teacher || trial.v.teacher.graduationJourney().away()
+                || !trial.v.teacher.insideHome(trial.v.teacher.position())) return;
+        var grass=trial.d.pasture.offset(2,0,2);
+        trial.edgeStart=Vec3.atBottomCenterOf(grass);
+        ExcursionFeet.stop(trial.v.horse);
+        trial.v.horse.moveTo(trial.edgeStart);
+        trial.v.horse.setDeltaMovement(Vec3.ZERO);
+        trial.v.horse.setOnGround(true);
     }
 
     @GameTest(
@@ -230,12 +253,13 @@ public final class ExcursionReturnLead0031GameTests {
         final List<BlockPos> goals;
         Leg leg = Leg.PREPARE;
         ExcursionTravelData d;
-        Vec3 returnStart, initialHorse, waitPoint, previousTeacher, previousHorse;
+        Vec3 returnStart, initialHorse, waitPoint, previousTeacher, previousHorse, edgeStart;
+        boolean correctingEdge, edgeReturned;
         ServerLevel foreign;
         final ChunkPos foreignChunk = new ChunkPos(0, 0);
         final Map<BlockPos, BlockState> foreignFloor = new HashMap<>();
         boolean challenge, closed, hadLead, caught, handed, unsafeHandoff;
-        boolean missingNearLead, linkedTooFar, linkedAfterHandoff, sawHandoff;
+        boolean missingNearLead, linkedTooFar, linkedAfterHandoff, revokedHandoff, sawHandoff;
         int waypoint, pauseTicks, horsePursuitTicks, splitTicks, intermediateHandoff, returnPosts;
         double maxWaitDrift,
                 maxHorseWalk,
@@ -264,6 +288,7 @@ public final class ExcursionReturnLead0031GameTests {
         }
 
         void start() {
+            if (course == Course.BEND) v.pinRoute(v.gate.offset(-14,0,-12), v.gate.offset(34,0,36));
             if (course == Course.FOREIGN) {
                 foreign = v.world.getServer().getLevel(Level.END);
                 foreign.getChunkSource().addRegionTicket(FOREIGN_SETUP, foreignChunk, 3, session);
@@ -273,6 +298,7 @@ public final class ExcursionReturnLead0031GameTests {
         }
 
         void prepare() {
+            if (!v.routeReady()) return;
             if (foreign != null
                     && (!foreign.isPositionEntityTicking(foreignChunk.getMiddleBlockPosition(200))
                             || !foreign.areEntitiesLoaded(foreignChunk.toLong()))) {
@@ -373,6 +399,7 @@ public final class ExcursionReturnLead0031GameTests {
                                         && sawHandoff
                                         && !unsafeHandoff
                                         && !linkedAfterHandoff
+                                        && !revokedHandoff
                                         && v.world.getEntity(v.teacher.getUUID()) == v.teacher
                                         && v.world.getEntity(v.horse.getUUID()) == v.horse
                                         && v.teacher.insideHome(v.teacher.position())
@@ -380,6 +407,9 @@ public final class ExcursionReturnLead0031GameTests {
                                 "Both originals completed the recorded walk, handed the horse to"
                                         + " grass and withdrew the lead "
                                         + state());
+                        if (course == Course.PASTURE_EDGE)
+                            h.assertTrue(correctingEdge && edgeReturned,
+                                    "The same unled horse took its final step back onto settled pasture " + state());
                         if (course == Course.SEPARATED) {
                             h.assertTrue(
                                     splitTicks > 0 && !linkedTooFar,
@@ -441,7 +471,7 @@ public final class ExcursionReturnLead0031GameTests {
             // cutoff, on the lateral side of the tutor after she has actually changed direction.
             Vec3 proposed =
                     switch (course) {
-                        case STRAIGHT -> t.add(-7.21, 0, 5.83);
+                        case STRAIGHT, PASTURE_EDGE -> t.add(-7.21, 0, 5.83);
                         case BEND -> t.add(8.95, 0, -.10);
                         case SEPARATED -> t.add(18.5, 0, 1.5);
                         default -> throw new AssertionError(course);
@@ -506,6 +536,11 @@ public final class ExcursionReturnLead0031GameTests {
                 }
             }
             boolean given = d.horseHome || d.session == null;
+            if (handed && !given && !revokedHandoff) {
+                revokedHandoff = true;
+                log("pasture handoff revoked at tick=" + v.world.getGameTime() + " pasture=" + d.pasture
+                        + " teacher=" + t + " horse=" + horse + " gap=" + gap + " leader=" + v.horse.leaderId());
+            }
             if (!given && hadLead && gap < 15.8 && !linked) {
                 missingNearLead = true;
                 if (firstDropGap < 0) firstDropGap = gap;
@@ -531,8 +566,13 @@ public final class ExcursionReturnLead0031GameTests {
                                     + " horse="
                                     + horse);
                 }
-                if (linked) linkedAfterHandoff = true;
             }
+            if (edgeStart != null && !linked) {
+                if (d.horseHome && d.horseStep == 0) correctingEdge = true;
+                if (correctingEdge && d.session == null && horse.distanceTo(edgeStart) > .25
+                        && ExcursionTravel.atVillageReturnMark(v.horse,d.pasture,true)) edgeReturned = true;
+            }
+            if (handed && linked) linkedAfterHandoff = true;
             previousTeacher = t;
             previousHorse = horse;
             if (Boolean.getBoolean("jr.lead.trace"))
@@ -591,6 +631,8 @@ public final class ExcursionReturnLead0031GameTests {
                     + intermediateHandoff
                     + " handed="
                     + handed
+                    + " revoked=" + revokedHandoff + " relinked=" + linkedAfterHandoff
+                    + " correctingEdge=" + correctingEdge + " edgeReturned=" + edgeReturned
                     + " xTravel="
                     + maxBackX
                     + " zTravel="

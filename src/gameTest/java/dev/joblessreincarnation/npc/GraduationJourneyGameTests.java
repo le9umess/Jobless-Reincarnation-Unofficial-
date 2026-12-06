@@ -527,7 +527,7 @@ public final class GraduationJourneyGameTests {
                             && !prompt.choices().isEmpty() && prompt.choices().getFirst().getContents() instanceof TranslatableContents choice
                             && choice.getKey().equals(RoxyDialogues.PREFIX + "choice.depart") && ExcursionTravel.sessionId(level) == null,
                     "The booked student received the real departure choice while both actors still wait at the gate");
-            RoxyDialogues.answer(student, new NpcDialogueChoicePayload(prompt.sessionId(), prompt.revision(), 0));
+            NpcDialogues.answer(student, new NpcDialogueChoicePayload(prompt.sessionId(), prompt.revision(), 0));
             var session = ExcursionTravel.sessionId(level);
             h.assertTrue(session != null && student.heard("trip.depart") && !calendar.canDepart(owner, level.getDayTime())
                             && !ExcursionTravel.returning(level) && GraduationExcursion.viewStage(student) == GraduationView.Stage.EXCURSION,

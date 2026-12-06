@@ -19,8 +19,6 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
-import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
@@ -38,17 +36,13 @@ import java.util.function.Function;
  * minimal particles. The examinee's own cloud shares the mesh, ground and rain on its own clock.
  */
 public final class GraduationStormRenderer {
-    private static final int MAX_RAIN = 128;
-    private static final int FAR_RAIN = 16;
-    private static final int RAIN_TILE = 20;
-    private static final int VEIL_BANDS = 4, VEIL_STEPS = 8;
-    private static final int MISSING_HEIGHT = Integer.MIN_VALUE;
     private static final float RAIN_START = GraduationScenePayload.CHANT_TICKS;
     private static final float STRIKE_TIME = RAIN_START + GraduationScenePayload.RAIN_TICKS;
     private static final int RESIDUAL_CLOUD_TICKS = GraduationSkyPayload.CLEARING_TICKS;
     private static final GraduationStormGround FIELD = new GraduationStormGround();
-    // Actual occupied texels in the 16x64 straight-alpha rain sheet.
-    private static final int[] RAIN_COLUMNS = {2, 6, 10, 13};
+    /** The exam's rain: the whole field, under the cloud's own floor, with the demonstration's own sites. */
+    private static final StormRain RAIN = new StormRain(GraduationScenePayload.RAIN_RADIUS,
+            GraduationCloudShape.BASE_HEIGHT, GraduationScenePayload.CHANT_TICKS, 0xb0e0aL);
     /** The supercell flashes twice, each time one bright place with dimmer ones staggered around it. */
     static final int[] SUPER_FLASH_TICKS = {2, 22};
     // Per flash and place: x and z from the cloud's middle before it swells, half-width, brightness, delay, turn.
@@ -93,7 +87,7 @@ public final class GraduationStormRenderer {
     }
 
     // Kept separate from the mesh so it can also be captured without initializing the GPU.
-    private static final class StormTypes extends RenderType {
+    static final class StormTypes extends RenderType {
         static final RenderType[] TYPES =
                 Arrays.stream(Layer.values()).map(layer -> make(layer, false)).toArray(RenderType[]::new);
         static final RenderType[] FABULOUS_TYPES = TYPES.clone();
@@ -150,32 +144,7 @@ public final class GraduationStormRenderer {
         }
     }
 
-    private static final RainColumn[] columns = new RainColumn[MAX_RAIN + FAR_RAIN];
-    private static final VeilEdge[] veilEdges = new VeilEdge[VEIL_STEPS + 1];
-    private static final float[] veilGround = new float[VEIL_BANDS * VEIL_STEPS];
-    private static ClientLevel rainLevel, veilLevel;
-    private static Vec3 veilCentre;
-    private static long veilTick;
-    private static boolean veilDistant, columnsDistant;
-    private static int sampledLines;
-    private static boolean sampleColumns;
     private static UUID rainSite;
-
-    static {
-        Arrays.setAll(veilEdges, i -> new VeilEdge());
-        RandomSource r = RandomSource.create(0xb0e0aL);
-        for (int i = 0; i < MAX_RAIN; i++) {
-            // The first 24, 64 and 128 sites each cover the tile. Jitter breaks up the diagonals.
-            double x = RAIN_TILE * ((.5 + i * .754877666) % 1) + r.nextFloat() * .4;
-            double z = RAIN_TILE * ((.5 + i * .569840291) % 1) + r.nextFloat() * .4;
-            columns[i] = new RainColumn(x, z, r);
-        }
-        for (int i = 0; i < FAR_RAIN; i++) {
-            float angle = i * 2.3999632f;
-            float radius = (GraduationScenePayload.RAIN_RADIUS - 1) * Mth.sqrt((i + .5f) / FAR_RAIN);
-            columns[MAX_RAIN + i] = new RainColumn(Mth.cos(angle) * radius, Mth.sin(angle) * radius, r);
-        }
-    }
 
     static void tickRain(GraduationScenePayload scene) {
         if (!scene.session().equals(rainSite)) {
@@ -183,16 +152,13 @@ public final class GraduationStormRenderer {
             rainSite = scene.session();
         }
         var mc = Minecraft.getInstance();
-        rainLevel = mc.level;
-        FIELD.sample(rainLevel, scene.centre());
-        sampleColumns = true;
+        FIELD.sample(mc.level, scene.centre());
+        RAIN.sample(mc.level);
     }
 
     static void forget() {
         rainSite = null;
-        rainLevel = veilLevel = null;
-        veilCentre = null;
-        for (RainColumn column : columns) column.visible = false;
+        RAIN.forget();
     }
 
     public static void render(RenderLevelStageEvent event) {
@@ -296,11 +262,11 @@ public final class GraduationStormRenderer {
                     detail == ParticleStatus.MINIMAL);
         float curtain = look.curtain() * reach;
         if (curtain > 0)
-            rainCurtain(matrix, layers.apply(Layer.VEIL), sampled ? rainLevel : null, centre, eye,
+            RAIN.curtain(matrix, layers.apply(Layer.VEIL), sampled ? RAIN.level() : null, centre, eye,
                     RAIN_START + look.rainClock(), curtain, distant);
         if (sampled && look.rain() > 0)
-            rain(matrix, layers.apply(Layer.RAIN), scene, look.rainClock(), look.rain(), look.density(), detail,
-                    leftX, leftZ, eye, distant);
+            RAIN.streaks(matrix, layers.apply(Layer.RAIN), scene.centre(), look.rainClock(), look.rain(), look.density(),
+                    detail, leftX, leftZ, eye, distant);
         if (look.sunbeam() > 0) {
             if (!session.equals(beamSession) || source.chantStart() != beamChant) {
                 beamSession = session;
@@ -351,6 +317,23 @@ public final class GraduationStormRenderer {
         }
     }
 
+    /** A patch of cloud floor lit from inside, as under a field storm's strike: a soft glow and one flash. */
+    static void cloudFlash(Matrix4f m, Function<Layer, VertexConsumer> layers, float x, float y, float z, float half,
+            float turn, float brightness) {
+        int gain = (int) (255 * Mth.clamp(brightness, 0, 1));
+        if (gain <= 0) return;
+        VertexConsumer glow = layers.apply(Layer.BEAM);
+        radialGlow(glow, m, x, y + .2f, z, half * 2.8f, 0xC8BAF5, .3f * gain / 255f);
+        radialGlow(glow, m, x, y + .1f, z, half * 1.4f, 0xD3BEFF, .38f * gain / 255f);
+        VertexConsumer flash = layers.apply(Layer.FLASH);
+        int tint = rgb(211, 190, 255, gain / 255f);
+        float cos = Mth.cos(turn) * half, sin = Mth.sin(turn) * half;
+        tex(flash, m, x - cos + sin, y, z - sin - cos, 0, 0, tint, gain, LightTexture.FULL_BRIGHT);
+        tex(flash, m, x + cos + sin, y, z + sin - cos, 1, 0, tint, gain, LightTexture.FULL_BRIGHT);
+        tex(flash, m, x + cos - sin, y, z + sin + cos, 1, 1, tint, gain, LightTexture.FULL_BRIGHT);
+        tex(flash, m, x - cos - sin, y, z - sin + cos, 0, 1, tint, gain, LightTexture.FULL_BRIGHT);
+    }
+
     private static float envelope(float ramp) {
         return ramp <= 0 || ramp >= 1 ? 0 : Mth.sin(ramp * Mth.PI);
     }
@@ -386,7 +369,7 @@ public final class GraduationStormRenderer {
             float strength = GraduationSunbeams.brightness(i, look.sunbeam(), shafts == 1 ? 0 : look.sunbeams()) * day;
             if (strength <= .005f) continue;
             float[] above = GraduationSunbeams.above(beam, turn, look.width());
-            float topY = rainTop(above[0] / look.width(), above[1] / look.width()) + 1.2f;
+            float topY = RAIN.top(above[0] / look.width(), above[1] / look.width()) + 1.2f;
             // The ground under the slanted shaft, found where it actually comes down.
             float footY = groundUnder(level, centre, above[0] + slant * topY, above[1]);
             footY = groundUnder(level, centre, above[0] + slant * (topY - footY), above[1]);
@@ -456,8 +439,8 @@ public final class GraduationStormRenderer {
     /** The surface of the column under a point, relative to the field; the field's own height where unloaded. */
     private static float groundUnder(ClientLevel level, Vec3 centre, float x, float z) {
         if (level == null) return 0;
-        int surface = surfaceHeight(level, Mth.floor(centre.x + x), Mth.floor(centre.z + z));
-        return surface == MISSING_HEIGHT ? 0 : (float) (surface - centre.y);
+        int surface = StormRain.surfaceHeight(level, Mth.floor(centre.x + x), Mth.floor(centre.z + z));
+        return surface == StormRain.MISSING_HEIGHT ? 0 : (float) (surface - centre.y);
     }
 
     private static double distanceToSegment(Vec3 point, Vec3 from, Vec3 to) {
@@ -498,10 +481,10 @@ public final class GraduationStormRenderer {
                 if (s.centre().distanceToSqr(eye) < 40 * 40) FIELD.wind(matrix, groundLayer, s.centre(), ticks, detail);
             }
             boolean distant = s.centre().distanceToSqr(eye) > 58 * 58;
-            sky(matrix, layers, sampled ? rainLevel : null, s.centre(), s.session(), ticks, eye, 1, distant);
+            sky(matrix, layers, sampled ? RAIN.level() : null, s.centre(), s.session(), ticks, eye, 1, distant);
             if (s.phase() == Phase.RAIN && sampled && age < GraduationScenePayload.RAIN_TICKS) {
                 float strength = GraduationWeatherTiming.localRainStrength(age);
-                if (strength > 0) rain(matrix, layers.apply(Layer.RAIN), s, age, strength, 1, detail,
+                if (strength > 0) RAIN.streaks(matrix, layers.apply(Layer.RAIN), s.centre(), age, strength, 1, detail,
                         leftX, leftZ, eye, distant);
             }
         }
@@ -537,7 +520,7 @@ public final class GraduationStormRenderer {
             cloudLightning(matrix, layers, session.hashCode(), rainAge, eye.y - centre.y, opacity);
             // High rain shafts appear under the shelf just before rain reaches the viewer.
             float curtain = GraduationWeatherTiming.curtainStrength(rainAge) * opacity;
-            if (curtain > 0) rainCurtain(matrix, layers.apply(Layer.VEIL), level, centre, eye, ticks, curtain, distant);
+            if (curtain > 0) RAIN.curtain(matrix, layers.apply(Layer.VEIL), level, centre, eye, ticks, curtain, distant);
         }
     }
 
@@ -566,222 +549,6 @@ public final class GraduationStormRenderer {
         }
     }
 
-    private static void rainCurtain(Matrix4f m, VertexConsumer out, ClientLevel level, Vec3 centre,
-            Vec3 eye, float ticks, float strength, boolean distant) {
-        long now = level == null ? 0 : level.getGameTime();
-        boolean sample = level != veilLevel || !centre.equals(veilCentre) || now != veilTick || distant != veilDistant;
-        veilLevel = level;
-        veilCentre = centre;
-        veilTick = now;
-        veilDistant = distant;
-        int steps = distant ? 6 : VEIL_STEPS;
-        for (int i = 0; i < VEIL_BANDS; i++) {
-            float direction = i == 0 ? .19f : .68f + (i - 1) * Mth.TWO_PI / 3;
-            float tangentX = -Mth.sin(direction), tangentZ = Mth.cos(direction);
-            float ring = GraduationScenePayload.RAIN_RADIUS * (i == 0 ? .06f : .65f);
-            float span = GraduationScenePayload.RAIN_RADIUS * (i == 0 ? .92f : .74f);
-            float drift = i * .37f - (ticks - RAIN_START) * .028f;
-            int gain = (int) (strength * (i == 0 ? 105 : 90));
-            int start = i * VEIL_STEPS;
-            for (int j = 0; j <= steps; j++) {
-                VeilEdge edge = veilEdges[j];
-                edge.u = (float) j / steps;
-                float f = 2 * edge.u - 1;
-                float cx = tangentZ * ring, cz = -tangentX * ring;
-                edge.topX = cx + tangentX * span * f - 1.6f;
-                edge.topZ = cz + tangentZ * span * f - .7f;
-                edge.footX = cx + tangentX * span * .91f * f + 2.4f;
-                edge.footZ = cz + tangentZ * span * .91f * f + 1.2f;
-                float clip = GraduationCloudShape.rainEdgeScale(edge.topX, edge.topZ, distant);
-                edge.topX *= clip;
-                edge.topZ *= clip;
-                clip = GraduationCloudShape.rainEdgeScale(edge.footX, edge.footZ, distant);
-                edge.footX *= clip;
-                edge.footZ *= clip;
-                edge.top = rainTop(edge.topX, edge.topZ);
-                double dx = centre.x + edge.footX - eye.x, dz = centre.z + edge.footZ - eye.z;
-                float background = (float) Mth.clamp((dx * dx + dz * dz - 10 * 10) / (22 * 22 - 10 * 10), 0, 1);
-                edge.alpha = (int) (gain * (1 - f * f) * background);
-                if (sample && j > 0) veilGround[start + j - 1] = veilFloor(level, centre, veilEdges[j - 1], edge);
-            }
-            for (int j = 0; j < steps; j++) {
-                VeilEdge a = veilEdges[j], b = veilEdges[j + 1];
-                if ((a.alpha | b.alpha) == 0) continue;
-                float ground = veilGround[start + j];
-                float ay = Math.min(a.top, j == 0 ? ground : Math.max(ground, veilGround[start + j - 1]));
-                float by = Math.min(b.top, j + 1 == steps ? ground : Math.max(ground, veilGround[start + j + 1]));
-                if (ay >= a.top && by >= b.top) continue;
-                a.vertex(out, m, 0, ay, drift, a.alpha / 2);
-                b.vertex(out, m, 0, by, drift, b.alpha / 2);
-                b.vertex(out, m, .67f, by, drift, b.alpha);
-                a.vertex(out, m, .67f, ay, drift, a.alpha);
-                a.vertex(out, m, .67f, ay, drift, a.alpha);
-                b.vertex(out, m, .67f, by, drift, b.alpha);
-                b.vertex(out, m, 1, by, drift, 0);
-                a.vertex(out, m, 1, ay, drift, 0);
-            }
-        }
-    }
-
-    private static final class VeilEdge {
-        float topX, topZ, footX, footZ, top, u;
-        int alpha;
-
-        void vertex(VertexConsumer out, Matrix4f m, float down, float ground, float drift, int opacity) {
-            tex(out, m, Mth.lerp(down, topX, footX), Mth.lerp(down, top, ground), Mth.lerp(down, topZ, footZ),
-                    u, drift + down, 0xA0B0C4, opacity, LightTexture.FULL_BRIGHT);
-        }
-    }
-
-    private static float veilFloor(ClientLevel level, Vec3 c, VeilEdge a, VeilEdge b) {
-        // A broad shaft clears every roof in its strip. Detailed streaks reach individual surfaces.
-        // Unstreamed terrain only gets the high, fading shaft seen by distant observers.
-        if (level == null) return 10;
-        int x0 = Mth.floor(c.x + Math.min(Math.min(a.topX, a.footX), Math.min(b.topX, b.footX)));
-        int x1 = Mth.floor(c.x + Math.max(Math.max(a.topX, a.footX), Math.max(b.topX, b.footX)));
-        int z0 = Mth.floor(c.z + Math.min(Math.min(a.topZ, a.footZ), Math.min(b.topZ, b.footZ)));
-        int z1 = Mth.floor(c.z + Math.max(Math.max(a.topZ, a.footZ), Math.max(b.topZ, b.footZ)));
-        float highest = Float.NEGATIVE_INFINITY;
-        for (int x = x0; x <= x1; x++) {
-            for (int z = z0; z <= z1; z++) {
-                int h = surfaceHeight(level, x, z);
-                highest = Math.max(highest, h == MISSING_HEIGHT ? 10 : (float) (h - c.y + .05));
-            }
-        }
-        return highest;
-    }
-
-    static int rainLines(ParticleStatus setting) {
-        return switch (setting) {
-            case MINIMAL -> 24;
-            case DECREASED -> 64;
-            case ALL -> MAX_RAIN;
-        };
-    }
-
-    private static int surfaceHeight(ClientLevel level, int x, int z) {
-        var chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
-        return chunk == null ? MISSING_HEIGHT : chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, x & 15, z & 15) + 1;
-    }
-
-    private static float rainTop(double x, double z) {
-        // The shelf dips around the middle ring, then rises to the outer lip.
-        float radiusSq = (float) (x * x + z * z);
-        int outer = GraduationScenePayload.RAIN_RADIUS;
-        return GraduationCloudShape.BASE_HEIGHT + Mth.clampedLerp(2f, .3f, radiusSq / (22 * 22))
-                + Mth.clampedLerp(0f, 4f, (radiusSq - 22 * 22) / (outer * outer - 22 * 22));
-    }
-
-    private static final class RainColumn {
-        final double offsetX, offsetZ;
-        final float leanX, leanZ, phase;
-        double siteX, siteZ, topX, topZ, top, footX, footZ, foot;
-        boolean visible;
-
-        RainColumn(double offsetX, double offsetZ, RandomSource random) {
-            this.offsetX = offsetX;
-            this.offsetZ = offsetZ;
-            leanX = 3 + random.nextFloat();
-            leanZ = 1.35f + random.nextFloat() * .5f;
-            phase = random.nextFloat();
-        }
-
-        void sample(ClientLevel level, GraduationScenePayload scene, double eyeX, double eyeZ,
-                boolean near, boolean distant) {
-            Vec3 c = scene.centre();
-            visible = false;
-            // Select the nearest repeated site on each axis. Only the individual sites at the
-            // fading boundary wrap to their next world position as the camera travels.
-            siteX = near ? offsetX + RAIN_TILE * Mth.floor((eyeX - offsetX) / RAIN_TILE + .5) : offsetX;
-            siteZ = near ? offsetZ + RAIN_TILE * Mth.floor((eyeZ - offsetZ) / RAIN_TILE + .5) : offsetZ;
-            if (!scene.coversRainColumn(c.x + siteX, c.z + siteZ)) return;
-            float clip = GraduationCloudShape.rainEdgeScale(siteX - leanX, siteZ - leanZ, distant);
-            topX = (siteX - leanX) * clip;
-            topZ = (siteZ - leanZ) * clip;
-            top = rainTop(topX, topZ);
-            int endX = Mth.floor(c.x + siteX), endZ = Mth.floor(c.z + siteZ);
-            int h = surfaceHeight(level, endX, endZ);
-            if (h == MISSING_HEIGHT) return;
-            double ground = h - c.y + .04;
-            if (ground >= top) return;
-
-            // Walk the few block columns crossed by the inclined streak, from the cloud down.
-            // A roof or a cliff face part-way along the ray intercepts it before the nominal foot.
-            double startX = c.x + topX, startZ = c.z + topZ;
-            double dx = siteX - topX, dz = siteZ - topZ;
-            int x = Mth.floor(startX), z = Mth.floor(startZ);
-            int stepX = (int) Math.signum(dx), stepZ = (int) Math.signum(dz);
-            double entry = 0;
-            while (true) {
-                double nextX = stepX == 0 ? Double.POSITIVE_INFINITY : (x + (stepX > 0 ? 1 : 0) - startX) / dx;
-                double nextZ = stepZ == 0 ? Double.POSITIVE_INFINITY : (z + (stepZ > 0 ? 1 : 0) - startZ) / dz;
-                double exit = Math.min(1, Math.min(nextX, nextZ));
-                int surface = x == endX && z == endZ ? h : surfaceHeight(level, x, z);
-                if (surface == MISSING_HEIGHT) return;
-                double hit = (top - (surface - c.y + .04)) / (top - ground);
-                if (hit <= exit || exit >= 1) {
-                    double t = Mth.clamp(hit, entry, exit);
-                    footX = topX + t * dx;
-                    footZ = topZ + t * dz;
-                    foot = Mth.lerp(t, top, ground);
-                    visible = t > 0;
-                    return;
-                }
-                if (nextX <= nextZ) x += stepX;
-                if (nextZ <= nextX) z += stepZ;
-                entry = exit;
-            }
-        }
-    }
-
-    private static void rain(
-            Matrix4f m,
-            VertexConsumer out,
-            GraduationScenePayload scene,
-            float age,
-            float strength,
-            float density,
-            ParticleStatus setting,
-            float leftX,
-            float leftZ,
-            Vec3 eye,
-            boolean distant) {
-        int count = rainLines(setting);
-        // Thinner rain leaves out later nearby sites, which still cover the tile, and evenly spaced far ones.
-        int shown = Math.round(count * density);
-        boolean sample = sampleColumns || count != sampledLines || distant != columnsDistant;
-        double eyeX = eye.x - scene.centre().x, eyeZ = eye.z - scene.centre().z;
-        double horizontal = Math.hypot(leftX, leftZ);
-        double rightX = horizontal > 1.0e-5 ? leftX / horizontal : 1;
-        double rightZ = horizontal > 1.0e-5 ? leftZ / horizontal : 0;
-        for (int i = 0; i < columns.length; i++) {
-            boolean near = i < MAX_RAIN;
-            if (near && i >= count) continue;
-            RainColumn lane = columns[i];
-            if (sample) lane.sample(rainLevel, scene, eyeX, eyeZ, near, distant);
-            boolean thinned = near ? i >= shown
-                    : (int) ((i - MAX_RAIN + 1) * density) == (int) ((i - MAX_RAIN) * density);
-            if (!lane.visible || thinned) continue;
-            double range = Math.max(Math.abs(lane.siteX - eyeX), Math.abs(lane.siteZ - eyeZ));
-            double fade = near ? Mth.clamp((RAIN_TILE * .5 - range) / 1.5, 0, 1) : 1;
-            int alpha = (int) (strength * fade * (near ? 235 : 195));
-            if (alpha <= 0) continue;
-            double halfWidth = Math.min(near ? .034 : .05,
-                    GraduationScenePayload.RAIN_RADIUS - Math.hypot(lane.footX, lane.footZ));
-            double dx = rightX * halfWidth, dz = rightZ * halfWidth;
-            int column = RAIN_COLUMNS[i & 3];
-            float u0 = (column + .125f) / 16, u1 = (column + .875f) / 16;
-            float vTop = lane.phase - age * .15f, vBottom = vTop + (float) (lane.top - lane.foot) / 6;
-            tex(out, m, lane.footX - dx, lane.foot, lane.footZ - dz, u0, vBottom, 0xE2E9FF, alpha, LightTexture.FULL_BRIGHT);
-            tex(out, m, lane.footX + dx, lane.foot, lane.footZ + dz, u1, vBottom, 0xE2E9FF, alpha, LightTexture.FULL_BRIGHT);
-            tex(out, m, lane.topX + dx, lane.top, lane.topZ + dz, u1, vTop, 0xE2E9FF, alpha, LightTexture.FULL_BRIGHT);
-            tex(out, m, lane.topX - dx, lane.top, lane.topZ - dz, u0, vTop, 0xE2E9FF, alpha, LightTexture.FULL_BRIGHT);
-        }
-        sampledLines = count;
-        columnsDistant = distant;
-        sampleColumns = false;
-    }
-
     private static void bolt(
             Matrix4f m,
             VertexConsumer out,
@@ -790,14 +557,20 @@ public final class GraduationStormRenderer {
             float leftX,
             float leftZ,
             float age) {
-        Vec3 top = new Vec3(-2.5, GraduationCloudShape.BASE_HEIGHT, -.9);
+        bolt(m, out, new Vec3(-2.5, GraduationCloudShape.BASE_HEIGHT, -.9), hit, eye, leftX, leftZ, age, 1);
+    }
+
+    /** One lightning channel from top down to hit, all relative to the storm's centre; brightness scales it. */
+    static void bolt(Matrix4f m, VertexConsumer out, Vec3 top, Vec3 hit, Vec3 eye, float leftX, float leftZ,
+            float age, float brightness) {
         Vec3 axis = top.subtract(hit);
         double length = axis.length();
         if (length < 1.0e-5) return;
         Vec3 along = axis.scale(1 / length), fromHit = eye.subtract(hit);
         double distance =
                 fromHit.subtract(along.scale(Mth.clamp(fromHit.dot(along), 0, length))).length();
-        int gain = (int) (255 * (1 - age / GraduationPlayback.FLASH_TICKS) * Mth.clamp((distance - .5) / 1.5, 0, 1));
+        int gain = (int) (255 * (1 - age / GraduationPlayback.FLASH_TICKS) * Mth.clamp((distance - .5) / 1.5, 0, 1)
+                * brightness);
         if (gain == 0) return;
         Vec3 side = along.cross(fromHit);
         if (side.lengthSqr() < 1.0e-8) {

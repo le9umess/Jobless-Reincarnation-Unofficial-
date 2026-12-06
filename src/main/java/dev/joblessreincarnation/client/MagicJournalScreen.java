@@ -1,9 +1,10 @@
 package dev.joblessreincarnation.client;
 
 import dev.joblessreincarnation.magic.CastingData;
+import dev.joblessreincarnation.magic.FieldStorm;
 import dev.joblessreincarnation.magic.MagicConfig;
+import dev.joblessreincarnation.network.FieldStormPayload;
 import dev.joblessreincarnation.network.MoveSpellSlotPayload;
-import dev.joblessreincarnation.npc.GraduationExamData;
 import dev.joblessreincarnation.client.graduation.GraduationStudentClient;
 import net.minecraft.ChatFormatting;
 import dev.joblessreincarnation.magic.ManaGrowthRules;
@@ -14,10 +15,12 @@ import dev.joblessreincarnation.magic.SpellTraining;
 import dev.joblessreincarnation.network.SelectSpellPayload;
 import dev.joblessreincarnation.registry.ModAttachments;
 import dev.joblessreincarnation.registry.ModContent;
+import dev.joblessreincarnation.worldgen.buena.VillageAbsence;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Objects;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -29,15 +32,14 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
-import org.lwjgl.glfw.GLFW;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 /** Personal notes read the owner's synced attachments; browsing never mutates knowledge or selection. */
-public final class MagicJournalScreen extends Screen {
+public final class MagicJournalScreen extends Screen implements JournalPage {
     private static final String KEY = "screen.jobless_reincarnation.journal.";
     private static final int INK = 0x493D2F;
     private static final int MUTED = 0x77654E;
@@ -47,15 +49,13 @@ public final class MagicJournalScreen extends Screen {
     /** Keep the name and practice stage readable; excess rows scroll instead of shrinking. */
     private static final int ROW_HEIGHT = 23;
     private static final int ROW_GAP = 3;
-    private static final ResourceLocation CLOUD_ICON = ResourceLocation.fromNamespaceAndPath(
-            "jobless_reincarnation", "textures/effect/graduation/storm_cloud.png");
+    private @Nullable Component absenceText;
+    private @Nullable VillageAbsenceBanner absenceBanner;
     private final LocalPlayer owner;
     private final ClientLevel world;
     private final EnumMap<SpellCatalog, SpellRow> rows = new EnumMap<>(SpellCatalog.class);
-    private SpellRow graduationRow;
     private final List<DetailLine> detailLines = new ArrayList<>();
-    // A null selection opens Roxy's graduation entry, which has no field-castable spell yet.
-    private @Nullable SpellCatalog browsed = SpellCatalog.WATER_BOLT;
+    private SpellCatalog browsed = SpellCatalog.WATER_BOLT;
     private SpellCatalog pendingSelection;
     private int pendingTicks;
     private boolean receivedKnowledge;
@@ -63,7 +63,8 @@ public final class MagicJournalScreen extends Screen {
     private int scroll, maximumScroll, progressY = -1;
     private int navX, navWidth, navScroll, maximumNavScroll;
     private float progress;
-    private Button selectButton, courseButton, doneButton;
+    private Button selectButton, doneButton;
+    private JournalTabs tabs;
     private final Button[] slotButtons = new Button[CastingData.SLOT_COUNT];
 
     public MagicJournalScreen() {
@@ -75,13 +76,18 @@ public final class MagicJournalScreen extends Screen {
     @Override
     protected void init() {
         panelWidth = Math.min(392, width - 16);
-        int spellCount = SpellCatalog.values().length;
+        // Saint-tier Cumulonimbus is listed only for graduates; the panel is sized for the others, and it scrolls into view.
+        int spellCount = SpellCatalog.values().length - 1;
         // Grow where space allows, while retaining full-height rows in a separate small-screen viewport.
         panelHeight = Math.min(Math.max(220, 90 + spellCount * ROW_HEIGHT + (spellCount - 1) * ROW_GAP), height - 12);
         left = (width - panelWidth) / 2;
         top = (height - panelHeight) / 2;
-        bodyTop = top + 40;
         bodyBottom = top + panelHeight - 70;
+        absenceText = validOwner() ? VillageAbsence.banner(owner) : null;
+        absenceBanner = VillageAbsenceBanner.measure(font, absenceText, panelWidth - 30,
+                bodyBottom - (top + 36), 26);
+        bodyTop = absenceBanner == null ? top + 40 : top + 36 + absenceBanner.height();
+        if (absenceBanner != null) absenceBanner.addAction(this, left + 15, top + 34, panelWidth - 30, this::addRenderableWidget);
         navX = left + 12;
         navWidth = Math.min(106, Math.max(80, panelWidth / 3 - 6));
         detailX = left + navWidth + 26;
@@ -95,8 +101,6 @@ public final class MagicJournalScreen extends Screen {
             // Focus/narration belong to the screen; rendering belongs to the clipped navigation viewport.
             rows.put(spell, addWidget(row));
         }
-        graduationRow = addWidget(new SpellRow(null, navX,
-                bodyTop + spellCount * (ROW_HEIGHT + ROW_GAP) - navScroll, navWidth, ROW_HEIGHT));
         int slotY = top + panelHeight - 66;
         for (int i = 0; i < slotButtons.length; i++) {
             int target = i;
@@ -110,16 +114,21 @@ public final class MagicJournalScreen extends Screen {
         int selectWidth = left + panelWidth - 84 - selectX;
         selectButton = addRenderableWidget(Button.builder(text("select"), button -> requestSelection())
                 .bounds(selectX, buttonY, Math.max(28, selectWidth), 20).build());
-        courseButton = addRenderableWidget(Button.builder(text("courses"), button -> openCourses())
-                .bounds(left + panelWidth - 100, top + 10, 88, 20).build());
+        tabs = new JournalTabs(font, left, top, panelWidth, 72, JournalTabs.Tab.SPELLS, this::addRenderableWidget);
         // What the family calls you (N01): the naming screen again, with the current choice.
         addRenderableWidget(Button.builder(text("naming"), button -> {
                     if (validOwner()) dev.joblessreincarnation.client.naming.NamingClient.open(dev.joblessreincarnation.client.naming.NamingClient.current());
-                }).bounds(left + panelWidth - 176, top + 10, 72, 20).tooltip(Tooltip.create(text("naming_hint"))).build());
+                }).bounds(left + panelWidth - 84, top + 10, 72, 20).tooltip(Tooltip.create(text("naming_hint"))).build());
         doneButton = addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose())
                 .bounds(left + panelWidth - 76, buttonY, 64, 20).build());
         updateState();
-        setInitialFocus(rowFor(browsed));
+        setInitialFocus(rows.get(browsed));
+    }
+
+    @Override
+    public Component getNarrationMessage() {
+        Component narration = super.getNarrationMessage();
+        return absenceText == null ? narration : narration.copy().append("\n").append(absenceText);
     }
 
     @Override
@@ -129,6 +138,11 @@ public final class MagicJournalScreen extends Screen {
     public void tick() {
         if (!validOwner()) {
             onClose();
+            return;
+        }
+        if (!Objects.equals(absenceText, VillageAbsence.banner(owner))
+                || (absenceBanner != null && absenceBanner.actionAvailabilityChanged())) {
+            rebuildWidgets();
             return;
         }
         if (pendingSelection != null && ++pendingTicks >= 100) pendingSelection = null;
@@ -142,7 +156,7 @@ public final class MagicJournalScreen extends Screen {
 
     @Override
     public void removed() {
-        JournalInput.closing();
+        if (minecraft == null || !(minecraft.screen instanceof JournalPage)) JournalInput.closing();
         super.removed();
     }
 
@@ -158,12 +172,11 @@ public final class MagicJournalScreen extends Screen {
     private void updateState() {
         if (selectButton == null) return;
         boolean ready = dataReady();
-        boolean graduated = ready && owner.getData(ModAttachments.KNOWLEDGE).knows(GraduationExamData.CUMULONIMBUS);
-        graduationRow.visible = graduated;
-        graduationRow.refresh(graduated);
-        int count = rows.size() + (graduated ? 1 : 0);
-        maximumNavScroll = Math.max(0, count * (ROW_HEIGHT + ROW_GAP) - ROW_GAP - (bodyBottom - bodyTop));
+        boolean graduated = ready && SpellCatalog.CUMULONIMBUS.knows(owner);
+        rows.get(SpellCatalog.CUMULONIMBUS).visible = graduated;
+        maximumNavScroll = Math.max(0, listed() * (ROW_HEIGHT + ROW_GAP) - ROW_GAP - (bodyBottom - bodyTop));
         if (navScroll > maximumNavScroll) setNavScroll(maximumNavScroll);
+        if (browsed == SpellCatalog.CUMULONIMBUS && !graduated) browsed = SpellCatalog.WATER_BOLT;
         if (ready && !receivedKnowledge) {
             browsed = SpellCatalog.selected(owner);
             receivedKnowledge = true;
@@ -172,48 +185,41 @@ public final class MagicJournalScreen extends Screen {
         }
         if (ready && pendingSelection != null && SpellCatalog.selected(owner) == pendingSelection) pendingSelection = null;
         for (SpellRow row : rows.values()) row.refresh(ready);
-        boolean maySelect = ready && browsed != null && GraduationStudentClient.current() == null;
+        boolean maySelect = ready && GraduationStudentClient.current() == null;
         for (int i = 0; i < slotButtons.length; i++) {
             SpellCatalog assigned = ready ? owner.getData(ModAttachments.CASTING).spellAt(owner, i) : null;
             Component key = minecraft.options.keyHotbarSlots[i].getTranslatedKeyMessage();
-            slotButtons[i].setMessage(key.copy().withStyle(browsed != null && assigned == browsed ? ChatFormatting.GOLD : ChatFormatting.WHITE));
+            slotButtons[i].setMessage(key.copy().withStyle(assigned == browsed ? ChatFormatting.GOLD : ChatFormatting.WHITE));
             slotButtons[i].active = maySelect && browsed.knows(owner) && assigned != browsed;
             slotButtons[i].setTooltip(Tooltip.create(text("recall_slot", key, assigned == null ? text("recall_empty") : assigned.title())));
         }
-        if (ready && getFocused() == null) setInitialFocus(rowFor(browsed));
+        if (ready && getFocused() == null) setInitialFocus(rows.get(browsed));
         Component label;
         boolean canSelect = false;
         if (!ready) label = text("loading");
-        else if (browsed == null) label = text("cumulonimbus.exam_only");
         else if (pendingSelection != null) label = text("waiting");
         else if (!browsed.knows(owner)) label = text("need_tome");
         else if (SpellCatalog.selected(owner) == browsed) label = text("current");
         else if (!owner.getMainHandItem().is(ModContent.TRAINING_STAFF.get())) label = text("need_wand");
         else { label = text("select"); canSelect = true; }
         selectButton.active = canSelect && maySelect;
-        selectButton.visible = browsed != null;
         selectButton.setMessage(label);
         selectButton.setTooltip(Tooltip.create(label));
-        courseButton.active = validOwner();
-        courseButton.setTooltip(Tooltip.create(text("courses")));
         rebuildDetails(ready);
     }
 
-    private void openCourses() {
-        if (validOwner() && minecraft != null) minecraft.setScreen(new CourseRecordsScreen());
+    /** The rows on show: every spell, with Cumulonimbus only once it is learned. */
+    private int listed() {
+        return rows.size() - (rows.get(SpellCatalog.CUMULONIMBUS).visible ? 0 : 1);
     }
 
-    private SpellRow rowFor(@Nullable SpellCatalog spell) {
-        return spell == null ? graduationRow : rows.get(spell);
-    }
-
-    private void browse(@Nullable SpellCatalog spell) {
+    private void browse(SpellCatalog spell) {
         if (!dataReady()) return;
         if (browsed != spell) {
             browsed = spell;
             scroll = 0;
         }
-        ensureNavVisible(rowFor(spell));
+        ensureNavVisible(rows.get(spell));
         updateState();
     }
 
@@ -228,12 +234,11 @@ public final class MagicJournalScreen extends Screen {
         navScroll = Math.clamp(value, 0, maximumNavScroll);
         for (SpellRow row : rows.values())
             row.setY(bodyTop + row.spell.ordinal() * (ROW_HEIGHT + ROW_GAP) - navScroll);
-        if (graduationRow != null) graduationRow.setY(bodyTop + rows.size() * (ROW_HEIGHT + ROW_GAP) - navScroll);
     }
 
     private void ensureNavVisible(SpellRow row) {
         if (row == null) return;
-        int rowTop = (row.spell == null ? rows.size() : row.spell.ordinal()) * (ROW_HEIGHT + ROW_GAP);
+        int rowTop = row.spell.ordinal() * (ROW_HEIGHT + ROW_GAP);
         int viewportHeight = bodyBottom - bodyTop;
         if (rowTop < navScroll) setNavScroll(rowTop);
         else if (rowTop + ROW_HEIGHT > navScroll + viewportHeight)
@@ -245,7 +250,7 @@ public final class MagicJournalScreen extends Screen {
     }
 
     private void requestSelection() {
-        if (!dataReady() || browsed == null || GraduationStudentClient.current() != null || pendingSelection != null || !browsed.knows(owner)
+        if (!dataReady() || GraduationStudentClient.current() != null || pendingSelection != null || !browsed.knows(owner)
                 || SpellCatalog.selected(owner) == browsed
                 || !owner.getMainHandItem().is(ModContent.TRAINING_STAFF.get())) return;
         pendingSelection = browsed;
@@ -255,7 +260,7 @@ public final class MagicJournalScreen extends Screen {
     }
 
     private void moveToSlot(int slot) {
-        if (!dataReady() || browsed == null || GraduationStudentClient.current() != null
+        if (!dataReady() || GraduationStudentClient.current() != null
                 || !browsed.knows(owner) || slot < 0 || slot >= slotButtons.length) return;
         CastingData data = owner.getData(ModAttachments.CASTING);
         if (data.spellAt(owner, slot) != browsed)
@@ -268,17 +273,14 @@ public final class MagicJournalScreen extends Screen {
         int y = 0;
         if (!ready) {
             y = addDetail(text("loading"), MUTED, y);
-        } else if (browsed == null) {
-            y = addDetail(graduationRow.title(), INK, y) + 3;
-            y = addDetail(text("cumulonimbus.rank"), ACCENT, y) + 4;
-            y = addDetail(text("purpose.cumulonimbus"), INK, y) + 4;
-            y = addDetail(text("detail.cumulonimbus"), MUTED, y) + 4;
-            y = addDetail(text("cumulonimbus.source"), ACCENT, y) + 4;
-            y = addDetail(text("cumulonimbus.exam_only"), MUTED, y);
         } else {
             y = addDetail(browsed.title(), INK, y) + 3;
             boolean learned = browsed.knows(owner);
-            if (learned) {
+            // Saint-tier Cumulonimbus has a rank, not practice stages, cannot be overdrawn and came from the exam.
+            boolean saint = browsed == SpellCatalog.CUMULONIMBUS;
+            if (saint) {
+                y = addDetail(text("cumulonimbus.rank"), ACCENT, y) + 3;
+            } else if (learned) {
                 int casts = browsed.practiceCount(owner);
                 y = addDetail(text("stage", SpellTraining.stage(casts).title()), ACCENT, y);
                 y = addDetail(SpellTraining.progressText(casts), MUTED, y);
@@ -301,15 +303,18 @@ public final class MagicJournalScreen extends Screen {
                         ? text("detail.mire", (int) MireSpell.RANGE, MireEntity.LIFETIME_TICKS / 20)
                         : browsed == SpellCatalog.STONE_CANNON
                             ? text("detail.stone_cannon", (int) dev.joblessreincarnation.magic.StoneCannonProjectile.MAX_DISTANCE)
+                            : saint ? text("detail.cumulonimbus", FieldStormPayload.RADIUS)
                             : text("detail." + browsed.id().getPath());
             y = addDetail(detail, MUTED, y) + 4;
             if (learned) {
-                y = addDetail(text("recall_arrange"), MUTED, y);
-                y = addDetail(text("overcast"), MUTED, y);
+                // A spell outside the nine places takes one over instead of swapping with it.
+                y = addDetail(text(onRecallBar(browsed) ? "recall_arrange" : "recall_replace"), MUTED, y);
+                if (!saint) y = addDetail(text("overcast"), MUTED, y);
                 y = addDetail(text("cast", minecraft.options.keyUse.getTranslatedKeyMessage()), INK, y);
                 y = addDetail(text("cancel", minecraft.options.keyShift.getTranslatedKeyMessage()), MUTED, y) + 4;
             }
-            y = addDetail(browsed.tomeItem()==null ? text("teacher_icicle") : text("tome", browsed.tomeItem().getDefaultInstance().getHoverName()), ACCENT, y);
+            y = addDetail(saint ? text("cumulonimbus.source")
+                    : browsed.tomeItem()==null ? text("teacher_icicle") : text("tome", browsed.tomeItem().getDefaultInstance().getHoverName()), ACCENT, y);
             if (browsed.tomeItem()!=null) y = addDetail(text("study", minecraft.options.keyUse.getTranslatedKeyMessage(),
                     seconds(MagicConfig.STUDY_TICKS.getAsInt())), MUTED, y);
             if (browsed == SpellCatalog.STONE_CANNON)
@@ -331,6 +336,12 @@ public final class MagicJournalScreen extends Screen {
         scroll = Math.clamp(scroll, 0, maximumScroll);
     }
 
+    private boolean onRecallBar(SpellCatalog spell) {
+        CastingData data = owner.getData(ModAttachments.CASTING);
+        for (int slot = 0; slot < slotButtons.length; slot++) if (data.spellAt(owner, slot) == spell) return true;
+        return false;
+    }
+
     private static Component growthDuration(int ticks) {
         int minutes = ticks / 1200, remainder = ticks % 1200;
         if (remainder == 0) return text("duration.minutes", minutes);
@@ -350,10 +361,10 @@ public final class MagicJournalScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         updateState();
         super.render(graphics, mouseX, mouseY, partialTick);
+        if (absenceBanner != null) absenceBanner.render(graphics, font, left + 15, top + 34, panelWidth - 30);
         graphics.enableScissor(navX, bodyTop, navX + navWidth, bodyBottom);
         try {
             for (SpellRow row : rows.values()) row.render(graphics, mouseX, mouseY, partialTick);
-            graduationRow.render(graphics, mouseX, mouseY, partialTick);
         } finally {
             graphics.disableScissor();
         }
@@ -365,16 +376,7 @@ public final class MagicJournalScreen extends Screen {
             graphics.fill(navX + navWidth + 3, thumbY, navX + navWidth + 5, thumbY + thumb, 0xFF8C7554);
             if (mouseX >= navX + navWidth && inNavigation(mouseX, mouseY)) setTooltipForNextRenderPass(text("scroll"));
         }
-        graphics.drawString(font, title, left + 15, top + 15, INK, false);
-        if (dataReady()) {
-            int known = 0;
-            for (SpellCatalog spell : SpellCatalog.values()) if (spell.knows(owner)) known++;
-            int mastered = graduationRow.visible ? 1 : 0;
-            Component count = text("learned_count", known + mastered, rows.size() + mastered);
-            int countX = left + 15 + font.width(title) + 8;
-            boolean besideTitle = countX + font.width(count) <= left + panelWidth - 182;
-            graphics.drawString(font, count, besideTitle ? countX : left + 15, top + (besideTitle ? 15 : 25), MUTED, false);
-        }
+        tabs.renderName(graphics, font);
         graphics.enableScissor(detailX, bodyTop, detailX + detailWidth, bodyBottom);
         for (DetailLine line : detailLines) {
             int y = bodyTop + line.y - scroll;
@@ -397,6 +399,11 @@ public final class MagicJournalScreen extends Screen {
                     && mouseY >= bodyTop && mouseY < bodyBottom) setTooltipForNextRenderPass(text("scroll"));
         }
         Component note = text("stages_note");
+        if (dataReady()) {
+            int known = 0;
+            for (SpellCatalog spell : SpellCatalog.values()) if (spell.knows(owner)) known++;
+            note = text("learned_count", known, listed()).copy().append(" · ").append(note);
+        }
         if (font.width(note) <= panelWidth - 24)
             graphics.drawString(font, note, left + (panelWidth - font.width(note)) / 2, top + panelHeight - 20, MUTED, false);
         else AbstractWidget.renderScrollingString(graphics, font, note, left + 12, top + panelHeight - 21,
@@ -458,7 +465,7 @@ public final class MagicJournalScreen extends Screen {
     public record Bounds(int x, int y, int width, int height) {}
     public Bounds spellBounds(SpellCatalog spell) { return bounds(rows.get(spell)); }
     public Bounds selectionBounds() { return bounds(selectButton); }
-    public Bounds courseRecordsBounds() { return bounds(courseButton); }
+    public Bounds courseRecordsBounds() { return bounds(tabs.button(JournalTabs.Tab.COURSES)); }
     public Bounds doneBounds() { return bounds(doneButton); }
     public SpellCatalog browsedSpell() { return browsed; }
     public int detailScroll() { return scroll; }
@@ -486,31 +493,29 @@ public final class MagicJournalScreen extends Screen {
             case MIRE -> MagicConfig.MIRE_CHANT_TICKS.getAsInt();
             case STONE_CANNON -> MagicConfig.STONE_CANNON_CHANT_TICKS.getAsInt();
             case ICICLE_FIELD -> MagicConfig.ICICLE_FIELD_CHANT_TICKS.getAsInt();
+            case CUMULONIMBUS -> FieldStorm.CHANT_TICKS;
         };
     }
     private record DetailLine(FormattedCharSequence text, int y, int color) {}
 
     private final class SpellRow extends Button {
-        private final @Nullable SpellCatalog spell;
+        private final SpellCatalog spell;
         private final ItemStack icon;
         private Component stage = text("loading");
         private boolean current;
-        SpellRow(@Nullable SpellCatalog spell, int x, int y, int width, int height) {
-            super(x, y, width, height, spell == null ? Component.translatable("spell.jobless_reincarnation.cumulonimbus")
-                    : spell.title(), ignored -> browse(spell), DEFAULT_NARRATION);
+        SpellRow(SpellCatalog spell, int x, int y, int width, int height) {
+            super(x, y, width, height, spell.title(), ignored -> browse(spell), DEFAULT_NARRATION);
             this.spell = spell;
-            icon = spell == null ? ItemStack.EMPTY : spell.iconItem().getDefaultInstance();
-        }
-        Component title() {
-            return spell == null ? Component.translatable("spell.jobless_reincarnation.cumulonimbus") : spell.title();
+            icon = spell.iconItem().getDefaultInstance();
         }
         void refresh(boolean ready) {
             active = ready;
-            stage = !ready ? text("loading") : spell == null ? text("cumulonimbus.rank") : spell.knows(owner)
-                    ? SpellTraining.stage(spell.practiceCount(owner)).title() : text("unlearned");
-            current = ready && spell != null && spell.knows(owner) && SpellCatalog.selected(owner) == spell;
+            stage = !ready ? text("loading") : !spell.knows(owner) ? text("unlearned")
+                    : spell == SpellCatalog.CUMULONIMBUS ? text("cumulonimbus.rank")
+                    : SpellTraining.stage(spell.practiceCount(owner)).title();
+            current = ready && spell.knows(owner) && SpellCatalog.selected(owner) == spell;
             Component status = current ? text("current") : Component.empty();
-            setMessage(text("row", title(), stage, status));
+            setMessage(text("row", spell.title(), stage, status));
             setTooltip(Tooltip.create(getMessage()));
         }
         @Override
@@ -536,12 +541,11 @@ public final class MagicJournalScreen extends Screen {
                 graphics.fill(x + 1, y + 1, x + 3, y + getHeight() - 1, 0xFF527854);
                 graphics.drawString(font, "*", x + getWidth() - 7, y + 2, GREEN, false);
             }
-            if (spell == null) graphics.blit(CLOUD_ICON, x + 5, y + (getHeight() - 16) / 2, 16, 16, 0, 0, 64, 64, 64, 64);
-            else if (SpellIcons.has(spell)) SpellIcons.drawLarge(graphics, spell, x + 5, y + (getHeight() - 16) / 2);
+            if (SpellIcons.has(spell)) SpellIcons.drawLarge(graphics, spell, x + 5, y + (getHeight() - 16) / 2);
             else graphics.renderItem(icon, x + 5, y + (getHeight() - 16) / 2);
             int textX = x + 25;
             int lineY = y + Math.max(1, (getHeight() - 22) / 2);
-            renderScrollingString(graphics, font, title(), textX, lineY,
+            renderScrollingString(graphics, font, spell.title(), textX, lineY,
                     x + getWidth() - 8, lineY + 10, readyColor());
             if (getHeight() >= ROW_HEIGHT) renderScrollingString(graphics, font, stage, textX, lineY + 11,
                     x + getWidth() - 5, lineY + 21, MUTED);

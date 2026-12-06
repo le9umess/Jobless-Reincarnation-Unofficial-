@@ -53,6 +53,10 @@ public final class GraduationExcursion {
         return ACTIVE.containsKey(w) || ExcursionTravel.busy(w);
     }
 
+    public static boolean observeTeacherOccupied(ServerLevel world) {
+        return ACTIVE.containsKey(world) || ExcursionTravel.observesBusy(world);
+    }
+
     public static boolean intercept(ServerPlayer p, RoxyTutorEntity tutor) {
         if (!GraduationJourney.isVillageTutor(tutor) || !occupiesTeacher(p.serverLevel()))
             return false;
@@ -61,7 +65,7 @@ public final class GraduationExcursion {
         else if (session != null && session.owner.equals(p.getUUID())) {
             if (session.phase == Phase.AWAITING_READY && session.readyPromptAt >= 0 && !session.confirmed) {
                 long revision = session.revision;
-                RoxyDialogues.say(p, tutor, Component.translatable(RoxyDialogues.PREFIX + "ready_question"),
+                NpcDialogues.say(p, tutor, Component.translatable(RoxyDialogues.PREFIX + "ready_question"),
                         RoxyDialogues.option("start", () -> {
                             if (ACTIVE.get(p.serverLevel()) == session && session.revision == revision
                                     && session.phase == Phase.AWAITING_READY && session.readyPromptAt >= 0
@@ -69,7 +73,7 @@ public final class GraduationExcursion {
                                     && !ExcursionTravel.returning(p.serverLevel())) session.confirmed = true;
                         }), RoxyDialogues.dismiss("wait"));
             } else if (session.phase == Phase.STUDENT_TURN) {
-                RoxyDialogues.say(p, tutor, Component.translatable(RoxyDialogues.PREFIX + "exam_check_in"),
+                NpcDialogues.say(p, tutor, Component.translatable(RoxyDialogues.PREFIX + "exam_check_in"),
                         RoxyDialogues.option("exam_how", () -> session.consult(p, tutor, false)),
                         RoxyDialogues.option("exam_hint", () -> session.consult(p, tutor, true)),
                         RoxyDialogues.dismiss("exam_close"));
@@ -80,11 +84,20 @@ public final class GraduationExcursion {
     }
 
     public static @Nullable GraduationView.Stage viewStage(ServerPlayer p) {
+        return viewStage(p, false);
+    }
+
+    static @Nullable GraduationView.Stage observeStage(ServerPlayer player) {
+        return viewStage(player, true);
+    }
+
+    private static @Nullable GraduationView.Stage viewStage(ServerPlayer p, boolean observing) {
         ServerLevel w = p.serverLevel().getServer().overworld();
         Session s = ACTIVE.get(w);
         if (s != null && s.phase != Phase.RETURNING && p.getUUID().equals(s.owner)) {
             return switch (s.phase) {
-                case LEADING -> s.waitingTree(p) != null ? GraduationView.Stage.READY_TO_DEMO : GraduationView.Stage.EXCURSION;
+                case LEADING -> (observing ? s.waitingTree(p, true) : s.waitingTree(p)) != null
+                        ? GraduationView.Stage.READY_TO_DEMO : GraduationView.Stage.EXCURSION;
                 case HANDOFF, SHELTER, STUDENT_TURN -> GraduationView.Stage.EXAMINING;
                 case AWAITING_READY -> s.readyPromptAt < 0
                         ? GraduationView.Stage.DEMONSTRATING : GraduationView.Stage.READY_TO_DEMO;
@@ -190,7 +203,9 @@ public final class GraduationExcursion {
             lastDayTime = w.getDayTime();
             day = Math.floorDiv(w.getDayTime(), 24_000L);
             begun = phaseStart = w.getGameTime();
-            search = new GraduationField.Search(village);
+            if(w.getChunkSource().getGenerator() instanceof dev.joblessreincarnation.worldgen.fittoa.FittoaChunkGenerator fixed)
+                search=new GraduationField.Search(new BlockPos(village.originX+88,0,village.originZ+175),fixed.examinationFields(w));
+            else search=new GraduationField.Search(village);
         }
 
         void hint(ServerPlayer p, String key, long now) {
@@ -226,11 +241,17 @@ public final class GraduationExcursion {
         }
 
         @Nullable BlockPos waitingTree(ServerPlayer student) {
+            return waitingTree(student, false);
+        }
+
+        private @Nullable BlockPos waitingTree(ServerPlayer student, boolean observing) {
             long now=world.getGameTime();
             if (!owner.equals(student.getUUID()) || phase!=Phase.LEADING || treeMeeting!=TreeMeeting.WAITING
                     || site==null || tree==null || world.getPlayerByUUID(owner)!=student || !student.isAlive() || student.isRemoved() || student.isSpectator()
-                    || !beforeDusk(day,world.getDayTime()) || now<begun || now-begun>=SEARCH_LIMIT
-                    || !id.equals(ExcursionTravel.sessionId(world)) || ExcursionTravel.returning(world)) return null;
+                    || !beforeDusk(day,world.getDayTime()) || now<begun || now-begun>=SEARCH_LIMIT) return null;
+            boolean live = observing ? ExcursionTravel.observesLiveSession(world, id)
+                    : id.equals(ExcursionTravel.sessionId(world)) && !ExcursionTravel.returning(world);
+            if (!live) return null;
             var data=ExcursionTravelData.existing(world);
             if(!recordedMeeting(data) || !owner.equals(data.student)
                     || !presentOrCold(ExcursionTravel.teacher(world),site.tetherFeet())
@@ -784,7 +805,7 @@ public final class GraduationExcursion {
                 hintLevel = Math.min(3, hintLevel + 1);
                 key = "hint" + hintLevel;
             }
-            RoxyDialogues.say(p, tutor, Component.translatable(EXAM + key));
+            NpcDialogues.say(p, tutor, Component.translatable(EXAM + key));
         }
 
         void examLine(ServerPlayer p, String key) {
@@ -811,7 +832,9 @@ public final class GraduationExcursion {
                         examLine(p, directAttempt ? "rebook_direct" : "handoff");
                     }
                     var movement = ExcursionTravel.enterShelter(w, id, site);
-                    if (movement == ExcursionTravel.Motion.BLOCKED || elapsed - ExcursionTravel.shelterPlayerWaitTicks(w,id) > 320) {
+                    if (movement == ExcursionTravel.Motion.WAITING && ExcursionTravel.waitingForShelterOccupant(w,id,now))
+                        hint(p,"shelter_occupied",now);
+                    if (movement == ExcursionTravel.Motion.BLOCKED || elapsed - ExcursionTravel.shelterWaitTicks(w,id) > 320) {
                         finish(w, p, "blocked");
                     } else if (movement == ExcursionTravel.Motion.ARRIVED) {
                         raisedAt = now;
@@ -823,6 +846,13 @@ public final class GraduationExcursion {
                     // Once the dome is up the student can walk inside to talk. Keep both actors'
                     // real standing marks and any recovery movement clear.
                     var holding = ExcursionTravel.holdShelter(w, id, site, phase == Phase.SHELTER);
+                    if (phase == Phase.SHELTER) {
+                        if (elapsed >= GraduationStormCasting.TURN_TICKS) { finish(w, p, "aborted"); return; }
+                        if (holding == ExcursionTravel.Motion.WAITING && ExcursionTravel.waitingForShelterOccupant(w,id,now)) {
+                            hint(p,"shelter_occupied",now);
+                            return;
+                        }
+                    }
                     if (holding == ExcursionTravel.Motion.BLOCKED
                             || (holding != ExcursionTravel.Motion.ARRIVED && ++lostContactTicks > 60)) {
                         finish(w, p, "blocked");
@@ -1164,7 +1194,7 @@ public final class GraduationExcursion {
     }
 
     private static void reply(ServerPlayer p, RoxyTutorEntity tutor, String line) {
-        RoxyDialogues.say(p, tutor, Component.translatable(MESSAGE + line));
+        NpcDialogues.say(p, tutor, Component.translatable(MESSAGE + line));
     }
 
     @SubscribeEvent

@@ -437,7 +437,13 @@ public final class ManaGrowthSpellGameTests {
     @GameTest(template = "empty")
     public static void realItemEarlySneakSlotAndJournalCancellationsNeverCount(GameTestHelper h) {
         for (SpellCatalog spell : SpellCatalog.values()) {
-            Caster p = caster(h); hold(p, spell, spell.chantTicks(p) - 1);
+            Caster p = caster(h);
+            if (spell == SpellCatalog.CUMULONIMBUS) {
+                h.assertFalse(SpellCasting.select(p, spell.id()), "An ungraduated caster cannot select the field storm");
+                noGrowth(h, p, "Graduation gate");
+                continue;
+            }
+            hold(p, spell, spell.chantTicks(p) - 1);
             h.assertTrue(p.isUsingItem(), "Actual item lifecycle began"); p.releaseUsingItem();
             h.assertValueEqual(p.getData(ModAttachments.MANA).mana(), 100, "Early release costs nothing");
             noGrowth(h, p, "Early " + spell);
@@ -499,7 +505,9 @@ public final class ManaGrowthSpellGameTests {
                 aim(p, h.absoluteVec(new Vec3(11.5, 2, 5.5)));
                 h.assertTrue(MireGround.findBase(h.getLevel(), p) != null, "Creative Mire has a valid visible fixture");
             }
-            h.assertTrue(spell.cast(p, 0), "Creative " + spell + " releases");
+            if (spell == SpellCatalog.CUMULONIMBUS)
+                h.assertFalse(spell.cast(p, 0), "Creative mode alone cannot unlock the graduation storm");
+            else h.assertTrue(spell.cast(p, 0), "Creative " + spell + " releases");
             h.assertValueEqual(p.getData(ModAttachments.MANA).mana(), 100, "Creative spell is free"); noGrowth(h, p, "Creative " + spell);
         }
         h.succeed();

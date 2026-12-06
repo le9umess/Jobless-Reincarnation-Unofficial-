@@ -11,6 +11,7 @@ public final class EpicNpcRemodelClient {
             event.addPatchedEntityRenderer(ModContent.ZENITH_GREYRAT.get(), type -> new V02NpcRenderer<>("zenith_epic", 1.0F, false));
             event.addPatchedEntityRenderer(ModContent.LILIA_GREYRAT.get(), type -> new V02NpcRenderer<>("lilia_epic", 1.0F, false));
             event.addPatchedEntityRenderer(ModContent.SYLPHIETTE.get(), type -> new V02NpcRenderer<>("sylphiette_epic", 0.53F, false));
+            event.addPatchedEntityRenderer(ModContent.TOWNSFOLK.get(), type -> new TownsfolkEpicRenderer(event.getContext(), type));
         });
     }
     private EpicNpcRemodelClient() {}

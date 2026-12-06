@@ -50,7 +50,7 @@ public final class IcicleLesson {
     }
     static void show(ServerPlayer p,RoxyTutorEntity teacher,String key) {
         if(key.equals("freeze") || key.equals("combo")) TutorLessons.ice(p, teacher);
-        else RoxyDialogues.say(p,teacher,line(key));
+        else NpcDialogues.say(p,teacher,line(key));
     }
     public static boolean interact(ServerPlayer p,RoxyTutorEntity teacher){
         String key=interactionLine(p,teacher);

@@ -56,8 +56,46 @@ public final class GraduationReturnRescueGameTests {
         runReturn(h, ReturnCase.WET_PASTURE);
     }
 
+    @GameTest(template="graduation_road", batch="graduationReturnLava", skyAccess=true, timeoutTicks=1600)
+    public static void aLivingOriginalTrappedInLavaReturnsOnlyToDryGround(GameTestHelper h) {
+        runReturn(h, ReturnCase.LAVA_PEN);
+    }
+
+    @GameTest(template="graduation_road", batch="graduationReturnSnow", skyAccess=true, timeoutTicks=1600)
+    public static void aHorseStuckInPowderSnowCanFinishTheSameReturn(GameTestHelper h) {
+        runReturn(h, ReturnCase.SNOW_PEN);
+    }
+
+    @GameTest(template="graduation_road", batch="graduationClimbingOrigin", skyAccess=true)
+    public static void onlyActualClimbableContactAdmitsASuspendedOriginal(GameTestHelper h) {
+        var f = new Fixture(h);
+        try {
+            f.start();
+            var horse=f.v.horse;
+            var origin=f.v.gate.south(4).above(4);
+            var world=f.v.world;
+            for(var type : java.util.List.of(Blocks.LADDER, Blocks.VINE)) {
+                origin=origin.east(2);
+                world.setBlock(origin.north(),Blocks.STONE.defaultBlockState(),2);
+                if(type==Blocks.LADDER)
+                    world.setBlock(origin,Blocks.LADDER.defaultBlockState().setValue(net.minecraft.world.level.block.LadderBlock.FACING,
+                            net.minecraft.core.Direction.SOUTH),2);
+                else world.setBlock(origin,Blocks.VINE.defaultBlockState().setValue(net.minecraft.world.level.block.VineBlock.NORTH,true),2);
+                horse.moveTo(Vec3.atBottomCenterOf(origin));
+                horse.setOnGround(false);
+                h.assertTrue(world.getBlockState(horse.blockPosition()).is(type) && !ExcursionFeet.standing(horse)
+                        && ExcursionTravel.returnStallSource(world,horse,horse.getUUID()),"An indexed original suspended on "+type);
+                h.assertFalse(ExcursionTravel.returnStallSource(world,horse,UUID.randomUUID()),"A different identity is never eligible");
+            }
+            horse.moveTo(Vec3.atBottomCenterOf(origin.above(2)));
+            horse.setOnGround(false);
+            h.assertFalse(ExcursionTravel.returnStallSource(world,horse,horse.getUUID()),"Air above the climbable is not a trapped origin");
+            h.succeed();
+        } finally { f.close(); }
+    }
+
     private enum ReturnCase {
-        ORDINARY, DRY_PEN, WATER_PEN, TUTOR_PROGRESS, WET_PASTURE;
+        ORDINARY, DRY_PEN, WATER_PEN, TUTOR_PROGRESS, WET_PASTURE, LAVA_PEN, SNOW_PEN;
         boolean inWater() { return this == WATER_PEN || this == TUTOR_PROGRESS || this == WET_PASTURE; }
     }
 
@@ -75,6 +113,16 @@ public final class GraduationReturnRescueGameTests {
                 settle(f.v.horse, Vec3.atBottomCenterOf(horsePen));
                 pen(f, tutorPen, 1);
                 pen(f, horsePen, 2);
+                if (mode==ReturnCase.LAVA_PEN || mode==ReturnCase.SNOW_PEN) {
+                    // Keep damage from ending the test before the 400 attempted ticks can elapse.
+                    f.v.horse.setInvulnerable(true);
+                    for (int x=-1; x<=1; x++) for (int z=-1; z<=1; z++) {
+                        var at=horsePen.offset(x,0,z);
+                        var trap=mode==ReturnCase.LAVA_PEN ? Blocks.LAVA : Blocks.POWDER_SNOW;
+                        f.v.world.setBlock(at,trap.defaultBlockState(),2);
+                        f.v.world.setBlock(at.above(2),Blocks.STONE.defaultBlockState(),2);
+                    }
+                }
                 if (mode.inWater()) {
                     // Two blocks of headroom admit the real horse, while its feet remain in one block of water.
                     for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
@@ -93,6 +141,7 @@ public final class GraduationReturnRescueGameTests {
                 if (mode == ReturnCase.DRY_PEN) f.v.world.setBlock(pasture.below(), Blocks.FARMLAND.defaultBlockState(), 2);
             }
             var water = new WaterObservations();
+            int[] hazardTicks = {0};
             ExcursionTravel.beginReturn(f.v.world, f.trip);
             long started = f.v.world.getGameTime();
             f.afterReturnDirector(() -> {
@@ -111,6 +160,8 @@ public final class GraduationReturnRescueGameTests {
                     long age = (arrival == null ? f.v.world.getGameTime() : arrival.tick()) - started;
                     h.assertTrue(f.v.viewer.position().equals(witness), "The student observes the return from their original feet");
                     if (arrival == null) {
+                        if (mode==ReturnCase.LAVA_PEN && f.v.horse.isInLava()
+                                || mode==ReturnCase.SNOW_PEN && f.v.horse.isInPowderSnow) hazardTicks[0]++;
                         if (mode.inWater()) water.observe(f,mode,tutorPen,horsePen,pasture,data,age);
                         if (age < 399 || !blocked) h.assertTrue(data.returnBreak == null, "No premature or ordinary return assist");
                         return;
@@ -124,6 +175,8 @@ public final class GraduationReturnRescueGameTests {
                     var tag = data.save(new CompoundTag(), f.v.world.registryAccess());
                     var notices = tag.getList("assisted_return_notices", Tag.TAG_COMPOUND);
                     if (blocked) {
+                        if (mode==ReturnCase.LAVA_PEN || mode==ReturnCase.SNOW_PEN)
+                            h.assertTrue(hazardTicks[0]>=390,"The trapped original occupied the actual hazard through its stall window: "+hazardTicks[0]);
                         if (mode.inWater()) {
                             h.assertTrue(water.wetTicks >= 400 && !f.v.horse.isInLava() && arrival.horseStanding() && arrival.grazing(),
                                     "At least 400 observed water ticks preceded the dry standing pasture: wet=" + water.wetTicks + ", age=" + age);

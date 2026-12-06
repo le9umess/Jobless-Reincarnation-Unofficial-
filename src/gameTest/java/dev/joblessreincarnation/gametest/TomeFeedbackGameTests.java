@@ -61,7 +61,7 @@ public final class TomeFeedbackGameTests {
             case WATER_SHIELD -> ModContent.WATER_SHIELD_TOME.get();
             case MIRE -> ModContent.MIRE_TOME.get();
             case STONE_CANNON -> ModContent.STONE_CANNON_TOME.get();
-            case ICICLE_FIELD -> throw new IllegalArgumentException("Teacher-taught spell has no tome");
+            case ICICLE_FIELD, CUMULONIMBUS -> throw new IllegalArgumentException("Teacher-taught spell has no tome");
         };
     }
 
@@ -75,7 +75,7 @@ public final class TomeFeedbackGameTests {
             case WATER_SHIELD -> "water_shield.already_learned";
             case MIRE -> "mire.already_learned";
             case STONE_CANNON -> "stone_cannon.already_learned";
-            case ICICLE_FIELD -> throw new IllegalArgumentException("Teacher-taught spell has no tome");
+            case ICICLE_FIELD, CUMULONIMBUS -> throw new IllegalArgumentException("Teacher-taught spell has no tome");
         };
     }
 

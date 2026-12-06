@@ -2,6 +2,7 @@ package dev.joblessreincarnation.worldgen.buena;
 
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.npc.*;
+import dev.joblessreincarnation.worldgen.fittoa.FittoaChunkGenerator;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Supplier;
@@ -46,7 +47,9 @@ import static dev.joblessreincarnation.worldgen.buena.BuenaVillageLayout.*;
 public final class BuenaVillageGeneration {
     public static final String RESIDENT_TAG="jr_buena", ROLE_TAG="jr_buena_role=", VILLAGE_TAG="jr_buena_id=";
     public static final TagKey<Biome> BIOMES=TagKey.create(Registries.BIOME,id("has_structure/buena_village"));
-    public record Handle(MinecraftServer server,BuenaVillageLayout layout,BuenaVillagePlan plan){}
+    public record Handle(MinecraftServer server,BuenaVillageLayout layout,BuenaVillagePlan plan,@Nullable BlockPos examField) {
+        public Handle(MinecraftServer server,BuenaVillageLayout layout,BuenaVillagePlan plan){this(server,layout,plan,null);}
+    }
     private static final Map<RandomState,Handle> ACTIVE=new ConcurrentHashMap<>();
     private static final Map<RandomState,SiteSearch> SEARCHES=new ConcurrentHashMap<>();
     /** checked and total grow as S1 inserts neighbours; elapsed is shown on the loading screen and never decides anything. */
@@ -86,31 +89,54 @@ public final class BuenaVillageGeneration {
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void freshWorld(LevelEvent.CreateSpawnPosition event){
         if(!(event.getLevel() instanceof ServerLevel level)||level.dimension()!=Level.OVERWORLD
-                ||level.getServer() instanceof GameTestServer||!level.getServer().getWorldData().worldGenOptions().generateStructures())return;
-        var data=BuenaVillageData.fresh(level);
-        if(!data.eligible())return;
+                ||level.getServer() instanceof GameTestServer)return;
+        var fixed=level.getChunkSource().getGenerator() instanceof FittoaChunkGenerator f ? f.region() : null;
+        if(fixed==null && !level.getServer().getWorldData().worldGenOptions().generateStructures())return;
+        var previous=BuenaVillageData.get(level);
+        // If spawn setup was interrupted, only an already committed pair may be resumed.
+        if(previous!=null && (!previous.eligible() || previous.plan()==null || previous.initialSpawn()==null))return;
+        var data=previous==null?BuenaVillageData.fresh(level):previous;
+        var resources=level.getServer().getResourceManager();
+        var layout=data.plan()==null?BuenaVillageLayout.forNewWorld(resources,level.getStructureManager())
+                :BuenaVillageLayout.load(resources,level.getStructureManager(),data.plan().layoutVersion);
+        if(data.plan()!=null && !data.plan().matches(layout))return;
         data.requireInitialPair();
-        var layout=BuenaVillageLayout.load(level.getServer().getResourceManager(),level.getStructureManager());
-        var guide=new ChunkPos(level.getChunkSource().randomState().sampler().findSpawnPosition());
-        var reference=new BlockPos(guide.getMiddleBlockX(),level.getChunkSource().getGenerator().getSeaLevel(),guide.getMiddleBlockZ());
         SiteSearch job=null;
-        if(data.plan()==null){
+        if(data.plan()==null && fixed!=null) {
+            long start=System.nanoTime();
+            var generator=(FittoaChunkGenerator)level.getChunkSource().getGenerator();
+            var terrain=generator.layout(level.getChunkSource().randomState());
+            var spawn=terrain.spawn();
+            var plan=BuenaVillagePlan.assess(level.getSeed(),fixed.originX(),fixed.originZ(),spawn,layout,
+                    (x,z)->new BuenaVillagePlan.Column(terrain.height(x,z),true),level.getMinBuildHeight(),level.getMaxBuildHeight());
+            if(plan==null || !withinBorder(level,fixed.originX(),fixed.originZ()) || !level.getWorldBorder().isWithinBounds(spawn)){
+                data.noSite(1,(System.nanoTime()-start)/1_000_000,"no_suitable_unbuilt_site");
+                level.getDataStorage().save();
+                JoblessReincarnation.LOGGER.warn("Fittoa starting site or spawn did not fit the terrain or world border; using vanilla spawn");
+                return;
+            }
+            plan=BuenaTownsfolk.reserve(resources,plan,layout,terrain.fieldCandidates()).withNewContainerRewards();
+            data.reserve(plan,1,(System.nanoTime()-start)/1_000_000);
+            data.recordInitialSpawn(spawn,spawn);
+            data.recordStartLandmarks(terrain.landmarks());
+            remember(level,layout,plan);
+            level.getDataStorage().save();
+            JoblessReincarnation.LOGGER.info("Fittoa preset reserved village {} at {}, southern spawn {}, examination meadow {}",plan.id,plan.centre(),spawn,terrain.field());
+            JoblessReincarnation.LOGGER.info("Fittoa landscape fingerprint={} tree={} fallback={} roadBendSampleX={}",Long.toUnsignedString(terrain.fingerprint(),16),terrain.tree(),terrain.fieldCandidates().subList(1,3),terrain.roadX(242));
+        } else if(data.plan()==null){
+            var guide=new ChunkPos(level.getChunkSource().randomState().sampler().findSpawnPosition());
+            var reference=new BlockPos(guide.getMiddleBlockX(),level.getChunkSource().getGenerator().getSeaLevel(),guide.getMiddleBlockZ());
             job=new SiteSearch(level,layout,reference);
             JoblessReincarnation.LOGGER.info("Choosing Buena village terrain and its new-world initial spawn; noise reference {},{}",reference.getX(),reference.getZ());
             var ready=launchSearch(job,data);
             // World creation, before spawn preparation and before the first player is admitted.
             level.getServer().managedBlock(ready::isDone);ready.join();
-        }else if(data.plan().matches(layout)){
+        }else{
             // A crash after saving the pair but before saving level.dat must resume it, not survey another village.
             remember(level,layout,data.plan());
-        }else return;
+        }
         if(data.plan()==null||data.initialSpawn()==null){
             JoblessReincarnation.LOGGER.error("No safe Buena village/spawn pair was found; vanilla spawn creation is left in control ({})",data.note());
-            if(job!=null&&!job.cancelled&&data.plan()==null){
-                // Only here, right after this new world's own search came back empty: memory only, nothing saved.
-                NO_SITE_HINT.add(level.getServer());
-                JoblessReincarnation.LOGGER.info("Buena: this new world has no village; the first player to join is told once");
-            }
             return;
         }
         var spawn=data.initialSpawn();
@@ -129,7 +155,7 @@ public final class BuenaVillageGeneration {
         if(!(event.getLevel() instanceof ServerLevel level)||level.dimension()!=Level.OVERWORLD||level.getServer() instanceof GameTestServer)return;
         // Forced chunks may resume during prepareLevels, before ServerStartedEvent. Restore the decoration guard first.
         var data=BuenaVillageData.get(level);if(data==null||data.plan()==null||!data.eligible())return;
-        var layout=BuenaVillageLayout.load(level.getServer().getResourceManager(),level.getStructureManager());
+        var layout=BuenaVillageLayout.load(level.getServer().getResourceManager(),level.getStructureManager(),data.plan().layoutVersion);
         if(data.plan().matches(layout))remember(level,layout,data.plan());
     }
     /** What a server start does with the saved record. Never a search: only a new world's creation searches. */
@@ -145,13 +171,13 @@ public final class BuenaVillageGeneration {
         if(event.getServer() instanceof GameTestServer)return;
         ServerLevel level=event.getServer().overworld();
         BuenaVillageData data=BuenaVillageData.get(level);
-        switch(onStart(data,level.getServer().getWorldData().worldGenOptions().generateStructures())){
+        switch(onStart(data,FittoaChunkGenerator.selected(level) || level.getServer().getWorldData().worldGenOptions().generateStructures())){
             case NOTHING->{return;}
             case INCOMPATIBLE->{JoblessReincarnation.LOGGER.error("Buena village data is newer or invalid; it has not been reset.");return;}
             case RESUME->{}
         }
         try{
-            BuenaVillageLayout layout=BuenaVillageLayout.load(level.getServer().getResourceManager(),level.getStructureManager());
+            BuenaVillageLayout layout=BuenaVillageLayout.load(level.getServer().getResourceManager(),level.getStructureManager(),data.plan().layoutVersion);
             if(!data.plan().matches(layout))throw new IllegalStateException("Saved village layout differs from its versioned resource");
             remember(level,layout,data.plan());
             level.getDataStorage().save();
@@ -162,31 +188,20 @@ public final class BuenaVillageGeneration {
     public static void remember(ServerLevel level,BuenaVillageLayout layout,BuenaVillagePlan plan){
         if(level.dimension()!=Level.OVERWORLD)throw new IllegalArgumentException("Buena belongs to the Overworld");
         ACTIVE.compute(level.getChunkSource().randomState(),(key,old)->{
-            if(old!=null&&!old.plan.id.equals(plan.id))throw new IllegalStateException("Second village reservation");
-            return new Handle(level.getServer(),layout,plan);
+            if(old!=null&&!old.plan.sameReservation(plan))throw new IllegalStateException("Second village reservation");
+            return new Handle(level.getServer(),layout,plan,plan.townsfolk.isEmpty()?null:TownsfolkBounds.rememberedField(level));
         });
+    }
+    /** Publish only an immutable main-thread field coordinate to chunk-generation workers. */
+    public static void examFieldRecorded(ServerLevel level, UUID village, BlockPos centre) {
+        ACTIVE.computeIfPresent(level.getChunkSource().randomState(),(key,h) ->
+                !h.plan.townsfolk.isEmpty() && village.equals(h.plan.id) && !centre.equals(h.examField)
+                        ? new Handle(h.server,h.layout,h.plan,centre.immutable()) : h);
     }
     @SubscribeEvent public static void stopped(ServerStoppedEvent event){
         ACTIVE.entrySet().removeIf(e->e.getValue().server==event.getServer());
         SEARCHES.entrySet().removeIf(e->{if(e.getValue().level.getServer()!=event.getServer())return false;e.getValue().cancelled=true;return true;});
-        NO_SITE_HINT.remove(event.getServer());
     }
-    /**
-     * Servers whose new world was just created without a village because its own site search found none. Memory only:
-     * the first player to join afterwards is told once; a restart, a reopened world or any older save never shows it.
-     */
-    private static final Set<MinecraftServer> NO_SITE_HINT=ConcurrentHashMap.newKeySet();
-    /** Takes the one-time no-village notice for this server: true once, then false. */
-    public static boolean takeNoSiteHint(MinecraftServer server){return NO_SITE_HINT.remove(server);}
-    /** Tests only: arms the notice as a failed new-world search does. */
-    public static void armNoSiteHintForTest(MinecraftServer server){NO_SITE_HINT.add(server);}
-    @SubscribeEvent public static void firstPlayerAfterNoSite(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent event){
-        if(!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player)||!takeNoSiteHint(player.server))return;
-        player.sendSystemMessage(Component.translatableWithFallback("message.jobless_reincarnation.buena.no_site",
-                "No suitable place for Buena Village was found in this world. You can create a new world with a different seed."));
-        JoblessReincarnation.LOGGER.info("Buena: told {} once that this new world has no village",player.getGameProfile().getName());
-    }
-
     private static CompletableFuture<Void> launchSearch(SiteSearch job,BuenaVillageData data){
         var random=job.level.getChunkSource().randomState();
         if(SEARCHES.putIfAbsent(random,job)!=null)return CompletableFuture.completedFuture(null);
@@ -298,7 +313,7 @@ public final class BuenaVillageGeneration {
                         finally{job.preparingSpawn=false;}
                         if(initial==null)return "no_safe_spawn";
                         if(!unbuilt(level,plan))return "spawn_requested_village_anchor";
-                        var chosen=plan.withSpawn(initial);
+                        var chosen=BuenaTownsfolk.reserve(level.getServer().getResourceManager(),plan.withSpawn(initial),layout,List.of()).withNewContainerRewards();
                         // This final check, reservation, active handle and save are one server-thread operation.
                         data.reserve(chosen,count,millis);
                         data.recordInitialSpawn(job.spawn,initial);

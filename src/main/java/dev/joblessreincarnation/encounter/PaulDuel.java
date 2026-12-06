@@ -7,6 +7,7 @@ import dev.joblessreincarnation.magic.*;
 import dev.joblessreincarnation.network.BossBarPayload;
 import dev.joblessreincarnation.network.RemoveBossBarPayload;
 import dev.joblessreincarnation.npc.FamilyResidentEntity;
+import dev.joblessreincarnation.npc.NpcDialogues;
 import dev.joblessreincarnation.registry.ModAttachments;
 import dev.joblessreincarnation.registry.ModContent;
 import dev.joblessreincarnation.training.SchoolForm;
@@ -34,14 +35,13 @@ import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 
 /** A voluntary, bounded practice encounter. All scores, contacts and state transitions are server-owned. */
 @EventBusSubscriber(modid=JoblessReincarnation.MOD_ID)
 public final class PaulDuel {
-    public static final int INVITATION_TICKS=200, INTRO_TICKS=60, INTERMISSION_TICKS=80, RESULT_TICKS=60;
+    public static final int INTRO_TICKS=60, INTERMISSION_TICKS=80, RESULT_TICKS=60;
     public static final float FIRST_BAR=60, SECOND_BAR=80, PLAYER_FLOOR=4;
     private static final String PREFIX="duel.jobless_reincarnation.paul.";
     /** Ticks a player may stay outside the ring before it counts as giving up; Paul waits meanwhile. */
@@ -58,8 +58,6 @@ public final class PaulDuel {
         Move(String clip,float seconds){this.clip="duel_"+clip;this.seconds=seconds;}
         public boolean attack(){return this==STEP||this==SWEEP||this==FAST||this==CHARGE||this==COUNTER;}
     }
-    private record Invite(ServerPlayer player,long created,long until) {}
-    private static final Map<FamilyResidentEntity,Invite> INVITES=new IdentityHashMap<>();
     private static final Map<FamilyResidentEntity,Bout> BOUTS=new IdentityHashMap<>();
     private static final Map<UUID,Long> HINTS=new HashMap<>();
     private static final ResourceLocation EMBLEM=ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID,"hud/boss/emblem_paul");
@@ -153,29 +151,43 @@ public final class PaulDuel {
         if(current!=null){hint(player,current.player==player?"already":"busy");return true;}
         if(!player.isShiftKeyDown()||!player.getMainHandItem().is(ModContent.PRACTICE_WOODEN_SWORD.get()))return false;
         if(player.isFakePlayer())return true;
-        if(forPlayer(player)!=null){hint(player,"busy");return true;}
-        if(!player.hasData(ModAttachments.SWORD_TRAINING)||!player.getData(ModAttachments.SWORD_TRAINING).recognized()){
-            sayPrivate(player,"not_ready");return true;
-        }
-        if(player.getHealth()<=PLAYER_FLOOR||player.isPassenger()||player.isSleeping()){
-            hint(player,"rest");return true;
-        }
-        long now=player.level().getGameTime();Invite invitation=INVITES.get(paul);
-        if(invitation!=null&&invitation.until>=now&&now>=invitation.created){
-            if(invitation.player!=player){hint(player,"busy");return true;}
-            if(now-invitation.created<5)return true; // A single input cannot confirm itself through two interaction hooks.
-            INVITES.remove(paul);
-            PaulDuelArena arena=PaulDuelArena.find(paul);
-            if(arena==null){sayPrivate(player,"bad_ground");return true;}
-            Bout b=new Bout(paul,player,arena);BOUTS.put(paul,b);
-            SpellCasting.cancel(player);paul.prepareForDuel();paul.setDuelStance(1);paul.setDuelUser(player.getUUID(),false);
-            clearProjectiles(b);clearFields(b);
-            sayPrivate(player,"follow");
-            paul.getNavigation().moveTo(arena.route(paul),1.0);
+        if(!readyToInvite(player,paul))return true;
+        var invitation=NpcDialogues.Invitation.PAUL_DUEL;
+        var invited=NpcDialogues.invitee(paul,invitation);
+        if(invited!=null){
+            if(invited!=player)hint(player,"busy");
             return true;
         }
-        INVITES.put(paul,new Invite(player,now,now+INVITATION_TICKS));
-        sayPrivate(player,"invite");sayPrivate(player,"invite_hint");return true;
+        paul.beginConversation(player);
+        if(PaulDuelArena.find(paul)==null){talk(player,paul,"bad_ground");return true;}
+        NpcDialogues.invite(player,paul,invitation,() -> player.getMainHandItem().is(ModContent.PRACTICE_WOODEN_SWORD.get()),
+                Component.translatable(PREFIX+"invite"),
+                new NpcDialogues.Option(Component.translatable("dialogue.jobless_reincarnation.paul.choice.duel_accept"),()->accept(player,paul)),
+                new NpcDialogues.Option(Component.translatable("dialogue.jobless_reincarnation.paul.choice.duel_decline"),()->talk(player,paul,"later")));
+        return true;
+    }
+    private static boolean readyToInvite(ServerPlayer p,FamilyResidentEntity paul){
+        if(forPlayer(p)!=null||occupied(paul)){hint(p,"busy");return false;}
+        if(!p.hasData(ModAttachments.SWORD_TRAINING)||!p.getData(ModAttachments.SWORD_TRAINING).recognized()){
+            talk(p,paul,"not_ready");return false;
+        }
+        if(p.getHealth()<=PLAYER_FLOOR||p.isPassenger()||p.isSleeping()){
+            hint(p,"rest");return false;
+        }
+        return true;
+    }
+    private static void accept(ServerPlayer p,FamilyResidentEntity paul){
+        if(!p.getMainHandItem().is(ModContent.PRACTICE_WOODEN_SWORD.get())||!readyToInvite(p,paul))return;
+        PaulDuelArena arena=PaulDuelArena.find(paul);
+        if(arena==null){talk(p,paul,"bad_ground");return;}
+        Bout b=new Bout(paul,p,arena);BOUTS.put(paul,b);
+        SpellCasting.cancel(p);paul.prepareForDuel();paul.setDuelStance(1);paul.setDuelUser(p.getUUID(),false);
+        clearProjectiles(b);clearFields(b);
+        talk(p,paul,"follow");
+        paul.getNavigation().moveTo(arena.route(paul),1.0);
+    }
+    private static void talk(ServerPlayer player,FamilyResidentEntity paul,String key){
+        NpcDialogues.say(player,paul,Component.translatable(PREFIX+key));
     }
     private static boolean valid(Bout b){
         return b.paul.isAlive()&&!b.paul.isRemoved()&&b.player.isAlive()&&!b.player.isRemoved()&&!b.player.isSpectator()
@@ -425,9 +437,8 @@ public final class PaulDuel {
     }
     public static void react(Bout b,String key){if(b.reactions.add(key))line(b,key,50);}
     private static void line(Bout b,String key,int ticks){
-        b.line=Component.translatable(PREFIX+key);b.lineId++;b.lineUntil=b.level.getGameTime()+ticks;b.dirty=true;sayPrivate(b.player,key);
+        b.line=Component.translatable(PREFIX+key);b.lineId++;b.lineUntil=b.level.getGameTime()+ticks;b.dirty=true;
     }
-    private static void sayPrivate(ServerPlayer p,String key){p.sendSystemMessage(Component.translatable("message.jobless_reincarnation.family.line",Component.translatable(PREFIX+"name"),Component.translatable(PREFIX+key)));}
     /** Shows a short line over the hotbar unless one was shown this second; says whether it was shown. */
     private static boolean hint(ServerPlayer p,String key){
         long now=p.level().getGameTime();Long previous=HINTS.get(p.getUUID());if(previous!=null&&now>=previous&&now-previous<20)return false;
@@ -460,19 +471,12 @@ public final class PaulDuel {
     }
     @SubscribeEvent public static void left(EntityLeaveLevelEvent event){
         if(event.getLevel().isClientSide)return;
-        if(event.getEntity() instanceof FamilyResidentEntity paul){INVITES.remove(paul);Bout b=bout(paul);if(b!=null)clear(b);}
-        if(event.getEntity() instanceof ServerPlayer player){Bout b=forPlayer(player);if(b!=null)clear(b);INVITES.values().removeIf(i->i.player==player);}
+        if(event.getEntity() instanceof FamilyResidentEntity paul){Bout b=bout(paul);if(b!=null)clear(b);}
+        if(event.getEntity() instanceof ServerPlayer player){Bout b=forPlayer(player);if(b!=null)clear(b);}
     }
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent event){
         Bout b=forPlayer(event.getEntity());if(b!=null)clear(b);HINTS.remove(event.getEntity().getUUID());
     }
-    @SubscribeEvent public static void serverTick(ServerTickEvent.Post event){
-        INVITES.entrySet().removeIf(e->{Invite i=e.getValue();long now=i.player.level().getGameTime();
-            boolean expired=now>i.until||now<i.created||!i.player.isAlive()||i.player.isRemoved()||e.getKey().isRemoved()
-                    ||i.player.level()!=e.getKey().level()||!i.player.getMainHandItem().is(ModContent.PRACTICE_WOODEN_SWORD.get())
-                    ||!i.player.canInteractWithEntity(e.getKey(),1);
-            if(expired&&i.player.isAlive()&&!i.player.isRemoved())sayPrivate(i.player,"later");return expired;});
-    }
-    @SubscribeEvent public static void stopped(ServerStoppedEvent event){BOUTS.clear();INVITES.clear();HINTS.clear();}
+    @SubscribeEvent public static void stopped(ServerStoppedEvent event){BOUTS.clear();HINTS.clear();}
     private PaulDuel() {}
 }

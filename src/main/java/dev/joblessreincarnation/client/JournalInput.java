@@ -26,8 +26,9 @@ public final class JournalInput {
             return false;
         }
         if (requested && open()) return true;
-        return minecraft.screen instanceof MagicJournalScreen;
+        return minecraft.screen instanceof JournalPage;
     }
+    /** Opens the journal at its first tab, the diary. */
     public static boolean open() {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null || minecraft.level == null || !minecraft.player.isAlive()
@@ -39,8 +40,8 @@ public final class JournalInput {
         DismissInputState.cancelForJournal();
         PacketDistributor.sendToServer(OpenJournalPayload.INSTANCE);
         SpellCasting.openJournal(minecraft.player); // stopUsingItem, never releaseUsingItem.
-        minecraft.setScreen(new MagicJournalScreen());
-        boolean opened = minecraft.screen instanceof MagicJournalScreen;
+        minecraft.setScreen(new dev.joblessreincarnation.client.diary.DiaryTabScreen());
+        boolean opened = minecraft.screen instanceof JournalPage;
         // Another client mod may veto/rewrite ScreenEvent.Opening. Never leave a permanent input lock.
         if (!opened) closing();
         return opened;

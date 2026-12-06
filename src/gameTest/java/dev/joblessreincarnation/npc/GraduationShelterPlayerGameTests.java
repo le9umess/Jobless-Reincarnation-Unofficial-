@@ -7,6 +7,7 @@ import dev.joblessreincarnation.magic.GraduationStormCasting;
 import dev.joblessreincarnation.network.GraduationScenePayload.Phase;
 import dev.joblessreincarnation.network.NpcDialoguePayload;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
@@ -26,7 +27,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(JoblessReincarnation.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class GraduationShelterPlayerGameTests {
-    private enum Case { SHORT, HORSE_LANE, DESTINATION, ROOF, EXPIRED }
+    private enum Case { SHORT, HORSE_LANE, DESTINATION, ROOF, EXPIRED, ANIMAL }
     private enum Stage { PICKUP, WALK, TIE, ENTER }
 
     @GameTest(template="graduation_road", batch="shelterShortPlayerWait", skyAccess=true, timeoutTicks=1600)
@@ -44,8 +45,11 @@ public final class GraduationShelterPlayerGameTests {
     @GameTest(template="graduation_road", batch="shelterOccupiedDeadline", skyAccess=true, timeoutTicks=1600)
     public static void permanentlyOccupiedLandingHasAFiniteHandoff(GameTestHelper test) { run(test, Case.EXPIRED); }
 
+    @GameTest(template="graduation_road", batch="shelterAnimalWait", skyAccess=true, timeoutTicks=2000)
+    public static void aSheepOnTheHorseMarkCanLeaveAfterTheOldDeadline(GameTestHelper test) { run(test, Case.ANIMAL); }
+
     private static class Observer extends FakePlayer {
-        int hints;
+        int hints, occupiedHints;
 
         Observer(ServerLevel world, String name) {
             super(world, new GameProfile(UUID.randomUUID(), name));
@@ -58,8 +62,10 @@ public final class GraduationShelterPlayerGameTests {
 
         void capture(Packet<?> packet) {
             if (packet instanceof ClientboundCustomPayloadPacket message && message.payload() instanceof NpcDialoguePayload dialogue
-                    && dialogue.mode() == NpcDialoguePayload.Mode.NARRATION
-                    && DialogueChannelChecks.hasPage(dialogue, "message.jobless_reincarnation.graduation.trip.step_aside")) hints++;
+                    && dialogue.mode() == NpcDialoguePayload.Mode.NARRATION) {
+                if (DialogueChannelChecks.hasPage(dialogue, "message.jobless_reincarnation.graduation.trip.step_aside")) hints++;
+                if (DialogueChannelChecks.hasPage(dialogue, "message.jobless_reincarnation.graduation.trip.shelter_occupied")) occupiedHints++;
+            }
         }
     }
 
@@ -85,6 +91,7 @@ public final class GraduationShelterPlayerGameTests {
             var id = UUID.randomUUID();
             test.assertTrue(ExcursionTravel.begin(f.world,id,f.teacher,f.horse), "The originals own this trip");
             var mark = site.shelter();
+            var sheep = variant == Case.ANIMAL ? test.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.SHEEP, new BlockPos(2,2,2)) : null;
             Vec3 tutorFeet = Vec3.atBottomCenterOf(mark.teacherFeet()), horseFeet = Vec3.atBottomCenterOf(mark.horseFeet());
             var director = new GraduationExcursion.Session(f.world, GraduationJourney.villagePlan(f.world), id, owner.getUUID(), 1);
             director.site = site;
@@ -136,7 +143,8 @@ public final class GraduationShelterPlayerGameTests {
                             test.assertTrue(!GraduationShelterGround.constructionOccupied(f.world,mark,f.teacher,f.horse),
                                     "No body occupies the construction footprint");
                         } else {
-                            blocker.moveTo(horseFeet);
+                            if (sheep == null) blocker.moveTo(horseFeet);
+                            else sheep.moveTo(horseFeet);
                         }
                         introduced = true;
                     }
@@ -148,8 +156,9 @@ public final class GraduationShelterPlayerGameTests {
                                 "Only the horse lane is occupied");
                     }
                     if (introduced && !released && (variant == Case.SHORT && waiting == 24
-                            || variant == Case.DESTINATION && waiting == 510)) {
-                        blocker.moveTo(Vec3.atBottomCenterOf(f.home));
+                            || (variant == Case.DESTINATION || variant == Case.ANIMAL) && waiting == 510)) {
+                        if (sheep == null) blocker.moveTo(Vec3.atBottomCenterOf(f.home));
+                        else sheep.moveTo(Vec3.atBottomCenterOf(f.home.west(3)));
                         released = true;
                     }
                     boolean roof = variant == Case.ROOF && waiting == 24;
@@ -157,9 +166,9 @@ public final class GraduationShelterPlayerGameTests {
                     boolean deadline = variant == Case.EXPIRED && waiting == 24;
                     if (deadline) director.phaseStart = f.world.getGameTime() - GraduationStormCasting.TURN_TICKS;
                     Vec3 p = blocker.position(), t = f.teacher.position(), h = f.horse.position();
-                    int before = ExcursionTravel.shelterPlayerWaitTicks(f.world,id);
+                    int before = ExcursionTravel.shelterWaitTicks(f.world,id);
                     director.performStudent(f.world, owner, f.teacher, f.horse, f.world.getGameTime());
-                    int after = ExcursionTravel.shelterPlayerWaitTicks(f.world,id);
+                    int after = ExcursionTravel.shelterWaitTicks(f.world,id);
                     var data = ExcursionTravelData.existing(f.world);
                     test.assertTrue(p.equals(blocker.position()) && t.equals(f.teacher.position()) && clearPlayer.hints == 0,
                             "Only the obstructing player is prompted and the director never relocates the teacher or player");
@@ -173,10 +182,14 @@ public final class GraduationShelterPlayerGameTests {
                             "A player wait cannot become a terrain failure or exhaust the handoff budget");
                     if (after != before) {
                         waiting++;
-                        test.assertTrue(after == before + 1 && blocker.hints == 1 + (waiting-1)/200,
+                        if (sheep != null) test.assertTrue(owner.occupiedHints == 1 + (waiting-1)/200 && spectator.occupiedHints == 0,
+                                "Only the examinee hears the throttled shelter obstruction notice");
+                        test.assertTrue(after == before + 1 && blocker.hints == (sheep == null ? 1 + (waiting-1)/200 : 0),
                                 "Only actual occupied ticks pause the budget and the blocker gets a throttled private notice");
                     }
                     if (!released && !lane && introduced && director.handoffSpoken) {
+                        if (sheep != null) test.assertTrue(f.world.getEntity(sheep.getUUID()) == sheep
+                                && sheep.getBoundingBox().contains(horseFeet.add(0,.3,0)), "The live sheep still occupies the landing");
                         test.assertTrue(after == before+1 && h.equals(f.horse.position()) && data.shelterHorseBreak == null,
                                 "An occupied final mark cannot grant a shift or consume a walking tick");
                     }

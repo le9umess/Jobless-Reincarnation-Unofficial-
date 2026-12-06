@@ -41,7 +41,7 @@ public final class TutorLessons {
     private static @Nullable SpellCatalog available(Player player) {
         SpellCatalog lesson = lesson(player);
         boolean holdingTome = player.getMainHandItem().getItem() == lesson.tomeItem();
-        if (lesson == SpellCatalog.ICICLE_FIELD) return null;
+        if (lesson.tomeItem() == null) return null;
         boolean active = holdingTome || switch (lesson) {
             case WATER_BOLT -> TutorGuidance.snapshot(player).stage() != TutorGuidance.Stage.COMPLETE;
             case FIRE_BALL -> FireTutorGuidance.snapshot(player).stage() != FireTutorGuidance.Stage.COMPLETE;
@@ -72,7 +72,7 @@ public final class TutorLessons {
 
     static void consult(ServerPlayer p, RoxyTutorEntity tutor) {
         var spell = available(p);
-        if (spell == null) RoxyDialogues.say(p, tutor, idle(p));
+        if (spell == null) NpcDialogues.say(p, tutor, idle(p));
         else show(p, tutor, spell, LessonPage.DIALOGUE);
     }
 
@@ -93,7 +93,7 @@ public final class TutorLessons {
             case PRACTICE -> pages.practice();
             case PROGRESS -> pages.progress();
         };
-        RoxyDialogues.say(p, tutor, line,
+        NpcDialogues.say(p, tutor, line,
                 RoxyDialogues.option("practice", () -> show(p, tutor, spell, LessonPage.PRACTICE)),
                 RoxyDialogues.option("progress", () -> show(p, tutor, spell, LessonPage.PROGRESS)),
                 RoxyDialogues.dismiss("done"));

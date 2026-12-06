@@ -75,7 +75,7 @@ final class GraduationCloudShape {
         // cloud keeps rolling at its former speed through the rain without restarting the mesh.
         float chant = GraduationWeatherTiming.chantFraction(age);
         float matureAge = Math.max(0, age - GraduationScenePayload.CHANT_TICKS);
-        mesh(matrix, out, centre, chant, matureAge, fade, distant, Shape.PLAIN);
+        mesh(matrix, out, chant, matureAge, fade, distant, Shape.PLAIN, pattern(centre));
     }
 
     /**
@@ -84,15 +84,24 @@ final class GraduationCloudShape {
      */
     static void drawOnClock(Matrix4f matrix, VertexConsumer out, Vec3 centre, float formation, float matureAge,
                             float opacity, boolean distant, Shape shape) {
-        if (opacity <= 0) return;
-        mesh(matrix, out, centre, Mth.clamp(formation, 0f, 1f), Math.max(0, matureAge),
-                Mth.clamp(opacity, 0f, 1f), distant, shape);
+        drawOnClock(matrix, out, formation, matureAge, opacity, distant, shape, pattern(centre));
     }
 
-    private static void mesh(Matrix4f matrix, VertexConsumer out, Vec3 centre, float chant, float matureAge,
-                             float fade, boolean distant, Shape shape) {
-        float pattern = ((Mth.floor(centre.x) * 31 ^ Mth.floor(centre.z)) & 255) * (Mth.TWO_PI / 256f);
-        drawWisps(matrix, out, chant, pattern, fade, distant);
+    /** The same on a chosen pattern, which turns the billows and wisps: a field storm keeps its own. */
+    static void drawOnClock(Matrix4f matrix, VertexConsumer out, float formation, float matureAge, float opacity,
+                            boolean distant, Shape shape, float pattern) {
+        if (opacity <= 0) return;
+        mesh(matrix, out, Mth.clamp(formation, 0f, 1f), Math.max(0, matureAge),
+                Mth.clamp(opacity, 0f, 1f), distant, shape, pattern);
+    }
+
+    private static float pattern(Vec3 centre) {
+        return ((Mth.floor(centre.x) * 31 ^ Mth.floor(centre.z)) & 255) * (Mth.TWO_PI / 256f);
+    }
+
+    private static void mesh(Matrix4f matrix, VertexConsumer out, float chant, float matureAge,
+                             float fade, boolean distant, Shape shape, float pattern) {
+        drawWisps(matrix, out, chant, pattern, fade, distant, shape.width());
         float gathering = smooth((chant - .215f) / .455f);
         if (gathering <= 0) return;
         float width = shape.width(), thickness = shape.thickness();
@@ -221,10 +230,14 @@ final class GraduationCloudShape {
 
     /** Clip a rain vertex to both the field disk and the scalloped rim just drawn at this LOD. */
     static float rainEdgeScale(double x, double z, boolean distant) {
+        return rainEdgeScale(x, z, distant, GraduationScenePayload.RAIN_RADIUS - .12, 30);
+    }
+
+    /** The same for a field of another size: its disc, and the middle its mature cloud always covers. */
+    static float rainEdgeScale(double x, double z, boolean distant, double radius, double inner) {
         double distanceSq = x * x + z * z;
-        double radius = GraduationScenePayload.RAIN_RADIUS - .12;
         // The mature cloud encloses this central disk even at its coarsest LOD.
-        if (distanceSq <= Math.min(30 * 30, radius * radius)) return 1;
+        if (distanceSq <= Math.min(inner * inner, radius * radius)) return 1;
         double scale = Math.min(1, radius / Math.sqrt(distanceSq));
         int stride = distant ? 2 : 1;
         int a = (RIM + 1) * SECTORS - stride;
@@ -264,7 +277,7 @@ final class GraduationCloudShape {
     private static final int[] WISP_ALPHA = new int[WISP_X.length];
 
     private static void drawWisps(Matrix4f matrix, VertexConsumer out, float chant,
-                                  float pattern, float opacity, boolean distant) {
+                                  float pattern, float opacity, boolean distant, float width) {
         float weight = smooth((chant - .05f) / .14f) * (1 - smooth((chant - .40f) / .26f)) * opacity;
         if (weight <= 0) return;
         float drift = smooth((chant - .07f) / .525f);
@@ -281,8 +294,8 @@ final class GraduationCloudShape {
                 for (int edge = 0; edge < 3; edge++) {
                     int k = i * 3 + edge;
                     float r = radius + (edge - 1) * halfWidth;
-                    WISP_X[k] = r * Mth.cos(angle);
-                    WISP_Z[k] = r * Mth.sin(angle);
+                    WISP_X[k] = r * Mth.cos(angle) * width;
+                    WISP_Z[k] = r * Mth.sin(angle) * width;
                     WISP_Y[k] = y + (edge == 1 ? .52f * taper : 0);
                     WISP_ALPHA[k] = edge == 1 ? (int) (178 * taper * weight) : 0;
                 }
@@ -290,18 +303,18 @@ final class GraduationCloudShape {
             for (int i = 0; i < steps; i++) {
                 for (int edge = 0; edge < 2; edge++) {
                     int k = i * 3 + edge;
-                    wispVertex(matrix, out, k);
-                    wispVertex(matrix, out, k + 1);
-                    wispVertex(matrix, out, k + 4);
-                    wispVertex(matrix, out, k + 3);
+                    wispVertex(matrix, out, k, 1 / width);
+                    wispVertex(matrix, out, k + 1, 1 / width);
+                    wispVertex(matrix, out, k + 4, 1 / width);
+                    wispVertex(matrix, out, k + 3, 1 / width);
                 }
             }
         }
     }
 
-    private static void wispVertex(Matrix4f matrix, VertexConsumer out, int k) {
+    private static void wispVertex(Matrix4f matrix, VertexConsumer out, int k, float unscale) {
         emit(matrix, out, WISP_X[k], WISP_Y[k], WISP_Z[k],
-                .5f + WISP_X[k] * .008f, .875f + WISP_Z[k] * .002f, 0xCFDAE6, WISP_ALPHA[k]);
+                .5f + WISP_X[k] * unscale * .008f, .875f + WISP_Z[k] * unscale * .002f, 0xCFDAE6, WISP_ALPHA[k]);
     }
 
     private static void emit(Matrix4f matrix, VertexConsumer out, float x, float y, float z,

@@ -47,7 +47,7 @@ public final class GraduationHandoff0031GameTests {
     }
 
     private enum Leg {
-        APPOINTMENT,
+        PREPARE, APPOINTMENT,
         PICKUP,
         OUT,
         RETURN,
@@ -61,7 +61,7 @@ public final class GraduationHandoff0031GameTests {
         final UUID owner = UUID.randomUUID(),
                 session = UUID.randomUUID(),
                 marker = UUID.randomUUID();
-        Leg leg = Leg.APPOINTMENT;
+        Leg leg = Leg.PREPARE;
         GraduationExamData calendar;
         CompoundTag previousSave;
         Vec3 start;
@@ -77,6 +77,11 @@ public final class GraduationHandoff0031GameTests {
         }
 
         void start() {
+            v.pinRoute(v.gate.offset(-14,0,-30), v.gate.offset(14,0,31));
+            h.onEachTick(this::tick);
+        }
+
+        void book() {
             v.install();
             v.player("JRGateWitness");
             for (int dx = -6; dx <= 6; dx++)
@@ -96,7 +101,7 @@ public final class GraduationHandoff0031GameTests {
                                     owner, calendar.entry(owner).revision(), v.world.getDayTime()),
                     "A genuine first-stage appointment was booked");
             v.world.setDayTime(calendar.entry(owner).day() * 24000 + 5);
-            h.onEachTick(this::tick);
+            leg = Leg.APPOINTMENT;
         }
 
         void tick() {
@@ -104,6 +109,7 @@ public final class GraduationHandoff0031GameTests {
             try {
                 if (h.getTick() > 3400) h.fail("Stage handoff timed out " + state());
                 switch (leg) {
+                    case PREPARE -> { if (v.routeReady()) book(); }
                     case APPOINTMENT -> appointment();
                     case PICKUP -> {
                         if (!GraduationJourney.atGate(v.teacher) && !lost) checkSecondLeg(false);

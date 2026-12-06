@@ -193,7 +193,7 @@ public final class SylphietteEntity extends PathfinderMob implements GeoEntity {
     /** Called only after the interaction handler accepts a private reply. */
     public boolean beginConversation(ServerPlayer player) {
         if (!validConversationPlayer(player)) return false;
-        boolean occupied = isGreeting() || lessonPlayer() != null || SylphietteFirstLesson.hasActiveSession(this);
+        boolean occupied = isGreeting() || lessonPlayer() != null || SylphietteFirstLesson.audience(this) != null;
         conversationTarget = player.getUUID();
         conversationUntil = level().getGameTime() + CONVERSATION_TICKS;
         stopWalking();
@@ -204,7 +204,7 @@ public final class SylphietteEntity extends PathfinderMob implements GeoEntity {
     /** Only the normal conversation branch may request this; a pending lesson reserves the presentation. */
     public boolean tryBeginGreeting(ServerPlayer player) {
         if (!validConversationPlayer(player) || player.isFakePlayer() || lessonPlayer() != null
-                || SylphietteFirstLesson.hasActiveSession(this)) return false;
+                || SylphietteFirstLesson.audience(this) != null) return false;
         refreshGreeting();
         if (!greeting.start(level().getGameTime(), NpcGreetings.SYLPHIETTE_HOLD_TICKS, player.getUUID())) return false;
         stopWalking();
@@ -264,9 +264,10 @@ public final class SylphietteEntity extends PathfinderMob implements GeoEntity {
     }
 
     @Nullable public ServerPlayer conversationPlayer() {
-        if (!(level() instanceof ServerLevel server) || conversationTarget == null
-            || level().getGameTime() >= conversationUntil) return null;
-        return server.getEntity(conversationTarget) instanceof ServerPlayer player && validConversationPlayer(player) ? player : null;
+        if (!(level() instanceof ServerLevel server)) return null;
+        if (conversationTarget != null && level().getGameTime() < conversationUntil
+                && server.getEntity(conversationTarget) instanceof ServerPlayer player && validConversationPlayer(player)) return player;
+        return NpcDialogues.reader(this, conversationTarget);
     }
 
     public boolean isConversing() { return conversationPlayer() != null; }
@@ -299,11 +300,7 @@ public final class SylphietteEntity extends PathfinderMob implements GeoEntity {
     }
 
     private boolean validConversationPlayer(ServerPlayer player) {
-        return level() instanceof ServerLevel server && server.getServer().isSameThread()
-            && isAlive() && !isRemoved() && server.getEntity(getUUID()) == this
-            && player.level() == server && player.isAlive() && !player.isRemoved() && !player.isSpectator()
-            && server.getEntity(player.getUUID()) == player && player.canInteractWithEntity(this, 0.0)
-            && player.hasLineOfSight(this);
+        return NpcDialogues.validSpeaker(player, this);
     }
 
     private void faceConversationPlayer(ServerPlayer player) {
@@ -381,7 +378,7 @@ public final class SylphietteEntity extends PathfinderMob implements GeoEntity {
             stopWalking();
             // A lesson owns the NPC's gaze for its full attempt, even if another player talks to her meanwhile.
             ServerPlayer player = lessonPlayer();
-            if (player == null) player = SylphietteFirstLesson.observingPlayer(SylphietteEntity.this);
+            if (player == null) player = SylphietteFirstLesson.audience(SylphietteEntity.this);
             if (player == null) player = isGreeting() ? greetingPlayer() : conversationPlayer();
             if (player != null) faceConversationPlayer(player);
         }

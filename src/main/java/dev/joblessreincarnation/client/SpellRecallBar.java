@@ -65,7 +65,8 @@ public final class SpellRecallBar {
             ResourceLocation id = GraduationRecallSlots.spellAt(player, trialSlot, slot);
             if (slot == browsed) highlighted = id;
             SpellCatalog spell = SpellCatalog.byId(id);
-            boolean storm = GraduationRecallSlots.TRIAL_SPELL.equals(id);
+            // Only the exam's borrowed slot is the trial spell; a graduate's own Cumulonimbus is an ordinary spell.
+            boolean storm = trialSlot >= 0 && GraduationRecallSlots.TRIAL_SPELL.equals(id);
             if (id == null) graphics.setColor(1.0F, 1.0F, 1.0F, 0.38F);
             graphics.blitSprite(SOCKET, x, y, CELL, CELL);
             graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
@@ -88,7 +89,7 @@ public final class SpellRecallBar {
         }
         ResourceLocation named = highlighted == null ? current : highlighted;
         Component label;
-        if (GraduationRecallSlots.TRIAL_SPELL.equals(named)) {
+        if (trialSlot >= 0 && GraduationRecallSlots.TRIAL_SPELL.equals(named)) {
             Component title = Component.translatable("spell.jobless_reincarnation.cumulonimbus");
             label = formed ? Component.translatable("hud.jobless_reincarnation.graduation.recall_resume", title)
                     : Component.translatable("hud.jobless_reincarnation.graduation.recall_open", title, openingCost);

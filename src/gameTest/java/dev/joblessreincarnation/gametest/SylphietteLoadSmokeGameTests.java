@@ -95,11 +95,7 @@ public final class SylphietteLoadSmokeGameTests {
     public static void sylphietteLinesUseHerKeys(GameTestHelper helper) {
         for (int i = 0; i < SylphietteInteractions.LINES; i++) {
             Component line = SylphietteInteractions.line(i);
-            helper.assertTrue(line.getContents() instanceof TranslatableContents format
-                    && format.getKey().equals("message.jobless_reincarnation.sylphiette.line")
-                    && format.getArgs().length == 2
-                    && format.getArgs()[1] instanceof Component text
-                    && text.getContents() instanceof TranslatableContents key
+            helper.assertTrue(line.getContents() instanceof TranslatableContents key
                     && key.getKey().equals("message.jobless_reincarnation.sylphiette." + i),
                 "Line " + i + " uses its own key");
         }

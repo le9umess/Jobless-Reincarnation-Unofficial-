@@ -29,6 +29,7 @@ public final class GraduationRecallSlots {
         if (bound == null) return null;
         if (trialSlot >= 0 && bound == SpellCatalog.ICICLE_FIELD)
             return slot == trialSlot ? TRIAL_SPELL : null;
+        if (trialSlot >= 0 && bound == SpellCatalog.CUMULONIMBUS) return null;
         return bound.id();
     }
 
@@ -36,11 +37,12 @@ public final class GraduationRecallSlots {
     public static @Nullable ResourceLocation previousOrNext(Player player, int trialSlot, ResourceLocation selected,
                                                            @Nullable ResourceLocation previous) {
         if (previous != null && !previous.equals(selected) && bound(player, trialSlot, previous)) return previous;
-        SpellCatalog current = TRIAL_SPELL.equals(selected) ? SpellCatalog.ICICLE_FIELD : SpellCatalog.byId(selected);
+        SpellCatalog current = trialSlot >= 0 && TRIAL_SPELL.equals(selected) ? SpellCatalog.ICICLE_FIELD : SpellCatalog.byId(selected);
         SpellCatalog[] catalog = SpellCatalog.values();
         int first = current == null ? 0 : current.ordinal() + 1;
         for (int i = 0; i < catalog.length; i++) {
             SpellCatalog candidate = catalog[(first + i) % catalog.length];
+            if (trialSlot >= 0 && candidate == SpellCatalog.CUMULONIMBUS) continue;
             ResourceLocation id = trialSlot >= 0 && candidate == SpellCatalog.ICICLE_FIELD ? TRIAL_SPELL : candidate.id();
             if (!id.equals(selected) && bound(player, trialSlot, id)) return id;
         }

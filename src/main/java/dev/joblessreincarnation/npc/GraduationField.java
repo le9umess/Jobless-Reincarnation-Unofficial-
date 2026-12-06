@@ -4,6 +4,7 @@ import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.registry.ModContent;
 import dev.joblessreincarnation.worldgen.buena.BuenaVillageLayout;
 import dev.joblessreincarnation.worldgen.buena.BuenaVillagePlan;
+import dev.joblessreincarnation.worldgen.fittoa.FittoaChunkGenerator;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -324,7 +325,7 @@ final class GraduationField {
                 interiors.computeIfAbsent(intent,k->new MeadowScoutRoute.Interior()).enter(teacher);
                 if (known!=null) goal=known.approach();
                 else {
-                    var layout=BuenaVillageLayout.load(w.getServer().getResourceManager(),w.getStructureManager());
+                    var layout=village.layout();
                     BlockPos heading=route.surveyHeading(teacher,intent);
                     if (searchingUnseenSector()) {
                         var plan=GraduationJourney.villagePlan(w);
@@ -1503,7 +1504,13 @@ final class GraduationField {
         var centre = new BlockPos(requested.getX(), min + 1, requested.getZ());
         var teacherSize = ModContent.ROXY_TUTOR.get().getDimensions();
         var horseSize = ModContent.CARAVAGGIO.get().getDimensions();
-        var first = preferredFace == null ? Direction.EAST : preferredFace;
+        Direction first = preferredFace;
+        if (first == null && existingRoot == null && shelterGround == null
+                && w.dimension() == net.minecraft.world.level.Level.OVERWORLD
+                && w.getChunkSource().getGenerator() instanceof FittoaChunkGenerator fixed) {
+            first = fixed.layout(w.getChunkSource().randomState()).preferredExamFace(centre, root);
+        }
+        if (first == null) first = Direction.EAST;
         Finding failure = Finding.STANDING;
         for (int side = 0; side < 4; side++) {
             Direction face =
@@ -1643,6 +1650,7 @@ final class GraduationField {
         data.face = current.face();
         data.shelterGround = current.shelter().ground();
         data.setDirty();
+        dev.joblessreincarnation.worldgen.buena.BuenaVillageGeneration.examFieldRecorded(w,village.id,data.centre);
         return new Landing(current, false);
     }
 

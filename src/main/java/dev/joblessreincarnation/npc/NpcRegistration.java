@@ -37,6 +37,7 @@ public final class NpcRegistration {
             event.put(ModContent.ZENITH_GREYRAT.get(), FamilyResidentEntity.attributes().build());
             event.put(ModContent.LILIA_GREYRAT.get(), FamilyResidentEntity.attributes().build());
             event.put(ModContent.SYLPHIETTE.get(), SylphietteEntity.attributes().build());
+            event.put(ModContent.TOWNSFOLK.get(), TownsfolkEntity.attributes().build());
         }
         private Attributes() {}
     }

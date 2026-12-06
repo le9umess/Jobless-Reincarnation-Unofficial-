@@ -122,6 +122,7 @@ public final class JoblessReincarnationClient {
         event.registerEntityRenderer(ModContent.ZENITH_GREYRAT.get(), FamilyRendering.provider(FamilyResidentEntity.Member.ZENITH));
         event.registerEntityRenderer(ModContent.LILIA_GREYRAT.get(), FamilyRendering.provider(FamilyResidentEntity.Member.LILIA));
         event.registerEntityRenderer(ModContent.SYLPHIETTE.get(), SylphietteRendering::create);
+        event.registerEntityRenderer(ModContent.TOWNSFOLK.get(), dev.joblessreincarnation.client.npc.TownsfolkRenderer::new);
     }
 
     private void registerHud(RegisterGuiLayersEvent event) {

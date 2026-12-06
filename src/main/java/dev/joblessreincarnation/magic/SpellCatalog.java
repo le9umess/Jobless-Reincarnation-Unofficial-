@@ -12,7 +12,7 @@ import org.jetbrains.annotations.Nullable;
 
 /** Fixed display/cycle order. Knowledge and practice belong to the player, never the wand. */
 public enum SpellCatalog {
-    WATER_BOLT("water_bolt"), WATER_SHIELD("water_shield"), EARTH_WALL("earth_wall"), AIR_BURST("air_burst"), HEALING("healing"), FIRE_BALL("fire_ball"), MIRE("mire"), STONE_CANNON("stone_cannon"), ICICLE_FIELD("icicle_field");
+    WATER_BOLT("water_bolt"), WATER_SHIELD("water_shield"), EARTH_WALL("earth_wall"), AIR_BURST("air_burst"), HEALING("healing"), FIRE_BALL("fire_ball"), MIRE("mire"), STONE_CANNON("stone_cannon"), ICICLE_FIELD("icicle_field"), CUMULONIMBUS("cumulonimbus");
 
     private final ResourceLocation id;
     SpellCatalog(String path) { id = ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, path); }
@@ -28,12 +28,13 @@ public enum SpellCatalog {
             case FIRE_BALL -> ModContent.FIRE_TOME.get();
             case MIRE -> ModContent.MIRE_TOME.get();
             case STONE_CANNON -> ModContent.STONE_CANNON_TOME.get();
-            case ICICLE_FIELD -> null;
+            case ICICLE_FIELD, CUMULONIMBUS -> null;
         };
     }
     public Item iconItem() { return tomeItem()==null ? net.minecraft.world.item.Items.BLUE_ICE : tomeItem(); }
     public boolean knows(LivingEntity entity) {
-        return entity.hasData(ModAttachments.KNOWLEDGE) && entity.getData(ModAttachments.KNOWLEDGE).knows(id);
+        return entity.hasData(ModAttachments.KNOWLEDGE) && entity.getData(ModAttachments.KNOWLEDGE).knows(id)
+                && (this != CUMULONIMBUS || !(entity instanceof ServerPlayer player) || FieldStorm.graduated(player));
     }
     public int practiceCount(LivingEntity entity) {
         return entity.hasData(ModAttachments.KNOWLEDGE) ? entity.getData(ModAttachments.KNOWLEDGE).practiceCount(id) : 0;
@@ -49,8 +50,9 @@ public enum SpellCatalog {
             case MIRE -> MagicConfig.MIRE_CHANT_TICKS.getAsInt();
             case STONE_CANNON -> MagicConfig.STONE_CANNON_CHANT_TICKS.getAsInt();
             case ICICLE_FIELD -> MagicConfig.ICICLE_FIELD_CHANT_TICKS.getAsInt();
+            case CUMULONIMBUS -> FieldStorm.CHANT_TICKS;
         };
-        return SpellTraining.chantTicks(base, practiceCount(entity));
+        return this == CUMULONIMBUS ? base : SpellTraining.chantTicks(base, practiceCount(entity));
     }
     public float charge(LivingEntity entity, int ticks) { return this == WATER_BOLT ? WaterControl.charge(entity, ticks) : 0; }
     public int manaCost(float charge) {
@@ -64,6 +66,7 @@ public enum SpellCatalog {
             case MIRE -> MagicConfig.MIRE_COST.getAsInt();
             case STONE_CANNON -> MagicConfig.STONE_CANNON_COST.getAsInt();
             case ICICLE_FIELD -> MagicConfig.ICICLE_FIELD_COST.getAsInt();
+            case CUMULONIMBUS -> FieldStorm.MANA_COST;
         };
     }
     public boolean cast(ServerPlayer player, float charge) {
@@ -83,6 +86,7 @@ public enum SpellCatalog {
             case MIRE -> MireSpell.cast(player, mode);
             case STONE_CANNON -> StoneCannonSpell.cast(player, mode, formStage);
             case ICICLE_FIELD -> IcicleSpell.cast(player, mode);
+            case CUMULONIMBUS -> FieldStorm.cast(player, mode);
         };
     }
 

@@ -19,6 +19,12 @@ public final class HudConfig {
             .translation("jobless_reincarnation.configuration.combatView")
             .define("combatView", true);
 
+    /** A small toast when the diary gains a page during play; pages filled in on login never notify. */
+    public static final ModConfigSpec.BooleanValue DIARY_PAGE_HINT = BUILDER
+            .comment("Show a small notice in the corner when your diary gains a new page.")
+            .translation("jobless_reincarnation.configuration.diaryPageHint")
+            .define("diaryPageHint", true);
+
     public static final ModConfigSpec.IntValue DIALOGUE_CHARACTERS_PER_SECOND = BUILDER
             .comment("Number of characters per second when NPC dialogue appears.")
             .translation("jobless_reincarnation.configuration.dialogueCharactersPerSecond")

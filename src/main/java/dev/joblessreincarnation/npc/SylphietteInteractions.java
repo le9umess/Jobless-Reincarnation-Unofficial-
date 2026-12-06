@@ -7,9 +7,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
-import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -24,7 +22,7 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 
 /**
  * Talking to Sylphiette: a short private line of original adaptation text, in turn per person, as with the Greyrat
- * family ({@link FamilyInteractions}, left unchanged). A successful reply records the personal meeting milestone.
+ * family ({@link FamilyInteractions}). The water lesson takes precedence over the rotating idle lines.
  */
 @EventBusSubscriber(modid = JoblessReincarnation.MOD_ID)
 public final class SylphietteInteractions {
@@ -57,29 +55,24 @@ public final class SylphietteInteractions {
         reply(event.getEntity(), sylphiette, event.getHand());
     }
 
-    /** The line a person hears: "<name>: <line>" in green. */
-    public static Component line(int index) {
-        return Component.translatable(PREFIX + "line", Component.translatable("entity.jobless_reincarnation." + SylphietteEntity.ID),
-                Component.translatable(PREFIX + index)).withStyle(ChatFormatting.GREEN);
-    }
+    public static Component line(int index) { return Component.translatable(PREFIX + index); }
 
     private static void reply(Player actor, SylphietteEntity sylphiette, InteractionHand hand) {
         if (!(actor instanceof ServerPlayer player) || hand != InteractionHand.MAIN_HAND
-                || !(sylphiette.level() instanceof ServerLevel level) || player.level() != level
-                || level.getEntity(sylphiette.getUUID()) != sylphiette || !sylphiette.isAlive() || sylphiette.isRemoved()
-                || !player.isAlive() || player.isRemoved() || player.isSpectator()
-                || !player.canInteractWithEntity(sylphiette, 0.0) || !player.hasLineOfSight(sylphiette)) return;
-        long now = level.getGameTime();
+                || !NpcDialogues.validSpeaker(player, sylphiette)) return;
+        long now = player.serverLevel().getGameTime();
         Map<UUID, Exchange> exchanges = EXCHANGES.computeIfAbsent(sylphiette, ignored -> new HashMap<>());
         Exchange exchange = exchanges.get(player.getUUID());
         if (exchange != null && now >= exchange.lastReply && now - exchange.lastReply < REPLY_INTERVAL_TICKS) return;
         // A rejected duplicate must not extend the pause or steal another person's gaze.
-        if (!sylphiette.beginConversation(player)) return;
+        if (SylphietteFirstLesson.observingPlayer(sylphiette) == player || !sylphiette.beginConversation(player)) return;
         if (exchange == null) exchanges.put(player.getUUID(), exchange = new Exchange());
-        player.sendSystemMessage(line(exchange.nextLine));
         StoryAdvancements.onSylphietteConversation(player);
-        if (!SylphietteFirstLesson.beginObservation(player, sylphiette)) sylphiette.tryBeginGreeting(player);
-        exchange.nextLine = (exchange.nextLine + 1) % LINES;
+        if (!SylphietteFirstLesson.offer(player, sylphiette)) {
+            NpcDialogues.say(player, sylphiette, line(exchange.nextLine));
+            exchange.nextLine = (exchange.nextLine + 1) % LINES;
+            sylphiette.tryBeginGreeting(player);
+        }
         exchange.lastReply = now;
     }
 

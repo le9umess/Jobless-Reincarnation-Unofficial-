@@ -366,11 +366,7 @@ public final class RoxyTutorEntity extends PathfinderMob implements GeoEntity {
     }
 
     boolean validConversationPlayer(ServerPlayer player) {
-        return level() instanceof ServerLevel server && server.getServer().isSameThread()
-            && isAlive() && !isRemoved() && server.getEntity(getUUID()) == this
-            && player.level() == server && player.isAlive() && !player.isRemoved() && !player.isSpectator()
-            && server.getEntity(player.getUUID()) == player && player.canInteractWithEntity(this, 0.0)
-            && player.hasLineOfSight(this);
+        return NpcDialogues.validSpeaker(player, this);
     }
 
     private void faceConversationPlayer(ServerPlayer player) {
@@ -502,7 +498,7 @@ public final class RoxyTutorEntity extends PathfinderMob implements GeoEntity {
         HomeStrollGoal() { setFlags(EnumSet.of(Flag.MOVE)); }
         @Override public boolean canUse() {
             if (tutorAnchor == null || isConversing() || !insideHome(position()) || isPassenger()
-                    || RoxyDialogues.hasReader(RoxyTutorEntity.this)) return false;
+                    || NpcDialogues.hasReader(RoxyTutorEntity.this)) return false;
             long now = level().getGameTime();
             if (now < nextAttempt) return false;
             nextAttempt = now + 100 + getRandom().nextInt(80);
@@ -522,7 +518,7 @@ public final class RoxyTutorEntity extends PathfinderMob implements GeoEntity {
         @Override public void start() { getNavigation().moveTo(strollPath, 0.75); }
         @Override public boolean canContinueToUse() {
             return home != null && home.equals(tutorAnchor) && !isConversing() && !isPassenger()
-                && !RoxyDialogues.hasReader(RoxyTutorEntity.this) && insideHome(position())
+                && !NpcDialogues.hasReader(RoxyTutorEntity.this) && insideHome(position())
                 && !getNavigation().isDone() && boundedPath(getNavigation().getPath());
         }
         @Override public void stop() { stopWalking(); }

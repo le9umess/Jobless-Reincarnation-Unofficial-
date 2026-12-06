@@ -47,6 +47,8 @@ final class MeadowVillageGround {
         exclude(layout.mud);
     }
 
+    BuenaVillageLayout layout() { return layout; }
+
     private void exclude(BuenaVillageLayout.Rect rect) {
         for(int x=rect.x0();x<=rect.x1();x++) for(int z=rect.z0();z<=rect.z1();z++)
             if (BuenaVillageLayout.inside(x,z)) plot[BuenaVillageLayout.index(x,z)]=true;

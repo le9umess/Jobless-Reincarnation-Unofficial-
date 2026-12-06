@@ -7,9 +7,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
-import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -24,7 +22,7 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 
 /**
  * Talking to a family member: a short private line of original adaptation text, in turn per person. The checks and
- * the consumed clicks follow {@link TutorInteractions}. Normal chat stays ephemeral; Paul's held-sword
+ * the consumed clicks follow {@link TutorInteractions}. The private turn is transient; Paul's held-sword
  * branch keeps a private first-lesson record and only replies to the person asking.
  */
 @EventBusSubscriber(modid = JoblessReincarnation.MOD_ID)
@@ -66,7 +64,7 @@ public final class FamilyInteractions {
     }
 
     /**
-     * The line a person hears: "<name>: <line>" in the speaker's colour. A line that names them calls them what they chose
+     * The dialogue body carries both forms of the name the player chose
      * (N01): the short form ("Rudy") is the first argument, the full form (Lilia's "Rudeus") the second.
      */
     public static Component line(FamilyResidentEntity.Member member, int index, @org.jetbrains.annotations.Nullable Player listener) {
@@ -74,23 +72,14 @@ public final class FamilyInteractions {
                 : dev.joblessreincarnation.naming.Naming.shortName(listener);
         Component fullName = listener == null ? Component.translatable("screen.jobless_reincarnation.naming.rudy_full")
                 : dev.joblessreincarnation.naming.Naming.fullName(listener);
-        ChatFormatting colour = switch (member) {
-            case PAUL -> ChatFormatting.GOLD;
-            case ZENITH -> ChatFormatting.YELLOW;
-            case LILIA -> ChatFormatting.LIGHT_PURPLE;
-        };
-        return Component.translatable(PREFIX + "line", Component.translatable("entity.jobless_reincarnation." + member.id()),
-                Component.translatable(PREFIX + member.id() + "." + index, shortName, fullName)).withStyle(colour);
+        return Component.translatable(PREFIX + member.id() + "." + index, shortName, fullName);
     }
 
     private static void reply(Player actor, FamilyResidentEntity resident, InteractionHand hand) {
         if (!(actor instanceof ServerPlayer player) || hand != InteractionHand.MAIN_HAND
-                || !(resident.level() instanceof ServerLevel level) || player.level() != level
-                || level.getEntity(resident.getUUID()) != resident || !resident.isAlive() || resident.isRemoved()
-                || !player.isAlive() || player.isRemoved() || player.isSpectator()
-                || !player.canInteractWithEntity(resident, 0.0) || !player.hasLineOfSight(resident)) return;
+                || !NpcDialogues.validSpeaker(player, resident)) return;
         if (dev.joblessreincarnation.encounter.PaulDuel.interact(player, resident)) return;
-        long now = level.getGameTime();
+        long now = player.serverLevel().getGameTime();
         Map<UUID, Exchange> exchanges = EXCHANGES.computeIfAbsent(resident, ignored -> new HashMap<>());
         Exchange exchange = exchanges.get(player.getUUID());
         if (exchange != null && now >= exchange.lastReply && now - exchange.lastReply < REPLY_INTERVAL_TICKS) return;
@@ -98,7 +87,7 @@ public final class FamilyInteractions {
         if (!resident.beginConversation(player)) return;
         if (exchange == null) exchanges.put(player.getUUID(), exchange = new Exchange());
         if (!SwordLessonGuidance.reply(player, resident)) {
-            player.sendSystemMessage(line(resident.member(), exchange.nextLine, player));
+            NpcDialogues.say(player, resident, line(resident.member(), exchange.nextLine, player));
             exchange.nextLine = (exchange.nextLine + 1) % LINES_PER_MEMBER;
             resident.tryBeginGreeting(player);
         }

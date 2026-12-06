@@ -35,26 +35,35 @@ public final class GraduationExam {
     }
 
     public static GraduationView view(ServerPlayer player) {
+        return view(player, true);
+    }
+
+    /** Reading a diary observes the same arrangements without settling the calendar or narrating an arrival. */
+    public static GraduationView observe(ServerPlayer player) {
+        return view(player, false);
+    }
+
+    private static GraduationView view(ServerPlayer player, boolean updateCalendar) {
         ServerLevel world = player.serverLevel().getServer().overworld();
-        var personal = personalView(player, world);
-        return ExcursionTravel.returning(world)
+        var personal = personalView(player, world, updateCalendar);
+        return teacherReturning(world, updateCalendar)
                 ? new GraduationView(personal.stage(), personal.revision(), personal.appointmentDay(),
                         personal.today(), personal.approachingDawn(), true)
                 : personal;
     }
 
-    private static GraduationView personalView(ServerPlayer player, ServerLevel world) {
+    private static GraduationView personalView(ServerPlayer player, ServerLevel world, boolean updateCalendar) {
         long time = world.getDayTime();
         long today = Math.floorDiv(time, DAY);
         GraduationExamData data = GraduationExamData.existing(world);
         if (data != null && !data.readable()) return new GraduationView(GraduationView.Stage.CALENDAR_UNAVAILABLE, 0, -1, today);
         UUID who = player.getUUID();
-        if (data != null) data.reconcile(time);
-        var record = data == null ? null : data.scheduledEntry(who);
+        if (data != null && updateCalendar) data.reconcile(time);
+        var record = data == null ? null : updateCalendar ? data.scheduledEntry(who) : data.observedEntry(who, time);
         if (data != null && data.passed(who))
             return new GraduationView(data.giftPending(who) ? GraduationView.Stage.GIFT_PENDING : GraduationView.Stage.PASSED,
                     record.revision(), record.day(), today);
-        var live = GraduationExcursion.viewStage(player);
+        var live = updateCalendar ? GraduationExcursion.viewStage(player) : GraduationExcursion.observeStage(player);
         if (live != null) {
             return new GraduationView(live, record == null ? 0 : record.revision(), record == null ? -1 : record.day(), today);
         }
@@ -76,17 +85,18 @@ public final class GraduationExam {
             case POSTPONED, CANCELLED -> GraduationView.Stage.POSTPONED;
             case LAPSED -> GraduationView.Stage.LAPSED;
             case TEACHER_LATE -> GraduationView.Stage.TEACHER_LATE;
-            case MET -> data.canDepart(who, time) ? GraduationView.Stage.MET
+            case MET -> (updateCalendar ? data.canDepart(who, time) : data.observesDeparture(who, time)) ? GraduationView.Stage.MET
                     : data.demonstrationSeen(who) ? GraduationView.Stage.DEMONSTRATION_SEEN : GraduationView.Stage.MET_REBOOK;
             case BOOKED -> {
                 if (today != entry.day() && !beforeDawn) yield GraduationView.Stage.BOOKED;
-                if (ExcursionTravel.returning(world)) yield GraduationView.Stage.BOOKED;
-                if (GraduationExcursion.occupiesTeacher(world)) yield GraduationView.Stage.AT_HOME;
+                if (teacherReturning(world, updateCalendar)) yield GraduationView.Stage.BOOKED;
+                if (updateCalendar ? GraduationExcursion.occupiesTeacher(world)
+                        : GraduationExcursion.observeTeacherOccupied(world)) yield GraduationView.Stage.AT_HOME;
                 if (world.getEntity(teacherId) instanceof RoxyTutorEntity teacher) {
                     if (GraduationJourney.atGate(teacher)) {
                         if (beforeDawn) yield GraduationView.Stage.WAIT_DAWN;
                         // A dawn snapshot taken before the next world tick must agree with the expiry decision.
-                        if (!entry.teacherArrived()) recordArrival(world, data, player.getUUID(), time, teacher);
+                        if (updateCalendar && !entry.teacherArrived()) recordArrival(world, data, player.getUUID(), time, teacher);
                         yield GraduationView.Stage.AT_GATE;
                     }
                     if (GraduationJourney.departing(teacher)) {
@@ -97,6 +107,10 @@ public final class GraduationExam {
             }
         };
         return new GraduationView(stage, entry.revision(), entry.day(), today, beforeDawn);
+    }
+
+    private static boolean teacherReturning(ServerLevel world, boolean updateCalendar) {
+        return updateCalendar ? ExcursionTravel.returning(world) : ExcursionTravel.observesReturning(world);
     }
 
     /** Handles the owner's current exam conversation before ordinary spell guidance. */
@@ -114,11 +128,11 @@ public final class GraduationExam {
         data.inviteOnce(who);
         GraduationView latest = view(player);
         Component body;
-        RoxyDialogues.Option[] options = {};
+        NpcDialogues.Option[] options = {};
         switch (latest.stage()) {
             case INVITED -> {
                 body = line("invite");
-                options = new RoxyDialogues.Option[]{
+                options = new NpcDialogues.Option[]{
                         appointment(player, teacher, latest, "accept", GraduationAnswerPayload.Action.ACCEPT),
                         appointment(player, teacher, latest, "postpone", GraduationAnswerPayload.Action.POSTPONE)};
             }
@@ -133,42 +147,42 @@ public final class GraduationExam {
                         || latest.stage() == GraduationView.Stage.DEMONSTRATION_SEEN;
                 if (continuation && !data.canRebook(who, player.serverLevel().getDayTime())) return false;
                 body = Component.translatable(RoxyDialogues.PREFIX + "rebook_question");
-                options = new RoxyDialogues.Option[]{
+                options = new NpcDialogues.Option[]{
                         appointment(player, teacher, latest, "rebook", continuation
                                 ? GraduationAnswerPayload.Action.REBOOK : GraduationAnswerPayload.Action.ACCEPT),
                         RoxyDialogues.dismiss("later")};
             }
             case GIFT_PENDING -> {
                 body = Component.translatable(RoxyDialogues.PREFIX + "gift_claim_question");
-                options = new RoxyDialogues.Option[]{RoxyDialogues.option("claim_gift", () -> {
+                options = new NpcDialogues.Option[]{RoxyDialogues.option("claim_gift", () -> {
                     switch (data.tryGiveGift(player, teacher)) {
-                        case GIVEN -> RoxyDialogues.say(player, teacher, line("exam.gift_claimed"));
-                        case FULL -> RoxyDialogues.say(player, teacher, line("exam.gift_full"));
+                        case GIVEN -> NpcDialogues.say(player, teacher, line("exam.gift_claimed"));
+                        case FULL -> NpcDialogues.say(player, teacher, line("exam.gift_full"));
                         default -> {}
                     }
                 }), RoxyDialogues.dismiss("claim_later")};
             }
             default -> { return false; }
         }
-        RoxyDialogues.show(player, teacher, preface == null ? List.of(body) : List.of(preface, body), options);
+        NpcDialogues.show(player, teacher, preface == null ? List.of(body) : List.of(preface, body), options);
         return true;
     }
 
-    private static RoxyDialogues.Option appointment(ServerPlayer p, RoxyTutorEntity tutor, GraduationView offered,
+    private static NpcDialogues.Option appointment(ServerPlayer p, RoxyTutorEntity tutor, GraduationView offered,
             String label, GraduationAnswerPayload.Action action) {
         return RoxyDialogues.option(label, () -> {
             if (!GraduationJourney.isVillageTutor(tutor) || GraduationExcursion.occupiesTeacher(p.serverLevel())) return;
             GraduationView current = view(p);
             if (current.stage() != offered.stage() || current.revision() != offered.revision()) return;
             Component result = apply(p, new GraduationAnswerPayload(action, offered.revision()));
-            if (result != null) RoxyDialogues.say(p, tutor, result);
+            if (result != null) NpcDialogues.say(p, tutor, result);
         });
     }
 
     static void offerDeparture(ServerPlayer p, RoxyTutorEntity tutor, boolean justMet) {
         long revision = view(p).revision();
         Component prompt = Component.translatable(RoxyDialogues.PREFIX + "depart_prompt");
-        RoxyDialogues.show(p, tutor, justMet ? List.of(line("met"), prompt) : List.of(prompt),
+        NpcDialogues.show(p, tutor, justMet ? List.of(line("met"), prompt) : List.of(prompt),
                 RoxyDialogues.option("depart", () -> {
                     if (view(p).revision() == revision && !IcicleLesson.isDemonstrating(tutor))
                         GraduationExcursion.tryStart(p, tutor);

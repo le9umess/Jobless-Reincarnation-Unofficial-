@@ -1,6 +1,7 @@
 package dev.joblessreincarnation.gametest;
 
 import com.mojang.authlib.GameProfile;
+import dev.joblessreincarnation.network.NpcDialoguePayload;
 import com.mojang.serialization.JsonOps;
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.magic.CastingData;
@@ -72,7 +73,7 @@ public final class FamilyInteractionGameTests {
     }
 
     private static final class Reader extends FakePlayer {
-        final List<ClientboundSystemChatPacket> messages = new ArrayList<>();
+        final List<NpcDialoguePayload> messages = new ArrayList<>();
         boolean spectator;
 
         Reader(ServerLevel level) {
@@ -87,10 +88,11 @@ public final class FamilyInteractionGameTests {
         }
 
         private void capture(Packet<?> packet) {
-            // Concurrent GameTest result broadcasts are unrelated chat. Any family reply, including
-            // one erroneously sent by another fixture/NPC, still matches and is counted.
             if (packet instanceof ClientboundSystemChatPacket chat
-                    && translationKeys(chat.content()).stream().anyMatch(key -> key.startsWith(PREFIX))) messages.add(chat);
+                    && translationKeys(chat.content()).stream().anyMatch(key -> key.startsWith(PREFIX)))
+                throw new AssertionError("Duplicate resident chat: " + chat.content());
+            var talk = DialogueChannelChecks.talk(packet);
+            if (talk != null) messages.add(talk);
         }
 
         @Override public boolean isSpectator() { return spectator || super.isSpectator(); }
@@ -189,12 +191,14 @@ public final class FamilyInteractionGameTests {
     private static void lines(GameTestHelper helper, Reader player, Member member, int... expected) {
         helper.assertValueEqual(player.messages.size(), expected.length, "Only the intended actor receives the expected number of family replies");
         for (int index = 0; index < expected.length; index++) {
-            List<String> keys = translationKeys(player.messages.get(index).content()).stream()
+            List<String> keys = translationKeys(player.messages.get(index).pages().getFirst()).stream()
                     .filter(key -> key.matches("message\\.jobless_reincarnation\\.family\\.(paul|zenith|lilia)_greyrat\\.[0-2]"))
                     .toList();
             helper.assertValueEqual(keys, List.of(PREFIX + member.id() + "." + expected[index]),
                     "A reply contains exactly the expected localizable dialogue, even inside a speaker component");
-            helper.assertFalse(player.messages.get(index).overlay(), "Family conversation is private chat rather than an action bar");
+            var turn=player.messages.get(index);
+            helper.assertTrue(turn.speaker().equals(Component.translatable("entity.jobless_reincarnation."+member.id()))
+                    && turn.pages().size()==1 && turn.choices().isEmpty(), "Private one-page talk attributed to the correct family member");
         }
     }
 
@@ -246,11 +250,10 @@ public final class FamilyInteractionGameTests {
                 noAttachments(helper, f.peer);
                 var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), helper.getLevel().registryAccess());
                 try {
-                    ClientboundSystemChatPacket original = f.actor.messages.getFirst();
-                    ClientboundSystemChatPacket.STREAM_CODEC.encode(buffer, original);
-                    ClientboundSystemChatPacket decoded = ClientboundSystemChatPacket.STREAM_CODEC.decode(buffer);
-                    helper.assertValueEqual(decoded.content(), original.content(), "Native chat encoding preserves the translated name and line");
-                    helper.assertFalse(decoded.overlay(), "The native packet retains private chat placement");
+                    var original = f.actor.messages.getFirst();
+                    NpcDialoguePayload.STREAM_CODEC.encode(buffer, original);
+                    var decoded = NpcDialoguePayload.STREAM_CODEC.decode(buffer);
+                    helper.assertValueEqual(decoded, original, "Native dialogue codec preserves the actor, translated name and line");
                 } finally { buffer.release(); }
             }
         }
@@ -330,7 +333,10 @@ public final class FamilyInteractionGameTests {
         }));
         helper.runAfterDelay(FamilyResidentEntity.CONVERSATION_TICKS, () -> guarded(f, () -> {
             try (f) {
-                helper.assertFalse(f.npc.isConversing(), "Rejected cooldown, offhand, and spectator clicks never extend the original pause");
+                helper.assertTrue(f.npc.isConversing(), "The open private turn holds the speaker beyond the ordinary pause");
+                DialogueChannelChecks.choose(f.actor, f.actor.messages.getLast(), -1);
+                DialogueChannelChecks.choose(f.peer, f.peer.messages.getLast(), -1);
+                helper.assertFalse(f.npc.isConversing(), "Closing both turns releases the pause without extending it");
                 helper.succeed();
             }
         }));

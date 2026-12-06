@@ -1,0 +1,7 @@
+{
+  "type": "jobless_reincarnation:fittoa_farmstead",
+  "biomes": "jobless_reincarnation:fittoa_meadow",
+  "step": "top_layer_modification",
+  "spawn_overrides": {},
+  "terrain_adaptation": "none"
+}

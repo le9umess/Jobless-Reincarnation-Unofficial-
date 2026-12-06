@@ -3,7 +3,6 @@ package dev.joblessreincarnation.client.dialogue;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.network.NpcDialoguePayload;
-import dev.joblessreincarnation.npc.RoxyTutorEntity;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -14,6 +13,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
+import org.jetbrains.annotations.Nullable;
 
 /** Shared brass plates, text and HUD anchors, in Minecraft GUI pixels. */
 public final class DialogueVisuals {
@@ -22,9 +22,8 @@ public final class DialogueVisuals {
     private static final int NARRATION_WIDTH = 240, NARRATION_TEXT_X = 35;
     static final ResourceLocation ARC = sprite("portrait_arc");
     private static final ResourceLocation PANEL = sprite("panel"), NOTCH = sprite("panel_notch"), SIGIL = sprite("panel_sigil");
-    private static final ResourceLocation NAME = sprite("nameplate"), EMBLEM = sprite("emblem_roxy");
+    private static final ResourceLocation NAME = sprite("nameplate");
     private static final ResourceLocation OPTION = sprite("option"), SELECTED = sprite("option_selected"), PRESSED = sprite("option_pressed");
-    private static final ResourceLocation MARK = sprite("option_mark_roxy"), LIT_MARK = sprite("option_mark_roxy_lit");
     private static final ResourceLocation TRACK = sprite("scroll_track"), THUMB = sprite("scroll_thumb");
     private static final ResourceLocation NEXT = sprite("arrow_next"), END = sprite("arrow_end");
     private static final ResourceLocation NARRATION = sprite("narration"), MEDALLION = sprite("medallion_back"), RING = sprite("medallion_ring");
@@ -62,7 +61,7 @@ public final class DialogueVisuals {
         return Math.min(guiHeight - 2, guiHeight - Math.max(gui.leftHeight, gui.rightHeight) + 8);
     }
 
-    static void plate(GuiGraphics g, Font font, Panel p, Component title, boolean emblem) {
+    static void plate(GuiGraphics g, Font font, Panel p, Component title, @Nullable DialogueSpeaker speaker) {
         g.blitSprite(PANEL, p.x, p.y, p.width, p.height);
         g.enableScissor(p.x + 6, p.y + 6, p.right() - 6, p.bottom() - 6);
         try {
@@ -71,10 +70,10 @@ public final class DialogueVisuals {
             g.disableScissor();
         }
         g.blitSprite(NOTCH, p.x + p.width / 2 - 2, p.y, 4, 6);
-        int nameX = p.x + 8, textOffset = emblem ? 15 : 6;
+        int nameX = p.x + 8, textOffset = speaker != null ? 15 : 6;
         var name = fitted(font, title, p.buttonX(Control.AUTO) - nameX - textOffset - 9);
         g.blitSprite(NAME, nameX, p.y - 7, textOffset + font.width(name) + 6, 14);
-        if (emblem) g.blitSprite(EMBLEM, nameX + 5, p.y - 4, 7, 9);
+        if (speaker != null) g.blitSprite(speaker.emblem(), nameX + 5, p.y - 4, 7, 9);
         g.drawString(font, name, nameX + textOffset, p.y - 4, GOLD, true);
     }
 
@@ -100,10 +99,10 @@ public final class DialogueVisuals {
     }
 
     static void option(GuiGraphics g, Font font, int x, int y, int width, DialogueLayout.Choice choice,
-                       int index, boolean selected, boolean pressed) {
+                       @Nullable DialogueSpeaker speaker, int index, boolean selected, boolean pressed) {
         RenderSystem.enableBlend();
         g.blitSprite(pressed ? PRESSED : selected ? SELECTED : OPTION, x, y, width, choice.height());
-        g.blitSprite(selected ? LIT_MARK : MARK, x + 5, y + 5, 5, 7);
+        if (speaker != null) g.blitSprite(selected ? speaker.optionMarkLit() : speaker.optionMark(), x + 5, y + 5, 5, 7);
         g.drawString(font, Integer.toString(index + 1), x + 13, y + 5, selected ? SELECT : BRASS, true);
         choiceText(g, font, choice, x + 26, y + 5, selected ? IVORY : BODY);
     }
@@ -154,6 +153,7 @@ public final class DialogueVisuals {
         int x = (g.guiWidth() - NARRATION_WIDTH) / 2, y = narrationTop(g, lines.size());
         int mx = x - 4, my = y - 2;
         var actor = NpcDialogueClient.speakerEntity(payload);
+        var speaker = DialogueSpeaker.resolve(actor, payload);
         g.pose().pushPose();
         try {
             RenderSystem.enableBlend();
@@ -161,12 +161,13 @@ public final class DialogueVisuals {
             g.setColor(1, 1, 1, opacity);
             g.blitSprite(NARRATION, x, y, NARRATION_WIDTH, lines.size() > 1 ? 41 : 30);
             g.blitSprite(MEDALLION, mx, my, 34, 34);
-            if (actor instanceof RoxyTutorEntity tutor) DialoguePortraits.head(g, tutor, mx + 6, my + 6, opacity);
-            else g.blitSprite(EMBLEM, mx + 12, my + 9, 10, 15);
+            if (actor != null && speaker != null && speaker.matches(actor)) DialoguePortraits.head(g, actor, speaker, mx + 6, my + 6, opacity);
+            else if (speaker != null) g.blitSprite(speaker.emblem(), mx + 12, my + 9, 10, 15);
             g.pose().translate(0, 0, 160);
             g.blitSprite(RING, mx, my, 34, 34);
-            g.blitSprite(EMBLEM, x + NARRATION_TEXT_X, y + 4, 7, 9);
-            g.drawString(font, fitted(font, payload.speaker(), NARRATION_WIDTH - 53), x + 45, y + 5, GOLD, true);
+            if (speaker != null) g.blitSprite(speaker.emblem(), x + NARRATION_TEXT_X, y + 4, 7, 9);
+            int nameX = speaker != null ? x + 45 : x + NARRATION_TEXT_X;
+            g.drawString(font, fitted(font, payload.speaker(), x + NARRATION_WIDTH - nameX - 8), nameX, y + 5, GOLD, true);
             for (int i = 0; i < lines.size(); i++) g.drawString(font, lines.get(i), x + NARRATION_TEXT_X, y + 16 + 11 * i, IVORY, true);
         } finally {
             g.flush();

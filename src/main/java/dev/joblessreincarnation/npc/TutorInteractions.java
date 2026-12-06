@@ -6,10 +6,12 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import dev.joblessreincarnation.worldgen.buena.VillageAbsence;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -57,7 +59,9 @@ public final class TutorInteractions {
         if (!tutor.validConversationPlayer(player)) return;
         boolean demonstrating = IcicleLesson.isDemonstrating(tutor);
         REPLIES.computeIfAbsent(tutor, ignored -> new HashMap<>()).put(player.getUUID(), now);
-        RoxyDialogues.begin(player, tutor);
+        if (tutor.getSpawnType() == MobSpawnType.SPAWN_EGG || tutor.getSpawnType() == MobSpawnType.DISPENSER)
+            VillageAbsence.explainEggTutor(player);
+        NpcDialogues.begin(player, tutor);
         if (GraduationExcursion.intercept(player, tutor)) return;
         // Check a real arrival before starting a conversation, which would halt navigation itself.
         boolean met = GraduationExam.meet(player, tutor);

@@ -5,6 +5,7 @@ import java.util.*;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import org.jetbrains.annotations.Nullable;
@@ -12,23 +13,38 @@ import static dev.joblessreincarnation.worldgen.buena.BuenaVillageLayout.*;
 
 /** The site and terrain are chosen once, before any part is built, and saved verbatim for later chunks/restarts. */
 public final class BuenaVillagePlan {
-    public static final int FORMAT = 1, MAX_EARTHWORK = 6;
+    public static final int FORMAT = 1;
+    private static final int VERSIONED_FORMAT = 2;
+    private static final int TOWNSFOLK_FORMAT = 3;
+    private static final int HOME_REWARDS_FORMAT = 4;
+    private static final int ALL_CONTAINERS_FORMAT = 5;
+    enum Rewards { NONE, HOME_ONLY, ALL_CONTAINERS }
+    final Rewards rewards;
+    final List<BuenaTownsfolk.Slot> townsfolk;
+    public static final int MAX_EARTHWORK = 6;
     public record Column(int ground,boolean dry) { }
     @FunctionalInterface public interface Terrain { Column at(int x,int z); }
     private record Pad(Rect box,int y) { }
     public final UUID id;
     public final int originX,originZ,spawnX,spawnZ;
     public final String layoutHash;
+    public final BuenaVillageLayout.Version layoutVersion;
     private final int[] heights,natural,river;
     private final Map<String,Integer> levels;
     private final int minY,maxY;
 
-    private BuenaVillagePlan(UUID id,int x,int z,int sx,int sz,String hash,int[] heights,int[] natural,int[] river,Map<String,Integer> levels) {
+    private BuenaVillagePlan(UUID id,int x,int z,int sx,int sz,BuenaVillageLayout.Version version,String hash,int[] heights,int[] natural,int[] river,Map<String,Integer> levels,List<BuenaTownsfolk.Slot> townsfolk, Rewards rewards) {
         if(heights.length!=WIDTH*WIDTH||natural.length!=heights.length||river.length!=176)throw new IllegalArgumentException("Village height map size");
-        this.id=id;originX=x;originZ=z;spawnX=sx;spawnZ=sz;layoutHash=hash;
+        this.id=id;originX=x;originZ=z;spawnX=sx;spawnZ=sz;layoutVersion=version;layoutHash=hash;
+        this.townsfolk=List.copyOf(townsfolk);
+        this.rewards=rewards;
         this.heights=heights.clone();this.natural=natural.clone();this.river=river.clone();this.levels=Map.copyOf(levels);
         minY=Arrays.stream(heights).min().orElseThrow();maxY=Arrays.stream(heights).max().orElseThrow();
         if(minY < -2048 || maxY > 4096)throw new IllegalArgumentException("Invalid saved village heights");
+        if(!this.townsfolk.isEmpty()){
+            var bounds=bounds();
+            if(this.townsfolk.stream().anyMatch(slot -> !bounds.isInside(slot.feet())))throw new IllegalArgumentException("Slot outside frozen village bounds");
+        }
     }
     public int height(int x,int z){return heights[index(x,z)];}
     public int originalHeight(int x,int z){return natural[index(x,z)];}
@@ -36,7 +52,7 @@ public final class BuenaVillagePlan {
     public int partHeight(String key){Integer y=levels.get(key);if(y==null)throw new IllegalArgumentException("Unknown saved village part "+key);return y;}
     public boolean hasPart(String key){return levels.containsKey(key);}
     public boolean matches(BuenaVillageLayout layout){
-        if(!layoutHash.equals(layout.hash)||!layout.byKey.keySet().containsAll(levels.keySet()))return false;
+        if(layoutVersion!=layout.version||!layoutHash.equals(layout.hash)||!layout.byKey.keySet().containsAll(levels.keySet()))return false;
         for(Part p:layout.parts)if(p.kind()!=Kind.TREE&&!levels.containsKey(p.key()))return false;
         return levels.values().stream().allMatch(y->y>=minY&&y<=maxY);
     }
@@ -45,8 +61,24 @@ public final class BuenaVillagePlan {
     public BoundingBox bounds(){return new BoundingBox(originX+MIN,Math.min(minY,Arrays.stream(natural).min().orElse(minY))-6,originZ+MIN,originX+MAX,maxY+32,originZ+MAX);}
     public UUID residentUuid(String role){return UUID.nameUUIDFromBytes((id+"/"+role).getBytes(StandardCharsets.UTF_8));}
     public BuenaVillagePlan withSpawn(BlockPos spawn){
-        return new BuenaVillagePlan(id,originX,originZ,spawn.getX(),spawn.getZ(),layoutHash,heights,natural,river,levels);
+        return new BuenaVillagePlan(id,originX,originZ,spawn.getX(),spawn.getZ(),layoutVersion,layoutHash,heights,natural,river,levels,townsfolk,rewards);
     }
+    BuenaVillagePlan withTownsfolk(List<BuenaTownsfolk.Slot> slots) {
+        if (slots.isEmpty()) return this;
+        if (layoutVersion != BuenaVillageLayout.Version.V02 || !townsfolk.isEmpty()) throw new IllegalStateException("Townsfolk already frozen or unsupported");
+        return new BuenaVillagePlan(id,originX,originZ,spawnX,spawnZ,layoutVersion,layoutHash,heights,natural,river,levels,slots,rewards);
+    }
+    BuenaVillagePlan withNewContainerRewards() {
+        if (layoutVersion != BuenaVillageLayout.Version.V02 || rewards != Rewards.NONE) return this;
+        return new BuenaVillagePlan(id,originX,originZ,spawnX,spawnZ,layoutVersion,layoutHash,
+                heights,natural,river,levels,townsfolk,Rewards.ALL_CONTAINERS);
+    }
+
+    boolean sameReservation(BuenaVillagePlan other) {
+        return id.equals(other.id) && layoutVersion == other.layoutVersion && layoutHash.equals(other.layoutHash)
+                && rewards == other.rewards && townsfolk.equals(other.townsfolk);
+    }
+
     public boolean ownsChunk(ChunkPos pos){return pos.x>=Math.floorDiv(originX+MIN,16)&&pos.x<=Math.floorDiv(originX+MAX,16)
             &&pos.z>=Math.floorDiv(originZ+MIN,16)&&pos.z<=Math.floorDiv(originZ+MAX,16);}
     public int chunkCount(){return (Math.floorDiv(originX+MAX,16)-Math.floorDiv(originX+MIN,16)+1)
@@ -187,8 +219,9 @@ public final class BuenaVillagePlan {
             height[i]=Math.clamp(smooth[i],lower,upper[i]);
             if(Math.abs(height[i]-natural[i])>MAX_EARTHWORK)return reject(rejected,"river_bank_earthwork");
         }
+        // Layout revisions at the same reserved origin retain the established village/role identity scheme.
         UUID id=UUID.nameUUIDFromBytes(("jobless:buena:v01/"+seed+"/"+originX+"/"+originZ).getBytes(StandardCharsets.UTF_8));
-        return new BuenaVillagePlan(id,originX,originZ,spawn.getX(),spawn.getZ(),layout.hash,height,natural,river,levels);
+        return new BuenaVillagePlan(id,originX,originZ,spawn.getX(),spawn.getZ(),layout.version,layout.hash,height,natural,river,levels,List.of(),Rewards.NONE);
     }
     private static @Nullable BuenaVillagePlan reject(Consumer<String> rejected,String reason){rejected.accept(reason);return null;}
     private static void fill(boolean[] grid,Rect box){for(int z=box.z0();z<=box.z1();z++)for(int x=box.x0();x<=box.x1();x++)grid[index(x,z)]=true;}
@@ -214,15 +247,57 @@ public final class BuenaVillagePlan {
         return a;
     }
     public CompoundTag save(){
-        CompoundTag t=new CompoundTag();t.putInt("format",FORMAT);t.putUUID("id",id);t.putInt("x",originX);t.putInt("z",originZ);
+        CompoundTag t=new CompoundTag();
+        int format = layoutVersion == BuenaVillageLayout.Version.V01 ? FORMAT : VERSIONED_FORMAT;
+        if (!townsfolk.isEmpty()) format = TOWNSFOLK_FORMAT;
+        if (rewards == Rewards.HOME_ONLY) format = HOME_REWARDS_FORMAT;
+        if (rewards == Rewards.ALL_CONTAINERS) format = ALL_CONTAINERS_FORMAT;
+        t.putInt("format", format);
+        if (format >= TOWNSFOLK_FORMAT) {
+            var list=new net.minecraft.nbt.ListTag();
+            townsfolk.forEach(slot->list.add(slot.save()));
+            t.put("townsfolk",list);
+        }
+        if(layoutVersion!=BuenaVillageLayout.Version.V01)t.putString("layout_version",layoutVersion.key);
+        t.putUUID("id",id);t.putInt("x",originX);t.putInt("z",originZ);
         t.putInt("spawn_x",spawnX);t.putInt("spawn_z",spawnZ);t.putString("layout_hash",layoutHash);
         t.putIntArray("heights",heights.clone());t.putIntArray("natural",natural.clone());t.putIntArray("river",river.clone());
         CompoundTag parts=new CompoundTag();levels.forEach(parts::putInt);t.put("parts",parts);return t;
     }
     public static BuenaVillagePlan load(CompoundTag t){
-        if(t.getInt("format")!=FORMAT)throw new IllegalArgumentException("Unsupported village plan format");
-        Map<String,Integer> parts=new HashMap<>();CompoundTag p=t.getCompound("parts");for(String key:p.getAllKeys())parts.put(key,p.getInt(key));
-        return new BuenaVillagePlan(t.getUUID("id"),t.getInt("x"),t.getInt("z"),t.getInt("spawn_x"),t.getInt("spawn_z"),t.getString("layout_hash"),
-                t.getIntArray("heights"),t.getIntArray("natural"),t.getIntArray("river"),parts);
+        BuenaVillageLayout.Version version;
+        Rewards rewards = switch (t.getInt("format")) {
+            case HOME_REWARDS_FORMAT -> Rewards.HOME_ONLY;
+            case ALL_CONTAINERS_FORMAT -> Rewards.ALL_CONTAINERS;
+            default -> Rewards.NONE;
+        };
+        if(t.getInt("format")==FORMAT && !t.contains("layout_version")) version=BuenaVillageLayout.Version.V01;
+        else if((t.getInt("format")==VERSIONED_FORMAT || t.getInt("format")==TOWNSFOLK_FORMAT || rewards != Rewards.NONE) && BuenaVillageLayout.Version.V02.key.equals(t.getString("layout_version"))) version=BuenaVillageLayout.Version.V02;
+        else throw new IllegalArgumentException("Unsupported Buena plan format/layout version");
+        for(String key:List.of("format","x","z","spawn_x","spawn_z"))
+            if(!t.contains(key,Tag.TAG_INT))throw new IllegalArgumentException("Missing or invalid Buena plan field "+key);
+        if(!t.contains("layout_hash",Tag.TAG_STRING)||!t.contains("parts",Tag.TAG_COMPOUND))
+            throw new IllegalArgumentException("Missing village layout hash or part heights");
+        Map<String,Integer> parts=new HashMap<>();CompoundTag p=t.getCompound("parts");
+        for(String key:p.getAllKeys()){
+            if(!p.contains(key,Tag.TAG_INT))throw new IllegalArgumentException("Invalid saved height for "+key);
+            parts.put(key,p.getInt(key));
+        }
+        List<BuenaTownsfolk.Slot> slots=new ArrayList<>();
+        if(t.getInt("format")==TOWNSFOLK_FORMAT || rewards != Rewards.NONE){
+            if (!(t.get("townsfolk") instanceof net.minecraft.nbt.ListTag list)
+                    || (!list.isEmpty() && list.getElementType()!=Tag.TAG_COMPOUND)
+                    || (list.isEmpty() && rewards == Rewards.NONE)) throw new IllegalArgumentException("Missing or invalid frozen townsfolk slots");
+            Set<String> names=new HashSet<>();Set<BlockPos> feet=new HashSet<>();
+            for(var value:list){
+                var slot=BuenaTownsfolk.Slot.load((CompoundTag)value);
+                long x=(long)slot.feet().getX()-t.getInt("x"),z=(long)slot.feet().getZ()-t.getInt("z");
+                if(!names.add(slot.name())||!feet.add(slot.feet())||x<0||x>=176||z<0||z>=176)
+                    throw new IllegalArgumentException("Invalid frozen townsfolk slot "+slot.name());
+                slots.add(slot);
+            }
+        }else if(t.contains("townsfolk"))throw new IllegalArgumentException("Unexpected roster in an earlier Buena plan");
+        return new BuenaVillagePlan(t.getUUID("id"),t.getInt("x"),t.getInt("z"),t.getInt("spawn_x"),t.getInt("spawn_z"),version,t.getString("layout_hash"),
+                t.getIntArray("heights"),t.getIntArray("natural"),t.getIntArray("river"),parts,slots,rewards);
     }
 }

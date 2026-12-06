@@ -1,0 +1,46 @@
+{
+  "dimensions": {
+    "minecraft:overworld": {
+      "type": "minecraft:overworld",
+      "generator": {
+        "type": "jobless_reincarnation:fittoa",
+        "settings": "minecraft:overworld",
+        "exterior_biomes": {
+          "type": "minecraft:multi_noise",
+          "preset": "minecraft:overworld"
+        },
+        "meadow": "jobless_reincarnation:fittoa_meadow",
+        "landscape_noise": "jobless_reincarnation:fittoa_start_v1",
+        "surface_version": 4,
+        "farmstead_version": 2,
+        "region": {
+          "origin_x": 0,
+          "origin_z": 0,
+          "grade": 72,
+          "transition": 144
+        }
+      }
+    },
+    "minecraft:the_end": {
+      "type": "minecraft:the_end",
+      "generator": {
+        "type": "minecraft:noise",
+        "biome_source": {
+          "type": "minecraft:the_end"
+        },
+        "settings": "minecraft:end"
+      }
+    },
+    "minecraft:the_nether": {
+      "type": "minecraft:the_nether",
+      "generator": {
+        "type": "minecraft:noise",
+        "biome_source": {
+          "type": "minecraft:multi_noise",
+          "preset": "minecraft:nether"
+        },
+        "settings": "minecraft:nether"
+      }
+    }
+  }
+}

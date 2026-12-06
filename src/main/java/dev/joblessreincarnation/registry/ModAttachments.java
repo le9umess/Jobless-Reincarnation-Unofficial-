@@ -1,6 +1,7 @@
 package dev.joblessreincarnation.registry;
 
 import dev.joblessreincarnation.JoblessReincarnation;
+import dev.joblessreincarnation.diary.DiaryHistory;
 import dev.joblessreincarnation.magic.MagicConfig;
 import dev.joblessreincarnation.magic.CastingData;
 import dev.joblessreincarnation.magic.MagicKnowledge;
@@ -20,6 +21,15 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
 public final class ModAttachments {
     public static final DeferredRegister<AttachmentType<?>> TYPES = DeferredRegister.create(
             NeoForgeRegistries.ATTACHMENT_TYPES, JoblessReincarnation.MOD_ID);
+
+    public static final Supplier<AttachmentType<DiaryHistory>> DIARY = TYPES.register("diary", () ->
+            AttachmentType.builder(() -> DiaryHistory.EMPTY).serialize(DiaryHistory.CODEC).copyOnDeath().build());
+
+    // Recomputed from the Overworld on login/respawn; only the owner needs the journal banner.
+    public static final Supplier<AttachmentType<Byte>> NO_VILLAGE = TYPES.register("buena_journal_notice", () ->
+            AttachmentType.builder(() -> (byte) 0)
+                    .sync(OwnerOnlyAttachmentSync.of(net.minecraft.network.codec.ByteBufCodecs.BYTE))
+                    .build());
 
     public static final Supplier<AttachmentType<ManaData>> MANA = TYPES.register("mana", () ->
             AttachmentType.builder(() -> ManaData.full(MagicConfig.MAX_MANA.getAsInt()))

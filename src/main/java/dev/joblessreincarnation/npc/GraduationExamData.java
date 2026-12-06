@@ -95,6 +95,22 @@ public final class GraduationExamData extends SavedData {
         return follow == null ? first : new Entry(Stage.BOOKED, follow.day(), first.revision(), follow.teacherArrived());
     }
 
+    /** Project a just-expired booking even between a clock change and the calendar's next tick. */
+    Entry observedEntry(UUID player, long dayTime) {
+        Entry scheduled = scheduledEntry(player);
+        if (scheduled.stage() != Stage.BOOKED) return scheduled;
+        long today = Math.floorDiv(dayTime, TICKS_PER_DAY);
+        if (scheduled.day() > today || (scheduled.day() == today
+                && Math.floorMod(dayTime, TICKS_PER_DAY) < END_OF_MORNING)) return scheduled;
+        if (followUps.containsKey(player)) return entry(player);
+        return new Entry(scheduled.teacherArrived() ? Stage.LAPSED : Stage.TEACHER_LATE, 0, scheduled.revision(), false);
+    }
+
+    boolean observesDeparture(UUID player, long dayTime) {
+        return owns(player, departure) && departure.day() == Math.floorDiv(dayTime, TICKS_PER_DAY)
+                && Math.floorMod(dayTime, TICKS_PER_DAY) < END_OF_MORNING;
+    }
+
     public boolean demonstrationSeen(UUID player) {
         return demonstrationSeen.contains(player);
     }

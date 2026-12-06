@@ -1,0 +1,169 @@
+package dev.joblessreincarnation.npc;
+
+import dev.joblessreincarnation.JoblessReincarnation;
+import dev.joblessreincarnation.network.NpcDialogueChoicePayload;
+import dev.joblessreincarnation.network.NpcDialoguePayload;
+import dev.joblessreincarnation.network.NpcDialoguePayload.Mode;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Mob;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+import org.jetbrains.annotations.Nullable;
+
+/** Private, live conversations. The calendar and the course attachments remain the gameplay authorities. */
+@EventBusSubscriber(modid = JoblessReincarnation.MOD_ID)
+public final class NpcDialogues {
+    private static final Map<ServerPlayer, Session> OPEN = new IdentityHashMap<>();
+    private static final int READ_TICKS = 6000;
+
+    public record Option(Component label, Runnable select) {}
+    public enum Invitation { PAUL_DUEL, WATER_LESSON }
+
+    private static final class Session {
+        final UUID id = UUID.randomUUID();
+        final Mob speaker;
+        @Nullable Invitation invitation;
+        @Nullable BooleanSupplier available;
+        List<Option> options = List.of();
+        long revision, expires;
+
+        Session(Mob speaker) { this.speaker = speaker; }
+    }
+
+    static void begin(ServerPlayer player, Mob speaker) {
+        close(player);
+        OPEN.put(player, new Session(speaker));
+    }
+
+    static boolean hasReader(Mob speaker) {
+        return OPEN.values().stream().anyMatch(s -> s.speaker == speaker && s.revision > 0);
+    }
+
+    static @Nullable ServerPlayer reader(Mob speaker, @Nullable UUID preferred) {
+        ServerPlayer nearest = null;
+        for (var entry : OPEN.entrySet()) {
+            var s = entry.getValue();
+            var p = entry.getKey();
+            if (s.speaker != speaker || s.revision == 0 || !valid(p, s)) continue;
+            if (p.getUUID().equals(preferred)) return p;
+            if (nearest == null || speaker.distanceToSqr(p) < speaker.distanceToSqr(nearest)) nearest = p;
+        }
+        return nearest;
+    }
+
+    public static @Nullable ServerPlayer invitee(Mob speaker, Invitation invitation) {
+        for (var entry : OPEN.entrySet()) {
+            var s = entry.getValue();
+            if (s.speaker == speaker && s.invitation == invitation && valid(entry.getKey(), s)) return entry.getKey();
+        }
+        return null;
+    }
+
+    public static void say(ServerPlayer p, Mob speaker, Component line, Option... options) {
+        show(p, speaker, List.of(line), options);
+    }
+
+    public static void show(ServerPlayer p, Mob speaker, List<Component> pages, Option... choices) {
+        present(p, speaker, null, null, pages, choices);
+    }
+
+    public static void invite(ServerPlayer p, Mob speaker, Invitation invitation, BooleanSupplier available, Component line, Option... choices) {
+        present(p, speaker, invitation, available, List.of(line), choices);
+    }
+
+    private static void present(ServerPlayer p, Mob speaker, @Nullable Invitation invitation, @Nullable BooleanSupplier available,
+                                List<Component> pages, Option... choices) {
+        if (!validSpeaker(p, speaker)) return;
+        Session s = OPEN.get(p);
+        if (s == null || s.speaker != speaker) {
+            begin(p, speaker);
+            s = OPEN.get(p);
+        }
+        s.invitation = invitation;
+        s.available = available;
+        s.options = List.of(choices);
+        s.expires = p.serverLevel().getGameTime() + READ_TICKS;
+        packet(p, s, Mode.TALK, pages, s.options.stream().map(Option::label).toList());
+    }
+
+    public static void answer(ServerPlayer p, NpcDialogueChoicePayload answer) {
+        Session s = OPEN.get(p);
+        if (s == null || !s.id.equals(answer.sessionId()) || s.revision != answer.revision()) return;
+        if (answer.choice() == NpcDialogueChoicePayload.CLOSE || !valid(p, s)) {
+            close(p);
+            return;
+        }
+        if (answer.choice() < 0 || answer.choice() >= s.options.size()) return;
+        Option selected = s.options.get(answer.choice());
+        s.options = List.of();
+        long revision = s.revision;
+        selected.select().run();
+        if (OPEN.get(p) == s && s.revision == revision) close(p);
+    }
+
+    private static boolean valid(ServerPlayer p, Session s) {
+        return p.serverLevel().getGameTime() < s.expires && validSpeaker(p, s.speaker)
+                && (s.available == null || s.available.getAsBoolean());
+    }
+
+    private static void packet(ServerPlayer p, Session s, Mode mode, List<Component> pages, List<Component> choices) {
+        Mob speaker = s.speaker;
+        PacketDistributor.sendToPlayer(p, new NpcDialoguePayload(mode, s.id, ++s.revision,
+                speaker.level().dimension().location(), speaker.getId(), speaker.getUUID(), speaker.getName(), pages, choices));
+    }
+
+    private static void close(ServerPlayer p) {
+        Session s = OPEN.remove(p);
+        if (s != null && s.revision > 0) packet(p, s, Mode.CLOSE, List.of(), List.of());
+    }
+
+    static boolean validSpeaker(ServerPlayer p, Mob npc) {
+        return npc.level() instanceof ServerLevel level && level.getServer().isSameThread()
+                && npc.isAlive() && !npc.isRemoved() && level.getEntity(npc.getUUID()) == npc
+                && p.level() == level && p.isAlive() && !p.isRemoved() && !p.isSpectator()
+                && level.getEntity(p.getUUID()) == p && p.canInteractWithEntity(npc, 0.0) && p.hasLineOfSight(npc);
+    }
+
+    static void narrate(ServerPlayer p, Mob speaker, List<Component> pages) {
+        PacketDistributor.sendToPlayer(p, new NpcDialoguePayload(Mode.NARRATION, UUID.randomUUID(), 0,
+                p.level().dimension().location(), speaker.getId(), speaker.getUUID(), speaker.getName(), pages, List.of()));
+    }
+
+    @SubscribeEvent public static void tick(ServerTickEvent.Post e) {
+        if (OPEN.isEmpty()) return;
+        var it = OPEN.entrySet().iterator();
+        while (it.hasNext()) {
+            var entry = it.next();
+            ServerPlayer p = entry.getKey();
+            Session s = entry.getValue();
+            if (p.getServer() == e.getServer() && !valid(p, s)) {
+                it.remove();
+                if (s.revision > 0) packet(p, s, Mode.CLOSE, List.of(), List.of());
+            }
+        }
+    }
+
+    @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent e) { OPEN.remove(e.getEntity()); }
+    @SubscribeEvent public static void dimension(PlayerEvent.PlayerChangedDimensionEvent e) {
+        if (e.getEntity() instanceof ServerPlayer p) close(p);
+    }
+    @SubscribeEvent public static void respawn(PlayerEvent.PlayerRespawnEvent e) {
+        if (e.getEntity() instanceof ServerPlayer p) close(p);
+    }
+    @SubscribeEvent public static void stop(ServerStoppedEvent e) {
+        OPEN.keySet().removeIf(p -> p.getServer() == e.getServer());
+    }
+
+    private NpcDialogues() {}
+}

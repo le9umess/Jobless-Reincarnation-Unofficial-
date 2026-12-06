@@ -5,7 +5,6 @@ import dev.joblessreincarnation.worldgen.buena.BuenaVillageData;
 import dev.joblessreincarnation.worldgen.buena.BuenaVillageLayout;
 import dev.joblessreincarnation.worldgen.buena.BuenaVillagePlan;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -50,7 +49,7 @@ public final class GraduationJourney extends Goal {
     private static final String DEPARTED_TAG = "JR_GraduationDeparted";
     private static final Map<BuenaVillagePlan, BuenaVillageLayout> VERIFIED = new WeakHashMap<>();
     private static final Map<BuenaVillagePlan, UUID> TUTOR_IDS = new WeakHashMap<>();
-    private static final Set<ResourceManager> BROKEN_LAYOUTS = Collections.newSetFromMap(new WeakHashMap<>());
+    private static final Map<ResourceManager,Set<BuenaVillageLayout.Version>> BROKEN_LAYOUTS = new WeakHashMap<>();
 
     private final RoxyTutorEntity teacher;
     private final TutorHomeTargets homeTargets = new TutorHomeTargets();
@@ -108,13 +107,13 @@ public final class GraduationJourney extends Goal {
         if (data == null || !data.eligible() || data.plan() == null) return null;
         var plan = data.plan();
         ResourceManager resources = level.getServer().getResourceManager();
-        if (BROKEN_LAYOUTS.contains(resources)) return null;
+        if (BROKEN_LAYOUTS.getOrDefault(resources,Set.of()).contains(plan.layoutVersion)) return null;
         BuenaVillageLayout layout;
         try {
-            layout = BuenaVillageLayout.load(resources, level.getStructureManager());
+            layout = BuenaVillageLayout.load(resources, level.getStructureManager(),plan.layoutVersion);
         } catch (IllegalStateException invalid) {
-            BROKEN_LAYOUTS.add(resources);
-            JoblessReincarnation.LOGGER.warn("Graduation requires a readable V01 village layout", invalid);
+            BROKEN_LAYOUTS.computeIfAbsent(resources,unused -> EnumSet.noneOf(BuenaVillageLayout.Version.class)).add(plan.layoutVersion);
+            JoblessReincarnation.LOGGER.warn("Graduation requires the saved {} village layout", plan.layoutVersion.key,invalid);
             return null;
         }
         if (VERIFIED.get(plan) != layout) {
@@ -140,9 +139,9 @@ public final class GraduationJourney extends Goal {
 
     private void identifyYard(BuenaVillagePlan plan) {
         var level = (ServerLevel)teacher.level();
-        var layout = BuenaVillageLayout.load(level.getServer().getResourceManager(), level.getStructureManager());
+        var layout = BuenaVillageLayout.load(level.getServer().getResourceManager(), level.getStructureManager(),plan.layoutVersion);
         var part = layout.byKey.get("greyrat_home");
-        if (part != null && part.template().equals(BuenaVillageLayout.id("buena_village/v01/home_village")))
+        if (part != null && part.template().equals(layout.version.homeTemplate))
             courtyard = TutorCourtyard.fromPart(plan, part);
     }
 

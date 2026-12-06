@@ -51,18 +51,24 @@ public final class SwordDemoPauseGameTests {
     private static final String BATCH = "swordDemoPauseB01";
 
     private static final class Reader extends ServerPlayer {
+        dev.joblessreincarnation.network.NpcDialoguePayload lastTalk;
         Reader(GameTestHelper helper) {
             super(helper.getLevel().getServer(), helper.getLevel(),
                     new GameProfile(UUID.randomUUID(), "Demo" + UUID.randomUUID().toString().substring(0, 8)),
                     ClientInformation.createDefault());
             connection = new ServerGamePacketListenerImpl(server, new Connection(PacketFlow.SERVERBOUND), this,
                     CommonListenerCookie.createInitial(getGameProfile(), false)) {
-                @Override public void send(Packet<?> packet) { }
-                @Override public void send(Packet<?> packet, @Nullable PacketSendListener listener) { }
+                @Override public void send(Packet<?> packet) { capture(packet); }
+                @Override public void send(Packet<?> packet, @Nullable PacketSendListener listener) { capture(packet); }
             };
             setNoGravity(true);
             setGameMode(GameType.SURVIVAL);
         }
+        private void capture(Packet<?> packet) {
+            var turn=DialogueChannelChecks.talk(packet);
+            if (turn != null) lastTalk=turn;
+        }
+
     }
 
     private static final class Fixture implements AutoCloseable {
@@ -242,6 +248,7 @@ public final class SwordDemoPauseGameTests {
                 helper.assertTrue(NpcAnimations.playSwordDemo(second), "A distinct Paul starts even inside the first Paul's interval");
                 f.reader.setPos(zenith.position().add(0, 0, -2));
                 f.interact(zenith, false);
+                DialogueChannelChecks.choose(f.reader, f.reader.lastTalk, -1);
                 helper.assertFalse(zenith.isDemonstratingSword(), "A normal empty-hand family reply never starts a sword demonstration");
             })).thenExecuteAfter(30, () -> f.checked(() -> {
                 helper.assertValueEqual(helper.getLevel().getGameTime() - start, 40L, "First resident reaches his exact expiry");

@@ -1,0 +1,231 @@
+package dev.joblessreincarnation.worldgen.fittoa;
+
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import dev.joblessreincarnation.worldgen.buena.BuenaVillageGeneration;
+import dev.joblessreincarnation.worldgen.buena.BuenaVillageLayout;
+import dev.joblessreincarnation.worldgen.buena.BuenaVillageStructure;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Optional;
+import com.mojang.serialization.Codec;
+import net.minecraft.world.level.LevelHeightAccessor;
+import net.minecraft.world.level.NoiseColumn;
+import net.minecraft.world.level.block.state.BlockState;
+import java.util.function.IntFunction;
+import java.util.function.ObjIntConsumer;
+import net.minecraft.world.level.levelgen.DensityFunction.NoiseHolder;
+import net.minecraft.world.level.levelgen.synth.NormalNoise;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.WorldGenRegion;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.StructureManager;
+import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.BiomeManager;
+import net.minecraft.world.level.biome.BiomeSource;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.chunk.ImposterProtoChunk;
+import net.minecraft.world.level.chunk.ProtoChunk;
+import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
+import net.minecraft.world.level.levelgen.GenerationStep;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
+import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
+import net.minecraft.world.level.levelgen.NoiseRouter;
+import net.minecraft.world.level.levelgen.RandomState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.templatesystem.BlockIgnoreProcessor;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
+
+/** Only the opted-in Overworld serializes this generator. Vanilla retains its seeded delegates outside the start. */
+public final class FittoaChunkGenerator extends NoiseBasedChunkGenerator {
+    public static final MapCodec<FittoaChunkGenerator> TYPE=RecordCodecBuilder.mapCodec(i->i.group(
+            BiomeSource.CODEC.fieldOf("exterior_biomes").forGetter(g->g.biomes.exterior),
+            Biome.CODEC.fieldOf("meadow").forGetter(g->g.biomes.meadow),
+            NoiseGeneratorSettings.CODEC.fieldOf("settings").forGetter(g->g.exteriorSettings),
+            FittoaRegion.CODEC.fieldOf("region").forGetter(FittoaChunkGenerator::region),
+            NormalNoise.NoiseParameters.CODEC.optionalFieldOf("landscape_noise").forGetter(g->g.variation),
+            Codec.intRange(1,4).optionalFieldOf("surface_version",1).forGetter(g->g.surfaceVersion),
+            Codec.intRange(0,2).optionalFieldOf("farmstead_version",0).forGetter(g->g.farmsteadVersion)).apply(i,FittoaChunkGenerator::new));
+    private final FittoaBiomes biomes;
+    private final int surfaceVersion;
+    private final int farmsteadVersion;
+    public boolean generatesFarmsteads() { return farmsteadVersion != 0; }
+    List<FittoaFarmsteadPlan> farmsteads(RandomState state) {
+        return layout(state).farmsteads(farmsteadVersion);
+    }
+    private final Holder<NoiseGeneratorSettings> exteriorSettings;
+    private final Optional<Holder<NormalNoise.NoiseParameters>> variation;
+    private FittoaChunkGenerator(BiomeSource exterior,Holder<Biome> meadow,Holder<NoiseGeneratorSettings> settings,
+            FittoaRegion region,Optional<Holder<NormalNoise.NoiseParameters>> variation,int version,int farmsteadVersion) {
+        this(new FittoaBiomes(exterior,meadow,region),settings,variation,version,farmsteadVersion);
+    }
+    private FittoaChunkGenerator(FittoaBiomes biomes,Holder<NoiseGeneratorSettings> settings,Optional<Holder<NormalNoise.NoiseParameters>> variation,int version,int farmsteadVersion) {
+        super(biomes,Holder.direct(shape(settings.value(),biomes.region,variation.map(NoiseHolder::new),version)));
+        this.surfaceVersion=version;
+        this.farmsteadVersion=farmsteadVersion;
+        this.biomes=biomes; this.exteriorSettings=settings; this.variation=variation;
+    }
+    public FittoaRegion region(){return biomes.region;}
+    public FittoaLayout layout(RandomState state) {
+        if(state.router().finalDensity() instanceof FittoaDensity density) return density.layout();
+        throw new IllegalStateException("Fittoa generation requires its own world noise router");
+    }
+    /** Only bind the two density instances already owned by this world's RandomState, before generation. */
+    public void restoreLandmarks(RandomState state,dev.joblessreincarnation.worldgen.region.RegionLandmarks saved) {
+        if(saved==null) return;
+        var current=layout(state);
+        if(current.landmarks().equals(saved)) return;
+        if(!FittoaLayout.ID.equals(saved.kind())) throw new IllegalStateException("Unsupported saved Fittoa profile");
+        var restored=new FittoaLayout(region(),new dev.joblessreincarnation.worldgen.region.RegionSeed(saved.fingerprint()),surfaceVersion>=4);
+        if(!restored.landmarks().equals(saved)) throw new IllegalStateException("Saved Fittoa layout has a different geometry contract");
+        ((FittoaDensity)state.router().finalDensity()).restore(restored);
+        ((FittoaDensity)state.router().initialDensityWithoutJaggedness()).restore(restored);
+    }
+    public java.util.List<BlockPos> examinationFields(ServerLevel level) {
+        var data=dev.joblessreincarnation.worldgen.buena.BuenaVillageData.get(level);
+        var saved=data==null ? null : data.startLandmarks();
+        return saved==null ? layout(level.getChunkSource().randomState()).fieldCandidates()
+                : java.util.List.of(saved.at("meadow"),saved.at("reserve_one"),saved.at("reserve_two"));
+    }
+    public static boolean selected(ServerLevel level) {
+        return level.dimension()==Level.OVERWORLD && level.getChunkSource().getGenerator() instanceof FittoaChunkGenerator;
+    }
+    @Override protected MapCodec<? extends ChunkGenerator> codec(){return TYPE;}
+    private static NoiseGeneratorSettings shape(NoiseGeneratorSettings s,FittoaRegion area,Optional<NoiseHolder> variation,int version) {
+        NoiseRouter r=s.noiseRouter();
+        var shaped=new NoiseRouter(r.barrierNoise(),r.fluidLevelFloodednessNoise(),r.fluidLevelSpreadNoise(),r.lavaNoise(),
+                r.temperature(),r.vegetation(),r.continents(),r.erosion(),r.depth(),r.ridges(),
+                new FittoaDensity(r.initialDensityWithoutJaggedness(),area,variation,version>=2,version>=4),new FittoaDensity(r.finalDensity(),area,variation,version>=2,version>=4),
+                r.veinToggle(),r.veinRidged(),r.veinGap());
+        return new NoiseGeneratorSettings(s.noiseSettings(),s.defaultBlock(),s.defaultFluid(),shaped,s.surfaceRule(),
+                s.spawnTarget(),s.seaLevel(),s.disableMobGeneration(),s.isAquifersEnabled(),s.oreVeinsEnabled(),s.useLegacyRandomSource());
+    }
+    @Override public void createStructures(RegistryAccess registry,ChunkGeneratorStructureState state,StructureManager manager,
+            ChunkAccess chunk,StructureTemplateManager templates) {
+        super.createStructures(registry,state,manager,chunk,templates);
+        var starts=new HashMap<>(chunk.getAllStarts());
+        if(starts.entrySet().removeIf(e->!(e.getKey() instanceof BuenaVillageStructure) && !(e.getKey() instanceof FittoaFarmsteadStructure) && e.getValue().isValid()
+                && region().touchesCore(e.getValue().getBoundingBox()))) chunk.setAllStarts(starts);
+    }
+    @Override public void applyCarvers(WorldGenRegion level,long seed,RandomState random,BiomeManager biomes,
+            StructureManager structures,ChunkAccess chunk,GenerationStep.Carving step) {
+        if(!region().coreChunk(chunk.getPos())) super.applyCarvers(level,seed,random,biomes,structures,chunk,step);
+    }
+    private static int surfaceHeight(int natural,int authored,double weight) {
+        return (int)Math.round(natural+(authored-natural)*weight);
+    }
+
+    /** Use the actual exterior floor, rather than mixing signed density at two different
+     * elevations (which can leave a detached upper surface). Water keeps its original level. */
+    private void moveCap(int natural,int target,int top,int minY,int maxY,BlockState filler,
+            IntFunction<BlockState> read,ObjIntConsumer<BlockState> write,boolean meadow) {
+        if(natural==target) return;
+        BlockState water=top>natural ? read.apply(natural+1).getFluidState().createLegacyBlock() : Blocks.AIR.defaultBlockState();
+        // The noise-stage floor excludes powder snow and other non-supporting surface blocks.
+        // A cut must take those layers down with their ground as well. Keep liquid levels intact.
+        BlockState[] soft=surfaceVersion>=3 && water.isAir() && top>natural ? new BlockState[top-natural] : null;
+        if(soft!=null) for(int i=0;i<soft.length;i++){
+            soft[i]=read.apply(natural+1+i);
+            write.accept(Blocks.AIR.defaultBlockState(),natural+1+i);
+        }
+        var cover=new BlockState[4];
+        for(int i=0;i<cover.length;i++) {
+            var block=natural-i>=minY ? read.apply(natural-i) : filler;
+            cover[i]=block.isAir() || !block.getFluidState().isEmpty() ? filler : block;
+        }
+        if(meadow) { cover[0]=Blocks.GRASS_BLOCK.defaultBlockState();java.util.Arrays.fill(cover,1,4,Blocks.DIRT.defaultBlockState()); }
+        if(target>natural) {
+            for(int y=Math.max(minY,natural+1);y<=target;y++) write.accept(filler,y);
+        } else {
+            for(int y=target+1;y<=natural;y++) write.accept(water,y);
+        }
+        for(int i=0;i<cover.length && target-i>=minY;i++) write.accept(cover[i],target-i);
+        if(soft!=null && !meadow) for(int i=0;i<soft.length && target+1+i<maxY;i++)
+            if(!soft[i].isAir() && soft[i].getFluidState().isEmpty()) write.accept(soft[i],target+1+i);
+    }
+    @Override public int getBaseHeight(int x,int z,Heightmap.Types type,LevelHeightAccessor level,RandomState random) {
+        double w=region().weight(x,z);
+        if(surfaceVersion<2 || w==0) return super.getBaseHeight(x,z,type,level,random);
+        int authored=layout(random).height(x,z);
+        if(w==1) return authored+1;
+        int solid=super.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,level,random)-1;
+        int target=surfaceHeight(solid,authored,w);
+        if(!type.isOpaque().test(exteriorSettings.value().defaultFluid())) return target+1;
+        int top=super.getBaseHeight(x,z,type,level,random)-1;
+        return 1+Math.max(target,top>solid ? top : target);
+    }
+    @Override public NoiseColumn getBaseColumn(int x,int z,LevelHeightAccessor level,RandomState random) {
+        var column=super.getBaseColumn(x,z,level,random); double w=region().weight(x,z);
+        if(surfaceVersion<2 || w==0 || w==1) return column;
+        int min=level.getMinBuildHeight(),top=level.getMaxBuildHeight()-1;
+        while(top>=min && column.getBlock(top).isAir()) top--;
+        int solid=top;
+        while(solid>=min && !Heightmap.Types.OCEAN_FLOOR_WG.isOpaque().test(column.getBlock(solid))) solid--;
+        moveCap(solid,surfaceHeight(solid,layout(random).height(x,z),w),top,min,level.getMaxBuildHeight(),exteriorSettings.value().defaultBlock(),
+                column::getBlock,(b,y)->column.setBlock(y,b),false);
+        return column;
+    }
+    @Override public void buildSurface(WorldGenRegion level,StructureManager structures,RandomState random,ChunkAccess chunk) {
+        super.buildSurface(level,structures,random,chunk);
+        var area=region(); var terrain=layout(random); var at=chunk.getPos();
+        for(int x=at.getMinBlockX();x<=at.getMaxBlockX();x++) for(int z=at.getMinBlockZ();z<=at.getMaxBlockZ();z++) {
+            double w=area.weight(x,z);
+            if(w==0 || w<1 && surfaceVersion<2) continue;
+            int grade=terrain.height(x,z), top=chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG,x&15,z&15);
+            if(w<1) {
+                int natural=chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG,x&15,z&15), target=surfaceHeight(natural,grade,w);
+                final int wx=x,wz=z;
+                moveCap(natural,target,top,chunk.getMinBuildHeight(),chunk.getMaxBuildHeight(),exteriorSettings.value().defaultBlock(),
+                        y->chunk.getBlockState(new BlockPos(wx,y,wz)),(b,y)->chunk.setBlockState(new BlockPos(wx,y,wz),b,false),
+                        w>=.5 && target>=getSeaLevel());
+                continue;
+            }
+            for(int y=top;y>grade;y--) chunk.setBlockState(new BlockPos(x,y,z),Blocks.AIR.defaultBlockState(),false);
+            for(int y=grade-3;y<grade;y++) chunk.setBlockState(new BlockPos(x,y,z),Blocks.DIRT.defaultBlockState(),false);
+            chunk.setBlockState(new BlockPos(x,grade,z),Blocks.GRASS_BLOCK.defaultBlockState(),false);
+        }
+    }
+    @Override public void applyBiomeDecoration(WorldGenLevel level,ChunkAccess chunk,StructureManager manager) {
+        super.applyBiomeDecoration(level,chunk,manager);
+        if(!(level instanceof WorldGenRegion) || !(chunk instanceof ProtoChunk) || chunk instanceof ImposterProtoChunk
+                || !region().coreChunk(chunk.getPos())) return;
+        var at=chunk.getPos();
+        var clip=new BoundingBox(at.getMinBlockX(),chunk.getMinBuildHeight()+1,at.getMinBlockZ(),
+                at.getMaxBlockX(),chunk.getMaxBuildHeight()-1,at.getMaxBlockZ());
+        var templates=level.getLevel().getStructureManager();
+        var terrain=layout(level.getLevel().getChunkSource().randomState());
+        var random=RandomSource.create(level.getSeed() ^ at.toLong());
+        // Disabling vanilla structures still leaves the authored starting village of this preset.
+        if(!manager.shouldGenerateStructures()) {
+            var handle=BuenaVillageGeneration.active(level.getLevel().getChunkSource().randomState());
+            if(handle!=null && handle.plan().ownsChunk(at))
+                BuenaVillageStructure.pieces(handle,templates,piece->{
+                    if(piece.getBoundingBox().intersects(clip)) piece.postProcess(level,manager,this,random,clip,at,handle.plan().centre());
+                });
+        }
+        for(int x=at.getMinBlockX();x<=at.getMaxBlockX();x++) for(int z=at.getMinBlockZ();z<=at.getMaxBlockZ();z++)
+            if(terrain.road(x,z)) {
+                var ground=new BlockPos(x,terrain.height(x,z),z);
+                var block=ground.above().equals(terrain.spawn()) ? Blocks.COARSE_DIRT : Blocks.DIRT_PATH;
+                level.setBlock(ground,block.defaultBlockState(),2);
+            }
+        for(var root:terrain.oaks()) {
+            var origin=root.offset(-2,-1,-2);
+            if(!clip.intersects(origin.getX(),origin.getZ(),origin.getX()+4,origin.getZ()+4)) continue;
+            var template=templates.get(BuenaVillageLayout.id("buena_village/v01/tree_oak")).orElseThrow();
+            var placement=new StructurePlaceSettings().setBoundingBox(clip).setIgnoreEntities(true).setKnownShape(true)
+                    .addProcessor(BlockIgnoreProcessor.STRUCTURE_AND_AIR);
+            template.placeInWorld(level,origin,origin,placement,random,2);
+        }
+    }
+}

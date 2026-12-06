@@ -1,6 +1,7 @@
 package dev.joblessreincarnation.gametest;
 
 import com.mojang.authlib.GameProfile;
+import dev.joblessreincarnation.network.NpcDialoguePayload;
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.advancement.StoryAdvancements;
 import dev.joblessreincarnation.magic.MagicKnowledge;
@@ -121,7 +122,7 @@ public final class StoryAdvancementGameTests {
     /** Uses the actual PlayerAdvancements created by PlayerList, with a random fixture-only identity. */
     private static final class Actor extends ServerPlayer implements AutoCloseable {
         final List<ClientboundUpdateAdvancementsPacket> updates = new ArrayList<>();
-        final List<ClientboundSystemChatPacket> replies = new ArrayList<>();
+        final List<NpcDialoguePayload> replies = new ArrayList<>();
         final Map<ResourceLocation, AdvancementHolder> clientDefinitions = new HashMap<>();
         boolean spectator;
         boolean closed;
@@ -155,7 +156,12 @@ public final class StoryAdvancementGameTests {
                     });
                     updates.add(decoded);
                 } finally { buffer.release(); }
-            } else if (packet instanceof ClientboundSystemChatPacket chat && isSylphReply(chat.content())) replies.add(chat);
+            } else if (packet instanceof ClientboundSystemChatPacket chat && isSylphReply(chat.content())) {
+                throw new AssertionError("Sylphiette also sent chat");
+            } else {
+                var turn=DialogueChannelChecks.talk(packet);
+                if(turn!=null && turn.pages().stream().anyMatch(StoryAdvancementGameTests::isSylphReply)) replies.add(turn);
+            }
         }
         @Override public boolean isSpectator() { return spectator || super.isSpectator(); }
         void login() { NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedInEvent(this)); }

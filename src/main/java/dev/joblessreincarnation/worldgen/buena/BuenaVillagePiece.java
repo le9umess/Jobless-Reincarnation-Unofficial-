@@ -73,12 +73,31 @@ public final class BuenaVillagePiece extends StructurePiece {
         return new BuenaVillagePiece(Step.RESIDENT,plan.id,"resident_"+person.role(),new BoundingBox(block.getX(),block.getY(),block.getZ(),block.getX(),block.getY()+2,block.getZ()),
                 null,null,null,null,block,part.rotation(),false,data,person.role(),feet);
     }
+    public static StructurePiece restore(StructurePieceSerializationContext context,CompoundTag tag) {
+        try {
+            return new BuenaVillagePiece(context,tag);
+        } catch(RuntimeException invalid) {
+            JoblessReincarnation.LOGGER.warn("Preserving an unreadable Buena structure piece without placing it",invalid);
+            return new UnresolvedPiece(tag);
+        }
+    }
+
+    private static final class UnresolvedPiece extends StructurePiece {
+        private final CompoundTag saved;
+        UnresolvedPiece(CompoundTag tag) {
+            super(ModStructures.BUENA_PIECE.get(),tag);
+            saved=tag.copy();
+        }
+        @Override protected void addAdditionalSaveData(StructurePieceSerializationContext context,CompoundTag tag) { tag.merge(saved); }
+        @Override public void postProcess(WorldGenLevel level,StructureManager structures,ChunkGenerator generator,RandomSource random,BoundingBox clip,ChunkPos pos,BlockPos pivot) {}
+    }
+
     public BuenaVillagePiece(StructurePieceSerializationContext context,CompoundTag tag){
         super(ModStructures.BUENA_PIECE.get(),tag);
         if(tag.getInt("BuenaFormat")!=1)throw new IllegalArgumentException("Unsupported village piece format");
         step=Step.valueOf(tag.getString("Step"));village=tag.getUUID("Village");receipt=tag.getString("Receipt");
         plan=tag.contains("Plan",Tag.TAG_COMPOUND)?BuenaVillagePlan.load(tag.getCompound("Plan")):null;
-        layout=plan==null?null:BuenaVillageLayout.load(context.resourceManager(),context.structureTemplateManager());
+        layout=plan==null?null:BuenaVillageLayout.load(context.resourceManager(),context.structureTemplateManager(),plan.layoutVersion);
         if(plan!=null&&(!village.equals(plan.id)||!plan.matches(layout)))throw new IllegalArgumentException("Village piece does not match its saved layout");
         templateId=tag.contains("Template")?ResourceLocation.parse(tag.getString("Template")):null;
         template=templateId==null?null:context.structureTemplateManager().get(templateId).orElseThrow();
@@ -87,6 +106,8 @@ public final class BuenaVillagePiece extends StructurePiece {
         resident=tag.contains("Resident",Tag.TAG_COMPOUND)?tag.getCompound("Resident").copy():null;
         role=resident==null?null:tag.getString("Role");
         feet=resident==null?null:new Vec3(tag.getDouble("FeetX"),tag.getDouble("FeetY"),tag.getDouble("FeetZ"));
+        if(switch(step){case GROUND,SURFACE,FINISH -> plan==null; case TEMPLATE -> template==null; case RESIDENT -> resident==null || role.isEmpty();})
+            throw new IllegalArgumentException("Incomplete Buena piece "+step);
     }
     @Override protected void addAdditionalSaveData(StructurePieceSerializationContext context,CompoundTag tag){
         tag.putInt("BuenaFormat",1);tag.putString("Step",step.name());tag.putUUID("Village",village);tag.putString("Receipt",receipt);
@@ -100,19 +121,41 @@ public final class BuenaVillagePiece extends StructurePiece {
         ChunkAccess chunk=level.getChunk(chunkPos.x,chunkPos.z);
         if(!(chunk instanceof ProtoChunk)||chunk instanceof ImposterProtoChunk||chunk.getPersistedStatus().isOrAfter(ChunkStatus.FULL))return;
         if(!BuenaChunkMarks.writable(chunk,village)||BuenaChunkMarks.done(chunk,village,receipt))return;
+        var handle=BuenaVillageGeneration.active(level.getLevel().getChunkSource().randomState());
+        if(handle==null || !village.equals(handle.plan().id) || !handle.plan().ownsChunk(chunkPos))return;
+        if(plan!=null && (plan.rewards!=handle.plan().rewards || plan.layoutVersion!=handle.layout().version || !plan.layoutHash.equals(handle.layout().hash)))return;
+        if(step==Step.RESIDENT && (!receipt.equals("resident_"+role) || !resident.hasUUID("UUID")
+                || !handle.plan().residentUuid(role).equals(resident.getUUID("UUID"))
+                || handle.layout().residents.stream().noneMatch(person->person.role().equals(role))))return;
+        if(step==Step.TEMPLATE) {
+            Part part=handle.layout().byKey.get(receipt);
+            if(part==null || !handle.plan().hasPart(receipt) || !part.template().equals(templateId))return;
+        }
         boolean success=switch(step){
             case GROUND -> {ground(level,clip);yield true;}
-            case TEMPLATE -> placeTemplate(level,clip,random);
-            case SURFACE -> {surface(level,clip);yield true;}
+            case TEMPLATE -> placeTemplate(level,clip,random,handle.plan());
+            case SURFACE -> {
+                surface(level,clip);
+                if(layout.version==BuenaVillageLayout.Version.V02){
+                    BuenaVillageLamps.place(level,chunk,clip,plan,layout);
+                    BuenaVillageLighting.finish(level,chunk,clip,plan,layout);
+                }
+                yield true;
+            }
             case RESIDENT -> addResident(level,clip);
-            case FINISH -> finish(chunk,chunkPos);
+            case FINISH -> {
+                if (!finish(chunk,chunkPos) || !plan.townsfolk.equals(handle.plan().townsfolk)) yield false;
+                BuenaTownsfolk.place(level,(ProtoChunk)chunk,clip,plan,layout,handle.examField());
+                yield true;
+            }
         };
         if(success)BuenaChunkMarks.mark(chunk,village,receipt);
     }
-    private boolean placeTemplate(WorldGenLevel level,BoundingBox clip,RandomSource random){
+    private boolean placeTemplate(WorldGenLevel level,BoundingBox clip,RandomSource random,BuenaVillagePlan reservation){
         // Each invocation owns its settings; distant chunks must not race on a shared mutable bounding box.
         var settings=new StructurePlaceSettings().setRotation(rotation).setIgnoreEntities(true).setKnownShape(true).setBoundingBox(clip)
                 .addProcessor(tree?BlockIgnoreProcessor.STRUCTURE_AND_AIR:BlockIgnoreProcessor.STRUCTURE_BLOCK);
+        BuenaVillageRewards.configure(settings,reservation,receipt,templateId);
         return template.placeInWorld(level,position,position,settings,random,2);
     }
     private boolean addResident(WorldGenLevel level,BoundingBox clip){
@@ -168,7 +211,10 @@ public final class BuenaVillagePiece extends StructurePiece {
                 for(int dy=bottom;dy<y;dy++)put(level,clip,worldX,dy,worldZ,Blocks.DIRT.defaultBlockState());
                 put(level,clip,worldX,y,worldZ,Blocks.GRASS_BLOCK.defaultBlockState());
             }
-            for(int dy=y+1;dy<=Math.min(level.getMaxBuildHeight()-1,Math.max(original+2,y+clear[i]));dy++)
+            int clearTop=Math.min(level.getMaxBuildHeight()-1,Math.max(original+2,y+clear[i]));
+            if(layout.version==Version.V02 && y<clearTop)
+                BuenaTerrainSupport.protectCutCeiling(level,clip,worldX,clearTop,worldZ);
+            for(int dy=y+1;dy<=clearTop;dy++)
                 put(level,clip,worldX,dy,worldZ,Blocks.AIR.defaultBlockState());
         });
     }
@@ -193,7 +239,13 @@ public final class BuenaVillagePiece extends StructurePiece {
                 }else if(dx<=2){
                     if(layout.byKey.get("watermill").rect().contains(x,z))return;
                     int bank=Math.max(waterY,Math.max(plan.riverHeight(rz-1),plan.riverHeight(rz+1)));
-                    for(int dy=waterY-2;dy<=bank;dy++)put(level,clip,wx,dy,wz,pattern(wx,wz,53,3)?Blocks.GRAVEL.defaultBlockState():Blocks.COARSE_DIRT.defaultBlockState());
+                    Block material=pattern(wx,wz,53,3)?Blocks.GRAVEL:Blocks.COARSE_DIRT;
+                    for(int dy=waterY-2;dy<=bank;dy++){
+                        BlockPos at=new BlockPos(wx,dy,wz);
+                        if(!clip.isInside(at)||level.isOutsideBuildHeight(at))continue;
+                        Block block=layout.version==Version.V02?BuenaTerrainSupport.supportedBankMaterial(level,wx,dy,wz,material):material;
+                        put(level,clip,wx,dy,wz,block.defaultBlockState());
+                    }
                 }
             }
         });

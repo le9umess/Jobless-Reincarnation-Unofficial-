@@ -109,10 +109,11 @@ public final class SchoolCombatGameTests {
             p.setItemInHand(MAIN, new ItemStack(Items.PAPER, 3));
             p.connection.handleInteract(ServerboundInteractPacket.createInteractionPacket(paul, false, MAIN));
             h.startSequence().thenExecuteAfter(21, () -> f.checked(() -> {
-                p.connection.handleInteract(ServerboundInteractPacket.createInteractionPacket(paul, false, MAIN));
-                h.assertValueEqual(p.getMainHandItem().getCount(), 3, "Looking at schools is free");
-            })).thenExecuteAfter(21, () -> f.checked(() -> {
-                p.connection.handleInteract(ServerboundInteractPacket.createInteractionPacket(paul, true, MAIN));
+                var turn = p.talks.getLast();
+                h.assertValueEqual(turn.choices().size(),4,"All three notebooks and the decline option are offered");
+                h.assertValueEqual(p.getMainHandItem().getCount(),3,"Looking at the choices is free");
+                DialogueChannelChecks.choose(p,turn,1);
+                DialogueChannelChecks.choose(p,turn,1);
                 h.assertTrue(p.getData(ModAttachments.SWORD_TRAINING).firstNoteCopied(), "Paul recorded a completed personal copy");
                 h.assertValueEqual(p.getInventory().countItem(SchoolForm.FLOW_COUNTER.note()), 1, "The second offered school was chosen");
                 h.assertValueEqual(p.getMainHandItem().getCount(), 2, "Only one sheet was used");

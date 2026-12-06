@@ -70,7 +70,7 @@ public final class BasicTutorGuidanceGameTests {
             case WATER_SHIELD -> ModContent.WATER_SHIELD_TOME.get().getDefaultInstance();
             case MIRE -> ModContent.MIRE_TOME.get().getDefaultInstance();
             case STONE_CANNON -> ModContent.STONE_CANNON_TOME.get().getDefaultInstance();
-            case ICICLE_FIELD -> throw new IllegalArgumentException("Teacher-taught spell has no tome");
+            case ICICLE_FIELD, CUMULONIMBUS -> throw new IllegalArgumentException("Teacher-taught spell has no tome");
         };
     }
 

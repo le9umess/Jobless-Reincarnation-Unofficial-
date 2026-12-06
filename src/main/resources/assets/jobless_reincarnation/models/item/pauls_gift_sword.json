@@ -1,0 +1,20 @@
+{
+  "loader": "neoforge:separate_transforms",
+  "gui_light": "front",
+  "textures": {
+    "particle": "jobless_reincarnation:item/pauls_gift_sword"
+  },
+  "base": {
+    "parent": "jobless_reincarnation:item/pauls_gift_sword_held"
+  },
+  "perspectives": {
+    "gui": {
+      "loader": "neoforge:item_layers",
+      "parent": "minecraft:item/generated",
+      "gui_light": "front",
+      "textures": {
+        "layer0": "jobless_reincarnation:item/pauls_gift_sword"
+      }
+    }
+  }
+}

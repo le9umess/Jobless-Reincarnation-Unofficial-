@@ -25,7 +25,6 @@ public final class SchoolCombatState {
     private Window strike;
     private SchoolForm active;
     private long recoverAt;
-    private int notebookPage = -1;
     private long nextPreparation;
     private int lightPower;
     private UUID trialDummy;
@@ -35,12 +34,6 @@ public final class SchoolCombatState {
     private net.minecraft.world.phys.Vec3[] cutPath;
     /** Seconds of the cut between two points of its path. */
     public static final float CUT_PATH_STEP = 0.05F;
-
-    public SchoolForm offerNotebook(boolean confirm) {
-        var choices = SchoolForm.FIRST_LESSONS;
-        if (!confirm || notebookPage < 0) notebookPage = (notebookPage + 1) % choices.size();
-        return choices.get(notebookPage);
-    }
 
     public boolean canPrepare(ServerPlayer player) {
         return recovered(player) && player.level().getGameTime() >= nextPreparation;

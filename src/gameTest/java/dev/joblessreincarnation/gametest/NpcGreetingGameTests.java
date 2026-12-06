@@ -1,6 +1,7 @@
 package dev.joblessreincarnation.gametest;
 
 import com.mojang.authlib.GameProfile;
+import dev.joblessreincarnation.network.NpcDialoguePayload;
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.advancement.StoryAdvancements;
 import dev.joblessreincarnation.magic.MagicKnowledge;
@@ -58,7 +59,7 @@ public final class NpcGreetingGameTests {
         return c.getSiblings().stream().anyMatch(NpcGreetingGameTests::npcLine);
     }
     private static final class Reader extends ServerPlayer {
-        final List<Component> replies=new ArrayList<>();
+        final List<NpcDialoguePayload> replies=new ArrayList<>();
         Reader(ServerLevel level){
             super(level.getServer(),level,new GameProfile(UUID.randomUUID(),"Greet"+UUID.randomUUID().toString().substring(0,8)),ClientInformation.createDefault());
             connection=new ServerGamePacketListenerImpl(server,new Connection(PacketFlow.SERVERBOUND),this,CommonListenerCookie.createInitial(getGameProfile(),false)){
@@ -67,7 +68,8 @@ public final class NpcGreetingGameTests {
             };
             setGameMode(GameType.SURVIVAL);setNoGravity(true);
         }
-        private void capture(Packet<?> p){if(p instanceof ClientboundSystemChatPacket chat&&npcLine(chat.content()))replies.add(chat.content());}
+        private void capture(Packet<?> p){if(p instanceof ClientboundSystemChatPacket chat&&npcLine(chat.content()))throw new AssertionError("Duplicate NPC chat");
+            var turn=DialogueChannelChecks.talk(p);if(turn!=null)replies.add(turn);}
     }
     private static final class Fixture implements AutoCloseable {
         final GameTestHelper h;final Reader a,b;final List<PathfinderMob> npcs=new ArrayList<>();boolean closed;
@@ -170,7 +172,7 @@ public final class NpcGreetingGameTests {
     @GameTest(template="empty",batch=BATCH,timeoutTicks=80) public static void observationPreemptsGreetingAndReservesSylphiette(GameTestHelper h){
         Fixture f=new Fixture(h);f.checked(()->{
             var npc=f.sylph();f.talk(f.a,npc);learnWater(f.b);f.talk(f.b,npc);
-            h.assertFalse(npc.isGreeting(),"A valid invitation takes over the greeting");h.assertTrue(SylphietteFirstLesson.observingPlayer(npc)==f.b,"The observer owns the reservation");
+            h.assertFalse(npc.isGreeting(),"A valid invitation takes over the greeting");DialogueChannelChecks.choose(f.b,f.b.replies.getLast(),0);h.assertTrue(SylphietteFirstLesson.observingPlayer(npc)==f.b,"The observer owns the reservation");
             f.later(21,()->{float yaw=npc.getYRot();f.talk(f.a,npc);h.assertFalse(npc.isGreeting(),"A failed new observation does not mean the NPC is free");h.assertTrue(Math.abs(Mth.wrapDegrees(npc.getYRot()-yaw))<0.001,"An unrelated ordinary reply does not pull her away");
                 h.assertFalse(WaterMagic.isLearned(f.a)||StoryAdvancements.hasCompleted(f.b,StoryAdvancements.SYLPHIETTE_FIRST_LESSON),"Greeting/chat grants neither a spell nor lesson completion");f.done();});
         });
@@ -179,6 +181,7 @@ public final class NpcGreetingGameTests {
         Fixture f=new Fixture(h);f.checked(()->{
             var npc=f.sylph();learnWater(f.a);f.talk(f.a,npc);
             // Stage the existing admitted-cast hook for this state/priority test; not a claim of a paid cast.
+            DialogueChannelChecks.choose(f.a,f.a.replies.getLast(),0);
             SylphietteFirstLesson.onWaterCast(f.a);
             f.later(SylphietteFirstLesson.ATTEMPT_DELAY_TICKS+3,()->{float yaw=npc.getYRot();f.talk(f.b,npc);
                 h.assertTrue(Math.abs(Mth.wrapDegrees(npc.getYRot()-yaw))<0.001,"No one-tick facing theft during the actual attempt phase");
