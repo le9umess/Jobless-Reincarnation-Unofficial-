@@ -1,5 +1,6 @@
 package dev.joblessreincarnation.magic;
 
+import dev.joblessreincarnation.roa.farewell.PaulFarewell;
 import dev.joblessreincarnation.network.DismissPayload;
 import dev.joblessreincarnation.network.DismissStatusPayload;
 import dev.joblessreincarnation.registry.ModAttachments;
@@ -67,7 +68,7 @@ public final class EarthWallDismantling {
         return true;
     }
     private static boolean eligible(ServerPlayer player) {
-        return player.isAlive() && !player.isSpectator() && player.getAbilities().mayBuild
+        return !PaulFarewell.active(player) && player.isAlive() && !player.isSpectator() && player.getAbilities().mayBuild
                 && !player.isUsingItem() && SpellCatalog.active(player) == null && !player.isShiftKeyDown()
                 && player.containerMenu == player.inventoryMenu
                 && player.getMainHandItem().is(ModContent.TRAINING_STAFF.get())

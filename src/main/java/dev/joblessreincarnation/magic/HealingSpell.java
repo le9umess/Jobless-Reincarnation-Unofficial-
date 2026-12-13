@@ -1,5 +1,6 @@
 package dev.joblessreincarnation.magic;
 
+import dev.joblessreincarnation.roa.farewell.PaulFarewell;
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.registry.ModAttachments;
 import dev.joblessreincarnation.registry.ModContent;
@@ -52,6 +53,7 @@ public final class HealingSpell {
             return false;
         }
         LivingEntity target = (LivingEntity) plan.target();
+        if (target != player && PaulFarewell.active(player)) return false;
         boolean creative = player.getAbilities().instabuild;
         int cooldown = MagicConfig.HEALING_COOLDOWN.getAsInt();
         ManaData mana = ManaGrowth.prepare(player);

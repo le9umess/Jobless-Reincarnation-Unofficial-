@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.registry.ModContent;
+import dev.joblessreincarnation.gametest.MountedTestPlayer;
 import dev.joblessreincarnation.worldgen.buena.BuenaVillageLayout;
 import dev.joblessreincarnation.worldgen.buena.BuenaVillagePlan;
 
@@ -19,7 +20,6 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
-import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
@@ -1248,8 +1248,6 @@ public final class GraduationFieldGameTests {
             p.moveTo(Vec3.atBottomCenterOf(centre.west(6)));
             var sheep = h.spawnWithNoFreeWill(EntityType.SHEEP, new BlockPos(10, 2, 36));
             var horse = h.spawnWithNoFreeWill(EntityType.HORSE, new BlockPos(9, 2, 36));
-            // FakePlayer can't mount anything. The vanilla GameTest player can ride the real horse.
-            var rider = h.makeMockPlayer(GameType.SURVIVAL);
             try {
                 sheep.moveTo(Vec3.atBottomCenterOf(root.offset(2, 4, 0)));
                 h.assertTrue(w.getEntity(sheep.getUUID()) == sheep, "The sheep is in the live level");
@@ -1259,19 +1257,19 @@ public final class GraduationFieldGameTests {
                         "A live sheep is ignored by the survey but prevents the entire crown and trunk at landing");
                 sheep.discard();
                 horse.moveTo(Vec3.atBottomCenterOf(root).add(1, 0, 0));
-                h.assertTrue(w.getEntity(horse.getUUID()) == horse && rider.startRiding(horse, true)
-                                && rider.getVehicle() == horse && !horse.blockPosition().equals(root)
-                                && horse.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(site.root())),
-                        "A mounted horse in the live level actually overlaps the proposed root from the next cell");
-                h.assertTrue(search.land(p, plan, site, now + 20).waitingForSpace() && noOak(w, root),
-                        "The student's horse overlaps the trunk with its shoulder, even with its feet in the next cell");
-                rider.stopRiding();
+                try (var rider = new MountedTestPlayer(w, horse.position())) {
+                    h.assertTrue(w.getEntity(horse.getUUID()) == horse && rider.startRiding(horse, true)
+                                    && rider.getVehicle() == horse && !horse.blockPosition().equals(root)
+                                    && horse.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(site.root())),
+                            "A mounted horse in the live level actually overlaps the proposed root from the next cell");
+                    h.assertTrue(search.land(p, plan, site, now + 20).waitingForSpace() && noOak(w, root),
+                            "The student's horse overlaps the trunk with its shoulder, even with its feet in the next cell");
+                }
                 p.moveTo(Vec3.atBottomCenterOf(site.approach()));
                 horse.moveTo(Vec3.atBottomCenterOf(site.horse()));
                 h.assertTrue(search.land(p, plan, site, now + 30).site() != null && w.getBlockState(root).is(Blocks.OAK_LOG),
                         "Once clear, the same root can be planted with the horse and student in authored air");
             } finally {
-                rider.stopRiding();
                 sheep.discard();
                 horse.discard();
             }

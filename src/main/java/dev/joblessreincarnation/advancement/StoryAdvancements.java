@@ -15,6 +15,10 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 @EventBusSubscriber(modid = JoblessReincarnation.MOD_ID)
 public final class StoryAdvancements {
     public static final ResourceLocation ROOT = id("root");
+    public static final ResourceLocation ROA_TUTOR = id("roa_tutor");
+    public static void onRoaTutor(ServerPlayer player) { award(player, ROA_TUTOR, "hired"); }
+    public static final ResourceLocation ROA_ARRIVAL = id("roa_arrival");
+    public static void onRoaArrival(ServerPlayer player) { award(player, ROA_ARRIVAL, "visited"); }
     public static final ResourceLocation PAUL_DUEL = id("paul_duel");
     public static void onPaulDuelWon(ServerPlayer player) { award(player, PAUL_DUEL, "won"); }
     public static final ResourceLocation GREYRAT_HOME = id("greyrat_home");

@@ -47,7 +47,7 @@ public final class DialoguePortraits {
     void draw(GuiGraphics g, @Nullable LivingEntity actor, @Nullable DialogueSpeaker speaker, DialogueVisuals.Panel panel,
               float playerVoice, float opacity) {
         int width = g.guiWidth();
-        if (width < 340 || opacity <= 0) return;
+        if (speaker == DialogueSpeaker.COMMON || width < 340 || opacity <= 0) return;
         boolean hasActor = actor != null && speaker != null && speaker.matches(actor);
         int npcX = Math.max(panel.x() - 45, 40);
         int playerX = Math.min(panel.right() + 45, width - 40);
@@ -110,6 +110,8 @@ public final class DialoguePortraits {
             RoxyRendering.drawPortrait(tutor, g.pose(), g.bufferSource(), heldProp);
         } else if (actor instanceof FamilyResidentEntity resident) {
             V02NpcRenderer.drawFamilyPortrait(resident, g.pose(), g.bufferSource(), heldProp);
+        } else if (actor instanceof dev.joblessreincarnation.roa.RoaActor cast) {
+            V02NpcRenderer.drawRoaPortrait(cast, g.pose(), g.bufferSource());
         } else if (actor instanceof SylphietteEntity child) {
             V02NpcRenderer.drawSylphiePortrait(child, g.pose(), g.bufferSource());
         }

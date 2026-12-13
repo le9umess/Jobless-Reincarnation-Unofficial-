@@ -10,6 +10,7 @@ import dev.joblessreincarnation.npc.FamilyResidentEntity;
 import dev.joblessreincarnation.npc.NpcDialogues;
 import dev.joblessreincarnation.registry.ModAttachments;
 import dev.joblessreincarnation.registry.ModContent;
+import dev.joblessreincarnation.roa.farewell.PaulFarewell;
 import dev.joblessreincarnation.training.SchoolForm;
 import java.util.*;
 import net.minecraft.core.BlockPos;
@@ -82,6 +83,8 @@ public final class PaulDuel {
         /** The edge warning was given for this approach to the edge; cleared once the player is well inside again. */
         public boolean edgeWarned;
         public boolean dirty=true;
+        private @Nullable PaulFarewell farewell;
+        public boolean farewell(){return farewell!=null;}
         private final Set<UUID> viewers=new HashSet<>();
         private final Set<Projectile> projectiles=Collections.newSetFromMap(new IdentityHashMap<>());
         private final Set<String> reactions=new HashSet<>();
@@ -116,6 +119,7 @@ public final class PaulDuel {
     public static boolean canCast(ServerPlayer player){
         Bout b=forPlayer(player);
         if(b==null||b.stage==Stage.RESULT)return true;
+        if(b.farewell!=null)return b.active()&&b.outside<0&&b.farewell.allowCast(b);
         if(b.active()&&b.phase==1)return true;
         hint(player,b.phase==0?"swords_only":"wait");return false;
     }
@@ -186,6 +190,25 @@ public final class PaulDuel {
         talk(p,paul,"follow");
         paul.getNavigation().moveTo(arena.route(paul),1.0);
     }
+    /** The caller has accepted Paul's private story invitation. Both variants share one ownership lock. */
+    public static boolean beginFarewell(ServerPlayer player,FamilyResidentEntity paul,PaulFarewell scene) {
+        if(occupied(paul)||forPlayer(player)!=null||scene==null)return false;
+        PaulDuelArena arena=PaulDuelArena.find(paul);
+        if(arena==null)return false;
+        Bout b=new Bout(paul,player,arena);
+        if(!valid(b))return false;
+        b.farewell=scene;
+        b.phase=1;
+        b.remaining=SECOND_BAR;
+        BOUTS.put(paul,b);
+        SpellCasting.cancel(player);
+        paul.prepareForDuel();
+        paul.setDuelStance(2);
+        paul.setDuelUser(player.getUUID(),false);
+        clearFields(b);
+        paul.getNavigation().moveTo(arena.route(paul),1.0);
+        return true;
+    }
     private static void talk(ServerPlayer player,FamilyResidentEntity paul,String key){
         NpcDialogues.say(player,paul,Component.translatable(PREFIX+key));
     }
@@ -200,6 +223,24 @@ public final class PaulDuel {
         long now=b.level.getGameTime();
         if(!valid(b)||now<b.lastTime){clear(b);return;}b.lastTime=now;
         if(b.stage!=Stage.RESULT&&b.player.containerMenu!=b.player.inventoryMenu){clear(b);return;}
+        if(b.farewell!=null){
+            // No scored rounds, practice HUD, advancement or persistent win changes in the departure.
+            switch(b.farewell.advance(b,now)){
+                case WAIT -> {}
+                case FADE -> { clearProjectiles(b);clearFields(b); }
+                case SPAR -> {
+                    combat(b,now);
+                    if(b.move!=null&&b.move!=Move.PARRY&&now-b.moveStarted>(long)Math.ceil(b.move.seconds*20)+10)
+                        motionEnded(paul,b.move);
+                }
+                case ABORT -> clear(b);
+                case DEPART -> {
+                    clear(b);
+                    if(valid(b))b.farewell.depart();
+                }
+            }
+            return;
+        }
         if(b.stage==Stage.APPROACH){
             if(now>=b.stageUntil||!b.arena.near(b.player.position(),PaulDuelArena.APPROACH_RANGE,6)){clear(b);return;}
             // Ground navigation finishes within its waypoint tolerance, especially at large world coordinates.
@@ -258,6 +299,7 @@ public final class PaulDuel {
         face(b,b.player.position());
         var speed=b.paul.getAttribute(Attributes.MOVEMENT_SPEED);
         if(b.phase==1&&speed!=null&&speed.hasModifier(MireFields.SLOW_ID)&&now-b.lastMireEscape>=100){
+            if(b.farewell!=null)b.farewell.onMire(b);
             b.lastMireEscape=now;play(b,Move.STOMP);return;
         }
         if(now<b.nextMove)return;
@@ -303,6 +345,15 @@ public final class PaulDuel {
         b.paul.setDeltaMovement(0,b.paul.getDeltaMovement().y,0);b.paul.hasImpulse=true;
         return true;
     }
+    /** Reuse Paul's bounded foot movement before the finish, never warp the actor onto a distant player. */
+    public static void closeDistance(Bout b) {
+        if (b.farewell==null || !b.active()) return;
+        b.paul.getNavigation().stop();
+        Vec3 d=b.player.position().subtract(b.paul.position());
+        face(b,b.player.position());
+        if(d.horizontalDistanceSqr()>.25)move(b,new Vec3(d.x,0,d.z).normalize(),.36);
+    }
+
     public static void play(Bout b,Move move){
         b.paul.getNavigation().stop();b.move=null;b.pendingMove=null;b.moveStarted=b.level.getGameTime();
         if(b.phase==1&&move!=Move.PARRY&&move!=Move.COUNTER&&move!=Move.FROM_WATER)b.paul.setDuelStance(2);
@@ -364,6 +415,14 @@ public final class PaulDuel {
     @SubscribeEvent(priority=EventPriority.HIGHEST)
     public static void incomingDamage(LivingIncomingDamageEvent event){
         DamageSource source=event.getSource();LivingEntity target=event.getEntity();
+        // Intercept before armor wear, absorption, knockback or lethal damage. Outsiders cannot cancel another player's story.
+        Bout participant=forPlayer(target);
+        if(participant!=null&&participant.farewell!=null
+                && !source.is(DamageTypes.GENERIC_KILL) && !source.is(DamageTypes.FELL_OUT_OF_WORLD)
+                && (participant.stage != Stage.APPROACH || source.getEntity() instanceof ServerPlayer)){
+            event.setCanceled(true);
+            return;
+        }
         if(source.getEntity() instanceof FamilyResidentEntity paul&&paul.member()==FamilyResidentEntity.Member.PAUL){
             Bout b=bout(paul);
             if(b==null||!b.active()||target!=b.player){event.setCanceled(true);return;}
@@ -372,8 +431,7 @@ public final class PaulDuel {
             Bout b=forPlayer(attacker);
             if(b!=null&&b.stage!=Stage.RESULT&&(!b.active()||target!=b.paul)){event.setCanceled(true);return;}
         }
-        Bout b=forPlayer(target);
-        if(b!=null&&b.stage!=Stage.RESULT&&source.getEntity()!=b.paul){clear(b);}
+        if(participant!=null&&participant.stage!=Stage.RESULT&&source.getEntity()!=participant.paul){clear(participant);}
     }
     /** Runs after armor and EF damage modifiers. Paul's real health never changes; only this encounter's score does. */
     @SubscribeEvent(priority=EventPriority.LOWEST)
@@ -387,11 +445,12 @@ public final class PaulDuel {
             if(PaulDuelCombat.flowCounter(event.getSource()))react(b,"react_flow");
             b.remaining=Math.max(0,b.remaining-amount);b.dirty=true;
             if(magic){react(b,"react_magic");if(b.move==Move.PARRY||b.move==Move.TO_WATER)play(b,Move.STAGGER2);}
-            if(b.remaining<=0){
+            if(b.farewell==null&&b.remaining<=0){
                 if(b.phase==0)nextPhase(b);else finish(b,"win",true,false);
             }
         }else if(event.getEntity() instanceof ServerPlayer player&&event.getSource().getEntity() instanceof FamilyResidentEntity paul){
             Bout b=bout(paul);if(b==null||b.player!=player||!b.active()){event.setNewDamage(0);return;}
+            if(b.farewell!=null){event.setNewDamage(0);return;}
             float allowed=Math.max(0,player.getHealth()+player.getAbsorptionAmount()-PLAYER_FLOOR);
             if(event.getNewDamage()>=allowed){event.setNewDamage(allowed);finish(b,"lose",false,true);}
         }
@@ -418,6 +477,7 @@ public final class PaulDuel {
     private static void clear(Bout b){
         if(BOUTS.remove(b.paul)!=b)return;
         clearProjectiles(b);clearFields(b);
+        if(b.farewell!=null){SpellCasting.cancel(b.player);IcicleWet.dry(b.paul);}
         for(UUID id:b.viewers){ServerPlayer p=viewer(b,id);if(p!=null)PacketDistributor.sendToPlayer(p,new RemoveBossBarPayload(b.id));}
         b.viewers.clear();
         if(!b.paul.isRemoved()){
@@ -467,7 +527,13 @@ public final class PaulDuel {
     }
     @SubscribeEvent public static void joined(EntityJoinLevelEvent event){
         if(event.getLevel().isClientSide||!(event.getEntity() instanceof Projectile p)||!(p.getOwner() instanceof ServerPlayer owner))return;
-        Bout b=forPlayer(owner);if(b!=null&&b.stage!=Stage.RESULT)b.projectiles.add(p);
+        Bout b=forPlayer(owner);
+        if(b==null||b.stage==Stage.RESULT)return;
+        if(b.farewell!=null && !(p instanceof WaterBolt || p instanceof FireBallProjectile || p instanceof StoneCannonProjectile)){
+            event.setCanceled(true);
+            return;
+        }
+        b.projectiles.add(p);
     }
     @SubscribeEvent public static void left(EntityLeaveLevelEvent event){
         if(event.getLevel().isClientSide)return;

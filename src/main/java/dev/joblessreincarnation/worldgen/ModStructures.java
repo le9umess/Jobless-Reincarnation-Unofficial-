@@ -9,6 +9,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProc
 import dev.joblessreincarnation.worldgen.buena.BuenaVillageStructure;
 import dev.joblessreincarnation.worldgen.buena.BuenaVillagePiece;
 import dev.joblessreincarnation.worldgen.buena.BuenaVegetation;
+import dev.joblessreincarnation.worldgen.roa.RoaTerrainFeatures;
 import dev.joblessreincarnation.worldgen.fittoa.FittoaFarmsteadStructure;
 import dev.joblessreincarnation.worldgen.fittoa.FittoaFarmsteadPiece;
 import com.mojang.serialization.MapCodec;
@@ -33,6 +34,10 @@ public final class ModStructures {
             PLACEMENT.register("buena_clearance",()->()->BuenaVegetation.Clearance.CODEC);
     public static final DeferredHolder<MapCodec<? extends BiomeModifier>,MapCodec<BuenaVegetation>> BUENA_VEGETATION =
             BIOME_MODIFIERS.register("buena_vegetation",()->BuenaVegetation.CODEC);
+    public static final DeferredHolder<PlacementModifierType<?>,PlacementModifierType<RoaTerrainFeatures.Clearance>> ROA_FEATURE_CLEARANCE =
+            PLACEMENT.register("roa_feature_clearance",()->()->RoaTerrainFeatures.Clearance.CODEC);
+    public static final DeferredHolder<MapCodec<? extends BiomeModifier>,MapCodec<RoaTerrainFeatures>> ROA_TERRAIN_FEATURES =
+            BIOME_MODIFIERS.register("roa_terrain_features",()->RoaTerrainFeatures.CODEC);
     public static final DeferredHolder<StructureType<?>,StructureType<BuenaVillageStructure>> BUENA_VILLAGE =
             TYPES.register("buena_village",()->()->BuenaVillageStructure.CODEC);
     public static final DeferredHolder<StructurePieceType,StructurePieceType> BUENA_PIECE =

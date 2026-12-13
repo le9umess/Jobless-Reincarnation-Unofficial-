@@ -25,6 +25,11 @@ public final class ModAttachments {
     public static final Supplier<AttachmentType<DiaryHistory>> DIARY = TYPES.register("diary", () ->
             AttachmentType.builder(() -> DiaryHistory.EMPTY).serialize(DiaryHistory.CODEC).copyOnDeath().build());
 
+    // Server-only and private. 0.4 saves have no receipt and never create one merely by logging in.
+    public static final Supplier<AttachmentType<dev.joblessreincarnation.roa.RoaProgress>> ROA = TYPES.register("roa_progress", () ->
+            AttachmentType.builder(() -> dev.joblessreincarnation.roa.RoaProgress.EMPTY)
+                    .serialize(dev.joblessreincarnation.roa.RoaProgress.CODEC).copyOnDeath().build());
+
     // Recomputed from the Overworld on login/respawn; only the owner needs the journal banner.
     public static final Supplier<AttachmentType<Byte>> NO_VILLAGE = TYPES.register("buena_journal_notice", () ->
             AttachmentType.builder(() -> (byte) 0)
@@ -118,6 +123,9 @@ public final class ModAttachments {
 
     /** Server-side world-generation receipts; stored with a protochunk's blocks and entities. */
     public static final Supplier<AttachmentType<net.minecraft.nbt.CompoundTag>> BUENA_CHUNK = TYPES.register("buena_generation", () ->
+            AttachmentType.builder(() -> new net.minecraft.nbt.CompoundTag()).serialize(net.minecraft.nbt.CompoundTag.CODEC).build());
+
+    public static final Supplier<AttachmentType<net.minecraft.nbt.CompoundTag>> ROA_CHUNK = TYPES.register("roa_generation", () ->
             AttachmentType.builder(() -> new net.minecraft.nbt.CompoundTag()).serialize(net.minecraft.nbt.CompoundTag.CODEC).build());
 
     public static final Supplier<AttachmentType<dev.joblessreincarnation.magic.IcicleWet>> ICICLE_WET = TYPES.register("icicle_wet", () -> AttachmentType.builder(() -> dev.joblessreincarnation.magic.IcicleWet.DRY).build());

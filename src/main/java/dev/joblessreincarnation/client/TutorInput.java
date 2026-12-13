@@ -87,9 +87,28 @@ public final class TutorInput {
         Minecraft minecraft = Minecraft.getInstance();
         refreshContext(minecraft);
         // Roxy and the family residents share one latch: one physical press asks at most one of them once.
+        // A rider and the character opposite share a root vehicle, so vanilla picking can ignore both.
+        // A fresh press opens a private turn. The server resolves ownership and the current passenger.
+        if (minecraft.player != null && minecraft.player.getVehicle() instanceof dev.joblessreincarnation.roa.coach.RoaCoachEntity coach) {
+            var held = minecraft.player.getMainHandItem();
+            if (held.is(net.minecraft.world.item.Items.WRITTEN_BOOK) || held.has(net.minecraft.core.component.DataComponents.FOOD)) {
+                if (!USE.interact(false, event.getHand() == InteractionHand.MAIN_HAND, inputContext(minecraft))) return;
+                event.setCanceled(true);
+                event.setSwingHand(false);
+                return;
+            }
+            if (!USE.interact(true, event.getHand() == InteractionHand.MAIN_HAND, inputContext(minecraft)))
+                net.neoforged.neoforge.network.PacketDistributor.sendToServer(
+                        new dev.joblessreincarnation.network.CoachUsePayload(coach.getId()));
+            event.setCanceled(true);
+            event.setSwingHand(false);
+            return;
+        }
         boolean tutor = minecraft.hitResult instanceof EntityHitResult hit
             && (hit.getEntity() instanceof RoxyTutorEntity || hit.getEntity() instanceof FamilyResidentEntity
-                || hit.getEntity() instanceof SylphietteEntity || hit.getEntity() instanceof PracticeDummyEntity);
+                || hit.getEntity() instanceof SylphietteEntity || hit.getEntity() instanceof PracticeDummyEntity
+                || hit.getEntity() instanceof dev.joblessreincarnation.roa.RoaActor
+                || hit.getEntity() instanceof dev.joblessreincarnation.npc.TownsfolkEntity town && town.roaResident());
         boolean measuring = minecraft.player != null && ManaReaderItem.inMainHand(minecraft.player);
         if (USE.interact(tutor || measuring, event.getHand() == InteractionHand.MAIN_HAND, inputContext(minecraft))) {
             // This hook precedes interactAt's packet send. Returning PASS from entity hooks is too late.

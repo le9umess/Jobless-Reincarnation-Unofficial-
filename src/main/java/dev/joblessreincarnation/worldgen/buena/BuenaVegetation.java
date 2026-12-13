@@ -12,6 +12,10 @@ import net.minecraft.world.level.levelgen.placement.*;
 import net.neoforged.neoforge.common.world.BiomeModifier;
 import net.neoforged.neoforge.common.world.ModifiableBiomeInfo;
 import dev.joblessreincarnation.worldgen.ModStructures;
+import dev.joblessreincarnation.worldgen.fittoa.FittoaChunkGenerator;
+import dev.joblessreincarnation.worldgen.roa.RoaEnvironment;
+import dev.joblessreincarnation.worldgen.roa.RoaEnvironmentData;
+import dev.joblessreincarnation.worldgen.roa.RoaTerrain;
 
 /** Stops late neighbouring decoration from planting through the village, without changing any other settlement. */
 public final class BuenaVegetation implements BiomeModifier {
@@ -35,9 +39,12 @@ public final class BuenaVegetation implements BiomeModifier {
         public static final MapCodec<Clearance> CODEC=MapCodec.unit(INSTANCE);
         @Override protected boolean shouldPlace(PlacementContext context,RandomSource random,BlockPos pos){
             var level=context.getLevel().getLevel();if(level.dimension()!=Level.OVERWORLD)return true;
-            var active=BuenaVillageGeneration.active(level.getChunkSource().randomState());
-            if(active==null)return true;
-            return permits(active.plan(),pos.getX(),pos.getZ());
+            var chunks=level.getChunkSource();
+            var active=BuenaVillageGeneration.active(chunks.randomState());
+            if(active!=null && !permits(active.plan(),pos.getX(),pos.getZ())) return false;
+            if (!(chunks.getGenerator() instanceof FittoaChunkGenerator fittoa) || fittoa.roaLayoutVersion()!=RoaEnvironment.VERSION) return true;
+            var environment=RoaEnvironmentData.active(chunks.randomState());
+            return environment==null || !RoaTerrain.of(environment).blocksVegetation(pos.getX(),pos.getZ());
         }
         /** The margin also covers tree crowns and random-patch offsets from neighbouring chunks. */
         public static boolean permits(BuenaVillagePlan plan,int worldX,int worldZ){

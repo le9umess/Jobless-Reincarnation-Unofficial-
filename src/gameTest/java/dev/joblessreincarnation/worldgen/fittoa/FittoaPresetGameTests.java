@@ -53,6 +53,7 @@ public final class FittoaPresetGameTests {
         var saved=first.layout(RandomState.create(first.generatorSettings().value(),noises,seed)).landmarks();
         restored.restoreLandmarks(wired,saved);
         h.assertTrue(saved.equals(layout.landmarks()) && (layout.field().getZ()-175)%8==0,"Reread preset reproduces its landmark grid");
+        json.remove("roa_layout_version");
         json.addProperty("surface_version",3);
         for(int version=0;version<=2;version++) {
             if(version==0)json.remove("farmstead_version");else json.addProperty("farmstead_version",version);

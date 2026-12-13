@@ -86,7 +86,8 @@ public final class FamilyInteractions {
         // A rejected duplicate must not extend the pause or steal another person's gaze.
         if (!resident.beginConversation(player)) return;
         if (exchange == null) exchanges.put(player.getUUID(), exchange = new Exchange());
-        if (!SwordLessonGuidance.reply(player, resident)) {
+        if (!SwordLessonGuidance.reply(player, resident)
+                && !dev.joblessreincarnation.roa.RoaStory.offer(player, resident)) {
             NpcDialogues.say(player, resident, line(resident.member(), exchange.nextLine, player));
             exchange.nextLine = (exchange.nextLine + 1) % LINES_PER_MEMBER;
             resident.tryBeginGreeting(player);

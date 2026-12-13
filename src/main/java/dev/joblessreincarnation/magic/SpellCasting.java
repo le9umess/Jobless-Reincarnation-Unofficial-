@@ -98,6 +98,10 @@ public final class SpellCasting {
                 ? SpellPayment.OVERCAST : SpellPayment.NORMAL;
         boolean cast = !(overcasting && player.getAbilities().instabuild)
                 && active.cast(player, overcasting ? 0 : active.charge(player, usedTicks), mode, formStage);
+        if (cast) {
+            dev.joblessreincarnation.roa.RoaEstate.cast(player);
+            dev.joblessreincarnation.roa.lesson.RoaLessons.cast(player, active);
+        }
         dev.joblessreincarnation.compat.epic.EpicCastController.finish(player, cast);
         return cast;
     }

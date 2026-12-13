@@ -1,5 +1,6 @@
 package dev.joblessreincarnation.magic;
 
+import dev.joblessreincarnation.roa.farewell.PaulFarewell;
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.registry.ModAttachments;
 import dev.joblessreincarnation.registry.ModContent;
@@ -113,6 +114,7 @@ public final class EarthWallSpell {
         return canBeginCast(player, SpellPayment.NORMAL);
     }
     private static boolean canBeginCast(ServerPlayer player, SpellPayment mode) {
+        if (PaulFarewell.active(player)) return false;
         if (!player.isAlive() || player.isSpectator() || !player.getMainHandItem().is(ModContent.TRAINING_STAFF.get())) return false;
         if (!isLearned(player)) {
             player.displayClientMessage(Component.translatable("message.jobless_reincarnation.earth_wall.learn_first"), true);

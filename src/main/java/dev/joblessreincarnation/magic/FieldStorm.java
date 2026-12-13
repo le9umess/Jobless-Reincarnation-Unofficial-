@@ -1,5 +1,6 @@
 package dev.joblessreincarnation.magic;
 
+import dev.joblessreincarnation.roa.farewell.PaulFarewell;
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.encounter.PaulDuel;
 import dev.joblessreincarnation.network.FieldStormPayload;
@@ -79,7 +80,7 @@ public final class FieldStorm {
     static boolean canOpen(ServerPlayer player) {
         var storms = STORMS.get(player.serverLevel().getServer());
         return (storms == null || !storms.containsKey(player.getUUID())) && present(player, player.serverLevel())
-                && !GraduationStormCasting.active(player);
+                && !GraduationStormCasting.active(player) && !PaulFarewell.active(player);
     }
 
     static boolean cast(ServerPlayer player, SpellPayment mode) {

@@ -3,6 +3,7 @@ package dev.joblessreincarnation.worldgen.buena;
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.npc.*;
 import dev.joblessreincarnation.worldgen.fittoa.FittoaChunkGenerator;
+import dev.joblessreincarnation.worldgen.roa.RoaEnvironmentData;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Supplier;
@@ -119,6 +120,7 @@ public final class BuenaVillageGeneration {
             data.reserve(plan,1,(System.nanoTime()-start)/1_000_000);
             data.recordInitialSpawn(spawn,spawn);
             data.recordStartLandmarks(terrain.landmarks());
+            RoaEnvironmentData.atCreation(level,plan);
             remember(level,layout,plan);
             level.getDataStorage().save();
             JoblessReincarnation.LOGGER.info("Fittoa preset reserved village {} at {}, southern spawn {}, examination meadow {}",plan.id,plan.centre(),spawn,terrain.field());
@@ -133,6 +135,7 @@ public final class BuenaVillageGeneration {
             level.getServer().managedBlock(ready::isDone);ready.join();
         }else{
             // A crash after saving the pair but before saving level.dat must resume it, not survey another village.
+            // LevelEvent.Load already checked any stored Roa record; a missing one stays missing.
             remember(level,layout,data.plan());
         }
         if(data.plan()==null||data.initialSpawn()==null){
@@ -156,7 +159,10 @@ public final class BuenaVillageGeneration {
         // Forced chunks may resume during prepareLevels, before ServerStartedEvent. Restore the decoration guard first.
         var data=BuenaVillageData.get(level);if(data==null||data.plan()==null||!data.eligible())return;
         var layout=BuenaVillageLayout.load(level.getServer().getResourceManager(),level.getStructureManager(),data.plan().layoutVersion);
-        if(data.plan().matches(layout))remember(level,layout,data.plan());
+        if(data.plan().matches(layout)) {
+            remember(level,layout,data.plan());
+            RoaEnvironmentData.onLoad(level,data.plan());
+        }
     }
     /** What a server start does with the saved record. Never a search: only a new world's creation searches. */
     public enum OnStart{NOTHING,INCOMPATIBLE,RESUME}

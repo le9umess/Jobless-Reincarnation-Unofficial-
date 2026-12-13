@@ -1,5 +1,6 @@
 package dev.joblessreincarnation.magic;
 
+import dev.joblessreincarnation.roa.farewell.PaulFarewell;
 import dev.joblessreincarnation.advancement.StoryAdvancements;
 import dev.joblessreincarnation.registry.ModContent;
 import java.util.UUID;
@@ -130,6 +131,7 @@ public final class WaterShieldEntity extends Entity {
 
     /** Arrows this screen stops: ordinary (also tipped) and spectral arrows that its own caster did not shoot. */
     boolean stops(AbstractArrow arrow) {
+        if (owner != null && PaulFarewell.active(owner)) return false;
         if (!arrow.isAlive() || !(arrow instanceof Arrow || arrow instanceof SpectralArrow)) return false;
         return ownerId == null || !(arrow.getOwner() instanceof Entity shooter && ownerId.equals(shooter.getUUID()));
     }

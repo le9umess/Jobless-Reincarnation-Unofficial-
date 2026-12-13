@@ -77,6 +77,9 @@ public final class ExcursionReturnLead0031GameTests {
         trial.v.horse.moveTo(trial.edgeStart);
         trial.v.horse.setDeltaMovement(Vec3.ZERO);
         trial.v.horse.setOnGround(true);
+        // Exercise the normal grass-eating pose without waiting for vanilla's random roll.
+        trial.v.horse.setEating(true);
+        trial.grazingAtEdge = trial.v.horse.isEating() && trial.v.horse.leaderId() < 0;
     }
 
     @GameTest(
@@ -254,7 +257,7 @@ public final class ExcursionReturnLead0031GameTests {
         Leg leg = Leg.PREPARE;
         ExcursionTravelData d;
         Vec3 returnStart, initialHorse, waitPoint, previousTeacher, previousHorse, edgeStart;
-        boolean correctingEdge, edgeReturned;
+        boolean grazingAtEdge, stoppedGrazing, correctingEdge, edgeReturned;
         ServerLevel foreign;
         final ChunkPos foreignChunk = new ChunkPos(0, 0);
         final Map<BlockPos, BlockState> foreignFloor = new HashMap<>();
@@ -407,9 +410,12 @@ public final class ExcursionReturnLead0031GameTests {
                                 "Both originals completed the recorded walk, handed the horse to"
                                         + " grass and withdrew the lead "
                                         + state());
-                        if (course == Course.PASTURE_EDGE)
+                        if (course == Course.PASTURE_EDGE) {
+                            h.assertTrue(grazingAtEdge && stoppedGrazing,
+                                    "The released horse was eating and stopped while its final step was under control");
                             h.assertTrue(correctingEdge && edgeReturned,
                                     "The same unled horse took its final step back onto settled pasture " + state());
+                        }
                         if (course == Course.SEPARATED) {
                             h.assertTrue(
                                     splitTicks > 0 && !linkedTooFar,
@@ -568,7 +574,10 @@ public final class ExcursionReturnLead0031GameTests {
                 }
             }
             if (edgeStart != null && !linked) {
-                if (d.horseHome && d.horseStep == 0) correctingEdge = true;
+                if (d.horseHome && d.horseStep == 0) {
+                    correctingEdge = true;
+                    if (!v.horse.isEating()) stoppedGrazing = true;
+                }
                 if (correctingEdge && d.session == null && horse.distanceTo(edgeStart) > .25
                         && ExcursionTravel.atVillageReturnMark(v.horse,d.pasture,true)) edgeReturned = true;
             }
@@ -633,6 +642,8 @@ public final class ExcursionReturnLead0031GameTests {
                     + handed
                     + " revoked=" + revokedHandoff + " relinked=" + linkedAfterHandoff
                     + " correctingEdge=" + correctingEdge + " edgeReturned=" + edgeReturned
+                    + (course == Course.PASTURE_EDGE ? " grazingAtEdge=" + grazingAtEdge
+                            + " stoppedGrazing=" + stoppedGrazing + " eatingNow=" + v.horse.isEating() : "")
                     + " xTravel="
                     + maxBackX
                     + " zTravel="

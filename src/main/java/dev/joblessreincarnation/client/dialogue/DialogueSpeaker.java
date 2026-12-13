@@ -16,7 +16,10 @@ enum DialogueSpeaker {
     PAUL("paul", 86f, 0.62f, 8, 37.0f, 1.85f),
     ZENITH("zenith", 88f, 0.56f, 8, 37.0f, 1.70f),
     LILIA("lilia", 88f, 0.56f, 8, 37.0f, 1.70f),
-    SYLPHIETTE("sylphiette", 122f, 0.28f, 8, 44.0f, 0.967f);
+    SYLPHIETTE("sylphiette", 122f, 0.28f, 8, 44.0f, 0.967f),
+    ERIS("eris", 108f, .36f, 8, 42f, 1.21f),
+    GHISLAINE("ghislaine", 80f, .64f, 8, 36f, 1.79f),
+    COMMON("common", 0, 0, 0, 0, 0);
 
     private final ResourceLocation emblem;
     private final ResourceLocation optionMark;
@@ -55,6 +58,9 @@ enum DialogueSpeaker {
             case ZENITH -> actor instanceof FamilyResidentEntity r && r.member() == FamilyResidentEntity.Member.ZENITH;
             case LILIA -> actor instanceof FamilyResidentEntity r && r.member() == FamilyResidentEntity.Member.LILIA;
             case SYLPHIETTE -> actor instanceof SylphietteEntity;
+            case ERIS -> actor instanceof dev.joblessreincarnation.roa.RoaActor a && a.isEris();
+            case GHISLAINE -> actor instanceof dev.joblessreincarnation.roa.RoaActor a && !a.isEris();
+            case COMMON -> false;
         };
     }
 
@@ -68,6 +74,14 @@ enum DialogueSpeaker {
             };
         }
         if (actor instanceof SylphietteEntity) return SYLPHIETTE;
+        if (actor instanceof dev.joblessreincarnation.roa.RoaActor a) return a.isEris() ? ERIS : GHISLAINE;
+        if (actor instanceof dev.joblessreincarnation.npc.TownsfolkEntity) return COMMON;
+        if (payload.speaker().getContents() instanceof TranslatableContents name) {
+            if (name.getKey().equals("entity.jobless_reincarnation.carriage_driver")
+                    || name.getKey().equals("entity.jobless_reincarnation.carriage")) return COMMON;
+            if (name.getKey().equals("entity.jobless_reincarnation.eris_boreas")) return ERIS;
+            if (name.getKey().equals("entity.jobless_reincarnation.ghislaine_dedoldia")) return GHISLAINE;
+        }
         if (payload.mode() == NpcDialoguePayload.Mode.TALK && payload.npcId() >= 0) return null;
         if (payload.speaker().getContents() instanceof TranslatableContents tc) {
             String key = tc.getKey();

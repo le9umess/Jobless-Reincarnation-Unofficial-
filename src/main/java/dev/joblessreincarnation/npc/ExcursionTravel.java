@@ -2048,6 +2048,9 @@ public final class ExcursionTravel {
                         s.horseWalk.reset();
                     }
                     d.horseStep = 0;
+                    // Reclaiming the walk disables vanilla's grazing timer. Clear an existing
+                    // eating pose too, or the horse can stay immobile throughout the correction.
+                    h.setEating(false);
                     if (ExcursionFeet.ticking(h)) takeStep(s,h,s.horseWalk,0,false);
                 } else {
                     d.horseHome = false;

@@ -3,6 +3,7 @@ package dev.joblessreincarnation.diary;
 import com.mojang.authlib.GameProfile;
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.advancement.StoryAdvancements;
+import dev.joblessreincarnation.encounter.PaulDuelProgress;
 import dev.joblessreincarnation.naming.NamingChoice;
 import dev.joblessreincarnation.naming.PlayerNaming;
 import dev.joblessreincarnation.network.DiarySnapshotPayload;
@@ -11,11 +12,13 @@ import dev.joblessreincarnation.npc.GraduationExamData;
 import dev.joblessreincarnation.npc.GraduationView;
 import dev.joblessreincarnation.registry.ModAttachments;
 import dev.joblessreincarnation.registry.ModContent;
+import dev.joblessreincarnation.roa.RoaProgress;
 import io.netty.buffer.Unpooled;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -199,6 +202,157 @@ public final class DiaryGameTests {
             StoryAdvancements.onSylphietteFirstLesson(owner);
             owner.login();
             h.assertTrue(owner.ids().contains("sylphiette_first_lesson") && !owner.last().announce(), "Reconnect quietly reconciles all existing facts");
+        }
+        h.succeed();
+    }
+
+    private static DiaryFacts roaFacts(RoaProgress progress) {
+        var earned = EnumSet.noneOf(DiaryFacts.Fact.class);
+        DiaryFacts.addRoaFacts(earned, progress);
+        return new DiaryFacts(earned, Set.of());
+    }
+
+    private static void checkRouteHint(GameTestHelper h, RoaProgress progress, boolean ready, boolean aboard, String expected) {
+        var table = DiaryNodes.current(h.getLevel().getServer().getResourceManager());
+        var earned = EnumSet.of(DiaryFacts.Fact.PAUL_DUEL, DiaryFacts.Fact.GRADUATION);
+        DiaryFacts.addRoaFacts(earned, progress);
+        var base = Set.of(DiaryFacts.When.ALWAYS, DiaryFacts.When.GRADUATED);
+        var now = new DiaryFacts(earned, DiaryFacts.journeyAdvice(base, progress, true, ready, aboard));
+        var history = table.remember(DiaryHistory.EMPTY, now);
+        var snapshot = table.view(history, now);
+        h.assertTrue(table.remember(history, now) == history, "Route hints cannot add duplicate memories");
+        if (expected.isEmpty()) {
+            h.assertTrue(snapshot.advice().isEmpty(), "No unrelated tasks while riding or waiting to board");
+        } else {
+            h.assertValueEqual(snapshot.advice().orElseThrow(),
+                    new DiarySnapshotPayload.Advice(snapshot.pages().getLast().id(), HINT + expected), "Route advice for " + progress.stage());
+        }
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void theJourneySuggestsOnlyTheReadersNextAction(GameTestHelper h) {
+        var trip = UUID.randomUUID();
+        var invited = RoaProgress.EMPTY;
+        checkRouteHint(h, invited, false, false, "roa_prepare");
+        checkRouteHint(h, invited.visit(), true, false, "roa_paul");
+        checkRouteHint(h, invited.depart(), true, false, "");
+        var coach = invited.depart().board(new RoaProgress.Ride(trip, RoaProgress.Line.ESCORT));
+        checkRouteHint(h, coach, true, false, "");
+        checkRouteHint(h, coach, true, true, "roa_letter");
+        checkRouteHint(h, coach.interrupt(trip), true, false, "roa_retry");
+        checkRouteHint(h, coach.visit().interrupt(trip), true, false, "roa_retry");
+        var moving = coach.readLetter(trip);
+        checkRouteHint(h, moving, true, true, "");
+        checkRouteHint(h, moving.interrupt(trip), true, false, "roa_retry");
+        checkRouteHint(h, moving.visit().interrupt(trip), true, false, "roa_retry_city");
+        var gate = moving.arrive(trip);
+        checkRouteHint(h, gate, true, false, "roa_gate");
+        checkRouteHint(h, gate.admit(), true, false, "roa_meet");
+        var challenge = gate.admit().challenge();
+        checkRouteHint(h, challenge, true, false, "roa_magic");
+        checkRouteHint(h, challenge.showMagic(), true, false, "roa_accept");
+        var tutor = challenge.showMagic().appoint();
+        checkRouteHint(h, tutor, true, false, "roa_lesson");
+        checkRouteHint(h, tutor.finish(1), true, false, "after_graduation");
+        checkRouteHint(h, tutor.board(new RoaProgress.Ride(trip, RoaProgress.Line.TO_BUENA)), true, false, "");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aVisitIsNotAnInvitationAndTheExamKeepsPriority(GameTestHelper h) {
+        var old = Set.of(DiaryFacts.When.ALWAYS, DiaryFacts.When.PRACTICE);
+        h.assertValueEqual(DiaryFacts.journeyAdvice(old, RoaProgress.EMPTY.visit(), false, true, false), old,
+                "Neither a visit nor a book entry is a victory receipt");
+        for (var when : List.of(DiaryFacts.When.BOOKED, DiaryFacts.When.BEFORE_DAWN, DiaryFacts.When.AT_GATE,
+                DiaryFacts.When.DEPART, DiaryFacts.When.DEMONSTRATING, DiaryFacts.When.EXAMINING,
+                DiaryFacts.When.GIFT_PENDING, DiaryFacts.When.TEACHER_RETURNING)) {
+            var exam = Set.of(DiaryFacts.When.ALWAYS, when);
+            h.assertValueEqual(DiaryFacts.journeyAdvice(exam, RoaProgress.EMPTY, true, true, false), exam, "Preserve " + when);
+        }
+        try (var legacy = new Reader(h)) {
+            legacy.setData(ModAttachments.PAUL_DUEL_PROGRESS, new PaulDuelProgress(true));
+            legacy.login();
+            h.assertFalse(legacy.last().advice().map(a -> a.textKey().startsWith(HINT + "roa_")).orElse(false),
+                    "No invitation in a world without an admitted city");
+            h.assertFalse(legacy.hasData(ModAttachments.ROA), "No journey is created by reading");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void visitingRoaFirstKeepsItsPlaceAcrossSaveAndLaterDeparture(GameTestHelper h) {
+        var table = DiaryNodes.current(h.getLevel().getServer().getResourceManager());
+        h.assertTrue(roaFacts(RoaProgress.EMPTY).earned().isEmpty(), "Missing progress earns no page");
+        h.assertValueEqual(roaFacts(RoaProgress.EMPTY.depart()).earned(), Set.of(DiaryFacts.Fact.ROA_DEPARTURE),
+                "Leaving home does not prove arrival");
+        var walk = RoaProgress.EMPTY.visit();
+        var arrival = roaFacts(walk);
+        var visited = table.remember(DiaryHistory.EMPTY, arrival);
+        h.assertValueEqual(visited.memoryIds(), List.of("roa_arrival"), "Walking to the city earns only arrival");
+        h.assertTrue(table.view(visited, arrival).advice().isEmpty(), "Arrival supplies no hint of its own");
+        var saved = DiaryHistory.CODEC.encodeStart(NbtOps.INSTANCE, visited).getOrThrow();
+        var restored = DiaryHistory.CODEC.parse(NbtOps.INSTANCE, saved).getOrThrow();
+        var trip = UUID.randomUUID();
+        var coach = walk.depart().board(new RoaProgress.Ride(trip, RoaProgress.Line.ESCORT));
+        var left = table.remember(restored, roaFacts(coach));
+        h.assertValueEqual(left.memoryIds(), List.of("roa_arrival", "roa_departure"), "The invitation remains possible after visiting");
+        var admitted = coach.readLetter(trip).arrive(trip).admit();
+        h.assertTrue(table.remember(left, roaFacts(admitted)) == left, "Reading the letter and entering the estate do not confer employment");
+        var challenge = admitted.challenge();
+        var shown = challenge.showMagic();
+        h.assertTrue(table.remember(left, roaFacts(challenge)) == left && table.remember(left, roaFacts(shown)) == left,
+                "The challenge and magic demonstration precede the appointment");
+        var tutor = shown.appoint();
+        var hired = table.remember(left, roaFacts(tutor));
+        h.assertValueEqual(hired.memoryIds(), List.of("roa_arrival", "roa_departure", "roa_tutor"), "Appointment alone grants no lesson");
+        var history = table.remember(hired, roaFacts(tutor.finish(1)));
+        h.assertTrue(table.remember(history, roaFacts(tutor.finish(1).finish(2))) == history, "Later lessons do not duplicate the first");
+        h.assertValueEqual(history.memoryIds(), List.of("roa_arrival", "roa_departure", "roa_tutor", "roa_first_lesson"),
+                "A later escort cannot move or repeat the earlier arrival");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void roaPagesPreserveTheOldDiaryAndItsPersonalAdvice(GameTestHelper h) {
+        var table = DiaryNodes.current(h.getLevel().getServer().getResourceManager());
+        var prior = EnumSet.allOf(DiaryFacts.Fact.class);
+        prior.removeAll(Set.of(DiaryFacts.Fact.ROA_DEPARTURE, DiaryFacts.Fact.ROA_ARRIVAL,
+                DiaryFacts.Fact.ROA_TUTOR, DiaryFacts.Fact.ROA_FIRST_LESSON));
+        var old = new DiaryFacts(prior, Set.of(DiaryFacts.When.GRADUATED));
+        var history = table.remember(DiaryHistory.EMPTY, old);
+        var pages = table.view(history, old).pages();
+        h.assertValueEqual(pages.size(), 16, "The previous diary has sixteen pages");
+        var all = new DiaryFacts(EnumSet.allOf(DiaryFacts.Fact.class), old.conditions());
+        var extended = table.remember(history, all);
+        var view = table.view(extended, all);
+        h.assertValueEqual(view.pages().subList(0, 16), pages, "The existing pages keep their order and text");
+        var ids = List.of("roa_departure", "roa_arrival", "roa_tutor", "roa_first_lesson");
+        var expected = ids.stream().map(id -> {
+            String key = "diary.jobless_reincarnation." + id + ".";
+            return new DiarySnapshotPayload.Page(id, key + "title", List.of(key + "line1", key + "line2"));
+        }).toList();
+        h.assertValueEqual(view.pages().subList(16, view.pages().size()), expected, "Simultaneous discoveries use table order");
+        h.assertValueEqual(view.advice().orElseThrow(), new DiarySnapshotPayload.Advice("roa_first_lesson", HINT + "after_graduation"),
+                "Existing graduation advice follows the last page");
+        try (var owner = new Reader(h); var peer = new Reader(h)) {
+            peer.setData(ModAttachments.PAUL_DUEL_PROGRESS, new PaulDuelProgress(true));
+            peer.login();
+            h.assertTrue(peer.ids().contains("paul_duel") && peer.ids().stream().noneMatch(ids::contains),
+                    "A previous duel victory alone grants no Roa memory");
+            h.assertFalse(peer.hasData(ModAttachments.ROA), "Reading an older diary never creates a journey receipt");
+            int before = peer.delivered.size();
+            owner.setData(ModAttachments.DIARY, history);
+            var trip = UUID.randomUUID();
+            var taught = RoaProgress.EMPTY.depart().board(new RoaProgress.Ride(trip, RoaProgress.Line.ESCORT))
+                    .readLetter(trip).arrive(trip).admit().challenge().showMagic().appoint().finish(1);
+            owner.setData(ModAttachments.ROA, taught);
+            owner.login();
+            h.assertValueEqual(owner.last().pages(), view.pages(), "The private snapshot carries all twenty saved pages");
+            h.assertValueEqual(owner.getData(ModAttachments.DIARY).memoryIds(), extended.memoryIds(), "The owner's milestones append once");
+            h.assertFalse(owner.last().announce(), "Restoring a diary is quiet");
+            PlayerDiary.openBook(owner);
+            h.assertTrue(owner.last().openBook() && owner.last().pages().equals(view.pages()), "Both entrances show the same memories");
+            h.assertValueEqual(peer.delivered.size(), before, "A peer never receives the owner's book");
         }
         h.succeed();
     }

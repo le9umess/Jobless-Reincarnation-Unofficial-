@@ -122,6 +122,9 @@ public final class JoblessReincarnationClient {
         event.registerEntityRenderer(ModContent.ZENITH_GREYRAT.get(), FamilyRendering.provider(FamilyResidentEntity.Member.ZENITH));
         event.registerEntityRenderer(ModContent.LILIA_GREYRAT.get(), FamilyRendering.provider(FamilyResidentEntity.Member.LILIA));
         event.registerEntityRenderer(ModContent.SYLPHIETTE.get(), SylphietteRendering::create);
+        event.registerEntityRenderer(ModContent.ROA_COACH.get(), dev.joblessreincarnation.client.roa.coach.RoaCoachRenderer::new);
+        event.registerEntityRenderer(ModContent.ROA_ERIS.get(), dev.joblessreincarnation.client.epic.RoaBaseRenderer::new);
+        event.registerEntityRenderer(ModContent.ROA_GHISLAINE.get(), dev.joblessreincarnation.client.epic.RoaBaseRenderer::new);
         event.registerEntityRenderer(ModContent.TOWNSFOLK.get(), dev.joblessreincarnation.client.npc.TownsfolkRenderer::new);
     }
 

@@ -2,6 +2,8 @@ package dev.joblessreincarnation.registry;
 
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.diary.DiaryItem;
+import dev.joblessreincarnation.roa.RoaActor;
+import dev.joblessreincarnation.roa.coach.RoaCoachEntity;
 import dev.joblessreincarnation.encounter.RastaBearEntity;
 import dev.joblessreincarnation.npc.FamilyResidentEntity;
 import dev.joblessreincarnation.npc.MigurdAmuletItem;
@@ -259,6 +261,19 @@ public final class ModContent {
     // Egg colours from the v002 texture: the cream jacket and the green hair.
     public static final DeferredItem<DeferredSpawnEggItem> SYLPHIETTE_SPAWN_EGG = ITEMS.register("sylphiette_spawn_egg", () ->
             new DeferredSpawnEggItem(SYLPHIETTE, 0xF4ECDC, 0x7CA854, new Item.Properties()));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<RoaCoachEntity>> ROA_COACH = ENTITIES.register("carriage", () ->
+            EntityType.Builder.<RoaCoachEntity>of(RoaCoachEntity::new, MobCategory.MISC)
+                    .sized(2.375F, 2.95F).clientTrackingRange(10).updateInterval(1)
+                    .build(JoblessReincarnation.MOD_ID + ":carriage"));
+    public static final DeferredHolder<EntityType<?>, EntityType<RoaActor>> ROA_ERIS = ENTITIES.register("eris_boreas", () ->
+            EntityType.Builder.<RoaActor>of(RoaActor::new, MobCategory.CREATURE)
+                    .sized(.56F, 1.43F).eyeHeight(1.23F).clientTrackingRange(10).updateInterval(2)
+                    .build(JoblessReincarnation.MOD_ID + ":eris_boreas"));
+    public static final DeferredHolder<EntityType<?>, EntityType<RoaActor>> ROA_GHISLAINE = ENTITIES.register("ghislaine_dedoldia", () ->
+            EntityType.Builder.<RoaActor>of(RoaActor::new, MobCategory.CREATURE)
+                    .sized(.68F, 1.95F).eyeHeight(1.76F).vehicleAttachment(new net.minecraft.world.phys.Vec3(0, .68, 0)).clientTrackingRange(10).updateInterval(2)
+                    .build(JoblessReincarnation.MOD_ID + ":ghislaine_dedoldia"));
 
     // Ordinary passers-by: one type for all four roles, an adult's box (children scale it, see TownsfolkEntity).
     // Placed by structure templates; deliberately no spawn egg.

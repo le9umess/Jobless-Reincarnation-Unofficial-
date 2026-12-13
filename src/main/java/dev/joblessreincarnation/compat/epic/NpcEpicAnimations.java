@@ -24,6 +24,9 @@ public final class NpcEpicAnimations {
         // EF creates its patch from the LivingEntity constructor, before FamilyResidentEntity.member is assigned.
         // Entity.type is already available there and is the stable identity used by registration.
         var type=e.getType();
+        // Reuse the already registered biped motions. A character is identified by its own entity type.
+        if(type==dev.joblessreincarnation.registry.ModContent.ROA_ERIS.get())return Role.ZENITH;
+        if(type==dev.joblessreincarnation.registry.ModContent.ROA_GHISLAINE.get())return Role.PAUL;
         if(type==dev.joblessreincarnation.registry.ModContent.ROXY_TUTOR.get())return Role.ROXY;
         if(type==dev.joblessreincarnation.registry.ModContent.PAUL_GREYRAT.get())return Role.PAUL;
         if(type==dev.joblessreincarnation.registry.ModContent.ZENITH_GREYRAT.get())return Role.ZENITH;
@@ -35,6 +38,11 @@ public final class NpcEpicAnimations {
     public static void register(AnimationBuilder builder) {
         SETS.clear();
         PaulDuelCombat.register(builder);
+        for (String pose : java.util.List.of("eris/roa_first_meeting", "eris/roa_wooden_sword_guard",
+                "ghislaine/roa_instructor_guard", "ghislaine/roa_coach_rest",
+                "ghislaine/roa_coach_offer", "ghislaine/roa_doorway_fit")) {
+            builder.nextAccessor("roa/v002/" + pose, key -> new StaticAnimation(.15F, true, key, Armatures.BIPED));
+        }
         add(builder,Role.ROXY,"roxy",.744F,NpcGestureVisual.Kind.LECTURE,NpcGestureVisual.Kind.GREETING);
         add(builder,Role.PAUL,"paul",.891F,NpcGestureVisual.Kind.GREETING,NpcGestureVisual.Kind.SWORD_DEMO);
         add(builder,Role.ZENITH,"zenith",.749F,NpcGestureVisual.Kind.GREETING);

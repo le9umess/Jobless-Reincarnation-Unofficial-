@@ -1,5 +1,6 @@
 package dev.joblessreincarnation.magic;
 
+import dev.joblessreincarnation.roa.farewell.PaulFarewell;
 import dev.joblessreincarnation.registry.ModContent;
 import dev.joblessreincarnation.training.TrainingTrials;
 import net.minecraft.nbt.CompoundTag;
@@ -116,6 +117,7 @@ public final class WaterBolt extends ThrowableItemProjectile {
 
     @Override
     protected void onHitBlock(BlockHitResult hit) {
+        if (getOwner() instanceof ServerPlayer p && PaulFarewell.active(p)) return;
         super.onHitBlock(hit);
         if (!level().isClientSide && trainingOrigin != null) {
             Vec3 origin = trainingOrigin;
@@ -127,6 +129,9 @@ public final class WaterBolt extends ThrowableItemProjectile {
     /** Only water gets this narrow practice interaction; the prop remains non-projectile-targetable otherwise. */
     @Override
     protected boolean canHitEntity(Entity target) {
+        if (getOwner() instanceof ServerPlayer p && PaulFarewell.active(p))
+            return target instanceof LivingEntity living && dev.joblessreincarnation.encounter.PaulDuel.spellTarget(p, living)
+                    && super.canHitEntity(target);
         if (target instanceof dev.joblessreincarnation.training.PracticeDummyEntity dummy) {
             return getOwner() instanceof ServerPlayer player && player.isAlive() && !player.isRemoved() && !player.isSpectator()
                     && player.level() == level() && dummy.level() == level() && !dummy.isRemoved()
@@ -150,7 +155,7 @@ public final class WaterBolt extends ThrowableItemProjectile {
             boolean accepted = living.hurt(damageSources().thrown(this, caster), getDamage());
             boolean loss = living.getHealth() < health || living.getAbsorptionAmount() < absorption
                     || practiceScore >= 0 && dev.joblessreincarnation.encounter.PaulDuel.score(living) < practiceScore;
-            living.clearFire();
+            if (!(living instanceof ServerPlayer p && PaulFarewell.active(p))) living.clearFire();
             if (accepted && loss) {
                 IcicleWet.splash(living,caster);
                 living.removeEffect(ModContent.SEARING);

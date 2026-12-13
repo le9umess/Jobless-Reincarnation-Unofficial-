@@ -41,7 +41,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 /**
  * An ordinary passer-by in a settlement: one entity type, four roles with two looks each. Not a story character and
  * not a villager, so it never trades, breeds or turns into a zombie villager, and the Buena resident ledger (which
- * accepts only the story classes) never records it. No dialogue and no gestures in this version.
+ * accepts only the story classes) never records it. Roa shopkeepers and travellers can offer a private conversation.
  *
  * <p>It is meant to be written into structure templates. The structure places it once, the chunk saves it, and it
  * never despawns, so reloading never adds another. Its {@value #DATA} compound carries the settlement, role, look and
@@ -114,6 +114,9 @@ public final class TownsfolkEntity extends PathfinderMob {
     }
 
     /** Role and look packed as role * 2 + look: the only thing clients need. */
+    private static final EntityDataAccessor<Boolean> ROA = SynchedEntityData.defineId(TownsfolkEntity.class, EntityDataSerializers.BOOLEAN);
+    public boolean roaResident() { return entityData.get(ROA); }
+
     private static final EntityDataAccessor<Byte> LOOK = SynchedEntityData.defineId(TownsfolkEntity.class, EntityDataSerializers.BYTE);
 
     private String settlement = "";
@@ -152,6 +155,7 @@ public final class TownsfolkEntity extends PathfinderMob {
 
     @Override protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
+        builder.define(ROA, false);
         builder.define(LOOK, pack(Role.MAN, Variant.A));
     }
 
@@ -194,6 +198,7 @@ public final class TownsfolkEntity extends PathfinderMob {
     public void setPlacement(String settlement, @Nullable UUID instance, String slot, int radius) {
         this.settlementInstance = instance;
         this.settlement = settlement == null ? "" : settlement;
+        entityData.set(ROA, "roa".equals(this.settlement));
         this.slot = slot == null ? "" : slot;
         this.homeRadius = radius < 0 ? -1 : Math.min(radius, MAX_HOME_RADIUS);
     }
@@ -234,6 +239,7 @@ public final class TownsfolkEntity extends PathfinderMob {
             }
             if (home == null) anchorWhenStanding();
             guardStray();
+            if (NpcDialogues.hasReader(this)) stopWalking();
             Path path = getNavigation().getPath();
             if (path != null && !pathLoaded(path)) stopWalking();
         }
@@ -322,6 +328,7 @@ public final class TownsfolkEntity extends PathfinderMob {
                     data.getString("role"), data.getString("variant"), role == null ? Role.MAN.id() : role.id(), variant == null ? Variant.A.id() : variant.id());
         setLook(role == null ? Role.MAN : role, variant == null ? Variant.A : variant);
         settlement = data.getString("settlement");
+        entityData.set(ROA, "roa".equals(settlement));
         settlementInstance = data.hasUUID("settlement_instance") ? data.getUUID("settlement_instance") : null;
         slot = data.getString("slot");
         homeRadius = data.contains("home_radius", Tag.TAG_ANY_NUMERIC) ? Math.max(0, Math.min(data.getInt("home_radius"), MAX_HOME_RADIUS)) : -1;
@@ -454,7 +461,7 @@ public final class TownsfolkEntity extends PathfinderMob {
         StrollGoal() { setFlags(EnumSet.of(Flag.MOVE)); }
 
         @Override public boolean canUse() {
-            if (home == null || isPassenger() || !insideHome(position(), 0.5)) return false;
+            if (home == null || isPassenger() || NpcDialogues.hasReader(TownsfolkEntity.this) || !insideHome(position(), 0.5)) return false;
             long now = level().getGameTime();
             if (now < nextStroll) return false;
             nextStroll = now + STROLL_PAUSE + getRandom().nextInt(STROLL_PAUSE_SPREAD);

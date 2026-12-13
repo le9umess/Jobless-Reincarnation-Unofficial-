@@ -1,5 +1,6 @@
 package dev.joblessreincarnation.magic;
 
+import dev.joblessreincarnation.roa.farewell.PaulFarewell;
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.encounter.PaulDuel;
 import dev.joblessreincarnation.training.PracticeDummyEntity;
@@ -89,7 +90,7 @@ public final class IcicleFields {
         s.affected.clear();s.affected.addAll(next);s.cues.entrySet().removeIf(e->e.getKey().isRemoved()||e.getKey().level()!=level||now-e.getValue()>40);
         if(s.fields.isEmpty()&&s.novas.isEmpty()&&s.affected.isEmpty())LEVELS.remove(level);
     }
-    private static boolean allowed(ServerPlayer p,BlockPos pos){return p.mayBuild()&&p.level().mayInteract(p,pos)&&p.mayUseItemAt(pos,Direction.UP,p.getMainHandItem());}
+    private static boolean allowed(ServerPlayer p,BlockPos pos){return !PaulFarewell.active(p)&&p.mayBuild()&&p.level().mayInteract(p,pos)&&p.mayUseItemAt(pos,Direction.UP,p.getMainHandItem());}
     /** Protected/flowing/waterlogged cells are simply skipped; they never get replaced by an ice-shaped solid. */
     static int freezeWater(IcicleFieldEntity f){
         var level=(ServerLevel)f.level();var owner=f.owner();if(owner==null||level.dimensionType().ultraWarm()||level.captureBlockSnapshots||level.restoringBlockSnapshots)return 0;
@@ -140,7 +141,10 @@ public final class IcicleFields {
         var s=LEVELS.get(level);if(s!=null)s.novas.entrySet().removeIf(e->touches(f,e.getKey()));
     }
     /** Called at a real, accepted fire impact, never just because a fire projectile existed nearby. */
-    public static void heatAt(ServerLevel level,Vec3 point,Entity caster){var s=LEVELS.get(level);if(s==null||caster==null)return;for(var f:new ArrayList<>(s.fields))if(f.owner()!=null&&Math.abs(point.y-f.getY())<=2&&new Vec3(point.x,f.getY(),point.z).distanceToSqr(f.position())<=IcicleFieldEntity.RADIUS*IcicleFieldEntity.RADIUS&&IcicleGround.visible(level,point.add(0,.1,0),f.position().add(0,.3,0),f))heat(f);}
+    public static void heatAt(ServerLevel level,Vec3 point,Entity caster){
+        var s=LEVELS.get(level);
+        if(s==null||caster==null||caster instanceof ServerPlayer p&&PaulFarewell.active(p))return;
+        for(var f:new ArrayList<>(s.fields))if(f.owner()!=null&&!PaulFarewell.active(f.owner())&&Math.abs(point.y-f.getY())<=2&&new Vec3(point.x,f.getY(),point.z).distanceToSqr(f.position())<=IcicleFieldEntity.RADIUS*IcicleFieldEntity.RADIUS&&IcicleGround.visible(level,point.add(0,.1,0),f.position().add(0,.3,0),f))heat(f);}
     private static void leave(EntityLeaveLevelEvent event){if(!(event.getLevel() instanceof ServerLevel level))return;if(event.getEntity() instanceof ServerPlayer owner)endOwner(owner);var s=LEVELS.get(level);if(event.getEntity() instanceof LivingEntity e){clear(e);IcicleWet.dry(e);if(s!=null){s.affected.remove(e);s.novas.remove(e);s.cues.remove(e);}}if(s!=null&&event.getEntity() instanceof IcicleFieldEntity f)s.fields.remove(f);}
     private static void unload(LevelEvent.Unload e){if(e.getLevel() instanceof ServerLevel l)removeLevel(l);}
     private static void stopped(ServerStoppedEvent e){for(var l:new ArrayList<>(LEVELS.keySet()))if(l.getServer()==e.getServer())removeLevel(l);}

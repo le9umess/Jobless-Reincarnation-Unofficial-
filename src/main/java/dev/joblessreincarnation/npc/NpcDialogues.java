@@ -13,6 +13,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.Entity;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -32,21 +33,22 @@ public final class NpcDialogues {
 
     private static final class Session {
         final UUID id = UUID.randomUUID();
-        final Mob speaker;
+        final Entity speaker;
+        @Nullable Component name;
         @Nullable Invitation invitation;
         @Nullable BooleanSupplier available;
         List<Option> options = List.of();
         long revision, expires;
 
-        Session(Mob speaker) { this.speaker = speaker; }
+        Session(Entity speaker) { this.speaker = speaker; }
     }
 
-    static void begin(ServerPlayer player, Mob speaker) {
+    static void begin(ServerPlayer player, Entity speaker) {
         close(player);
         OPEN.put(player, new Session(speaker));
     }
 
-    static boolean hasReader(Mob speaker) {
+    public static boolean hasReader(Mob speaker) {
         return OPEN.values().stream().anyMatch(s -> s.speaker == speaker && s.revision > 0);
     }
 
@@ -70,11 +72,11 @@ public final class NpcDialogues {
         return null;
     }
 
-    public static void say(ServerPlayer p, Mob speaker, Component line, Option... options) {
+    public static void say(ServerPlayer p, Entity speaker, Component line, Option... options) {
         show(p, speaker, List.of(line), options);
     }
 
-    public static void show(ServerPlayer p, Mob speaker, List<Component> pages, Option... choices) {
+    public static void show(ServerPlayer p, Entity speaker, List<Component> pages, Option... choices) {
         present(p, speaker, null, null, pages, choices);
     }
 
@@ -82,7 +84,7 @@ public final class NpcDialogues {
         present(p, speaker, invitation, available, List.of(line), choices);
     }
 
-    private static void present(ServerPlayer p, Mob speaker, @Nullable Invitation invitation, @Nullable BooleanSupplier available,
+    private static void present(ServerPlayer p, Entity speaker, @Nullable Invitation invitation, @Nullable BooleanSupplier available,
                                 List<Component> pages, Option... choices) {
         if (!validSpeaker(p, speaker)) return;
         Session s = OPEN.get(p);
@@ -95,6 +97,25 @@ public final class NpcDialogues {
         s.options = List.of(choices);
         s.expires = p.serverLevel().getGameTime() + READ_TICKS;
         packet(p, s, Mode.TALK, pages, s.options.stream().map(Option::label).toList());
+    }
+
+    /** A roadside stop has no speaking entity. Keep its position and permission test on the server. */
+    public static void atStop(ServerPlayer p, BooleanSupplier available, Component line, Option... options) {
+        if (!available.getAsBoolean() || !validSpeaker(p, p)) return;
+        begin(p, p);
+        OPEN.get(p).name = Component.translatable("entity.jobless_reincarnation.carriage_driver");
+        present(p, p, null, available, List.of(line), options);
+    }
+
+    /** Notices that must outlive a departing vehicle use the source-free narration strip. */
+    public static void travelNotice(ServerPlayer p, Component name, Component... pages) {
+        PacketDistributor.sendToPlayer(p, new NpcDialoguePayload(Mode.NARRATION, UUID.randomUUID(), 0,
+                p.level().dimension().location(), -1, new UUID(0,0), name, List.of(pages), List.of()));
+    }
+
+    public static boolean reading(ServerPlayer p) {
+        Session s = OPEN.get(p);
+        return s != null && s.revision > 0 && valid(p, s);
     }
 
     public static void answer(ServerPlayer p, NpcDialogueChoicePayload answer) {
@@ -118,9 +139,11 @@ public final class NpcDialogues {
     }
 
     private static void packet(ServerPlayer p, Session s, Mode mode, List<Component> pages, List<Component> choices) {
-        Mob speaker = s.speaker;
+        Entity speaker = s.speaker;
         PacketDistributor.sendToPlayer(p, new NpcDialoguePayload(mode, s.id, ++s.revision,
-                speaker.level().dimension().location(), speaker.getId(), speaker.getUUID(), speaker.getName(), pages, choices));
+                speaker.level().dimension().location(), speaker.getId(), speaker.getUUID(),
+                s.name != null ? s.name : speaker instanceof dev.joblessreincarnation.roa.coach.RoaCoachEntity
+                        ? Component.translatable("entity.jobless_reincarnation.carriage_driver") : speaker.getName(), pages, choices));
     }
 
     private static void close(ServerPlayer p) {
@@ -128,14 +151,14 @@ public final class NpcDialogues {
         if (s != null && s.revision > 0) packet(p, s, Mode.CLOSE, List.of(), List.of());
     }
 
-    static boolean validSpeaker(ServerPlayer p, Mob npc) {
+    public static boolean validSpeaker(ServerPlayer p, Entity npc) {
         return npc.level() instanceof ServerLevel level && level.getServer().isSameThread()
                 && npc.isAlive() && !npc.isRemoved() && level.getEntity(npc.getUUID()) == npc
                 && p.level() == level && p.isAlive() && !p.isRemoved() && !p.isSpectator()
                 && level.getEntity(p.getUUID()) == p && p.canInteractWithEntity(npc, 0.0) && p.hasLineOfSight(npc);
     }
 
-    static void narrate(ServerPlayer p, Mob speaker, List<Component> pages) {
+    public static void narrate(ServerPlayer p, Entity speaker, List<Component> pages) {
         PacketDistributor.sendToPlayer(p, new NpcDialoguePayload(Mode.NARRATION, UUID.randomUUID(), 0,
                 p.level().dimension().location(), speaker.getId(), speaker.getUUID(), speaker.getName(), pages, List.of()));
     }

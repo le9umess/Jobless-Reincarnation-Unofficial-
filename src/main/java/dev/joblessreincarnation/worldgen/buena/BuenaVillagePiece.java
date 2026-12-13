@@ -2,6 +2,8 @@ package dev.joblessreincarnation.worldgen.buena;
 
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.worldgen.ModStructures;
+import dev.joblessreincarnation.worldgen.roa.RoaEnvironmentData;
+import dev.joblessreincarnation.worldgen.roa.RoaTerrain;
 import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;
@@ -152,6 +154,13 @@ public final class BuenaVillagePiece extends StructurePiece {
         if(success)BuenaChunkMarks.mark(chunk,village,receipt);
     }
     private boolean placeTemplate(WorldGenLevel level,BoundingBox clip,RandomSource random,BuenaVillagePlan reservation){
+        if (tree) {
+            var roa = RoaEnvironmentData.active(level.getLevel().getChunkSource().randomState());
+            // Every piece of a tree crossing the exit makes the same decision, even after a restart.
+            if (roa != null && village.equals(roa.villageId()) && RoaTerrain.of(roa).intersectsVillageExit(getBoundingBox())) {
+                return true;
+            }
+        }
         // Each invocation owns its settings; distant chunks must not race on a shared mutable bounding box.
         var settings=new StructurePlaceSettings().setRotation(rotation).setIgnoreEntities(true).setKnownShape(true).setBoundingBox(clip)
                 .addProcessor(tree?BlockIgnoreProcessor.STRUCTURE_AND_AIR:BlockIgnoreProcessor.STRUCTURE_BLOCK);

@@ -11,6 +11,10 @@ import dev.joblessreincarnation.npc.GraduationView;
 import dev.joblessreincarnation.npc.IcicleLesson;
 import dev.joblessreincarnation.npc.TutorGuidance;
 import dev.joblessreincarnation.registry.ModAttachments;
+import dev.joblessreincarnation.registry.ModContent;
+import dev.joblessreincarnation.roa.RoaProgress;
+import dev.joblessreincarnation.roa.RoaStory;
+import dev.joblessreincarnation.roa.coach.RoaCoachEntity;
 import dev.joblessreincarnation.worldgen.buena.BuenaVillageData;
 import java.util.EnumSet;
 import java.util.Locale;
@@ -28,7 +32,8 @@ record DiaryFacts(Set<Fact> earned, Set<When> conditions) {
         MEET_SYLPHIETTE(StoryAdvancements.MEET_SYLPHIETTE), SYLPHIETTE_FIRST_LESSON(StoryAdvancements.SYLPHIETTE_FIRST_LESSON),
         PAUL_DUEL(StoryAdvancements.PAUL_DUEL), MIRE_SLOW(StoryAdvancements.MIRE_SLOW), WATER_SHIELD_BLOCK(StoryAdvancements.WATER_SHIELD_BLOCK),
         WATER_COURSE, FIRE_COURSE, ICICLE_COURSE, EXAM_INVITATION, EXAM_MEETING, EXAM_DEMONSTRATION,
-        GRADUATION(StoryAdvancements.CUMULONIMBUS);
+        GRADUATION(StoryAdvancements.CUMULONIMBUS),
+        ROA_DEPARTURE, ROA_ARRIVAL, ROA_TUTOR, ROA_FIRST_LESSON;
 
         final ResourceLocation advancement;
         Fact() { this(null); }
@@ -38,7 +43,8 @@ record DiaryFacts(Set<Fact> earned, Set<When> conditions) {
 
     enum When {
         ALWAYS, VILLAGE_HOME, COURTYARD_LESSON, TREE_VISIT, PRACTICE, EXAM_READY, INVITED, BOOKED, BEFORE_DAWN,
-        AT_GATE, REBOOK, DEPART, DEMONSTRATING, EXAMINING, TEACHER_RETURNING, GIFT_PENDING, GRADUATED
+        AT_GATE, REBOOK, DEPART, DEMONSTRATING, EXAMINING, TEACHER_RETURNING, GIFT_PENDING, GRADUATED,
+        ROA_PAUL, ROA_PREPARE, ROA_LETTER, ROA_RETRY, ROA_RETRY_CITY, ROA_GATE, ROA_MEET, ROA_MAGIC, ROA_ACCEPT, ROA_LESSON
     }
 
     DiaryFacts {
@@ -61,11 +67,15 @@ record DiaryFacts(Set<Fact> earned, Set<When> conditions) {
         // These older receipts describe the very same event as their later advancement.
         if (player.hasData(ModAttachments.SWORD_TRAINING) && player.getData(ModAttachments.SWORD_TRAINING).recognized())
             facts.add(Fact.FIRST_SWORD_LESSON);
-        if (player.hasData(ModAttachments.PAUL_DUEL_PROGRESS) && player.getData(ModAttachments.PAUL_DUEL_PROGRESS).won())
-            facts.add(Fact.PAUL_DUEL);
-        if (!facts.contains(Fact.FIRST_SPELL)) {
+        boolean won = player.hasData(ModAttachments.PAUL_DUEL_PROGRESS) && player.getData(ModAttachments.PAUL_DUEL_PROGRESS).won();
+        if (won) facts.add(Fact.PAUL_DUEL);
+        var progress = RoaStory.read(player);
+        boolean preparing = won && !progress.departed();
+        boolean knowsSpell = false;
+        if (preparing || !facts.contains(Fact.FIRST_SPELL)) {
             for (var spell : SpellCatalog.values()) if (spell.knows(player)) {
                 facts.add(Fact.FIRST_SPELL);
+                knowsSpell = true;
                 break;
             }
         }
@@ -84,6 +94,8 @@ record DiaryFacts(Set<Fact> earned, Set<When> conditions) {
             if (calendar.passed(id)) facts.add(Fact.GRADUATION);
         }
 
+        addRoaFacts(facts, progress);
+
         var plan = player.level().dimension() == Level.OVERWORLD ? GraduationJourney.villagePlan(world) : null;
         boolean village = plan != null && world.getWorldBorder().isWithinBounds(plan.centre());
         var villageData = village ? BuenaVillageData.get(world) : null;
@@ -97,7 +109,47 @@ record DiaryFacts(Set<Fact> earned, Set<When> conditions) {
                 default -> false;
             };
         }
-        return new DiaryFacts(facts, suggestions(facts, exam, village, teacher));
+        var current = suggestions(facts, exam, village, teacher);
+        if ((won || progress.departed() || progress.ride().isPresent()) && RoaStory.world(player.serverLevel()) != null) {
+            boolean aboard = player.getVehicle() instanceof RoaCoachEntity coach
+                    && progress.ride().filter(r -> r.line() == RoaProgress.Line.ESCORT && coach.matches(player, r.id())).isPresent();
+            boolean ready = preparing && knowsSpell && player.getInventory().countItem(ModContent.TRAINING_STAFF.get()) > 0;
+            current = journeyAdvice(current, progress, won, ready, aboard);
+        }
+        return new DiaryFacts(facts, current);
+    }
+
+    // Only the current reader's live route may replace ordinary advice. Keep appointments and field lessons visible.
+    static Set<When> journeyAdvice(Set<When> current, RoaProgress progress, boolean won, boolean ready, boolean aboard) {
+        for (var condition : current) {
+            switch (condition) {
+                case BOOKED, BEFORE_DAWN, AT_GATE, DEPART, DEMONSTRATING, EXAMINING, TEACHER_RETURNING, GIFT_PENDING -> {
+                    return current;
+                }
+                default -> {}
+            }
+        }
+        if (progress.needsEscortRetry()) return Set.of(progress.canResumeAtRoa() ? When.ROA_RETRY_CITY : When.ROA_RETRY);
+        if (progress.ride().isPresent()) {
+            return aboard && progress.stage() == RoaProgress.Stage.AWAKE ? Set.of(When.ROA_LETTER) : Set.of();
+        }
+        return switch (progress.stage()) {
+            case HOME -> won ? Set.of(ready ? When.ROA_PAUL : When.ROA_PREPARE) : current;
+            case AWAKE, LETTER_READ -> Set.of();
+            case AT_ESTATE -> Set.of(When.ROA_GATE);
+            case ADMITTED -> Set.of(When.ROA_MEET);
+            case CHALLENGE -> Set.of(When.ROA_MAGIC);
+            case SHOWN -> Set.of(When.ROA_ACCEPT);
+            case TUTOR -> progress.lessonStarted() ? current : Set.of(When.ROA_LESSON);
+        };
+    }
+
+    // A player may visit Roa independently before speaking to Paul.
+    static void addRoaFacts(Set<Fact> facts, RoaProgress progress) {
+        if (progress.departed()) facts.add(Fact.ROA_DEPARTURE);
+        if (progress.visited()) facts.add(Fact.ROA_ARRIVAL);
+        if (progress.tutor()) facts.add(Fact.ROA_TUTOR);
+        if (progress.lessonStarted()) facts.add(Fact.ROA_FIRST_LESSON);
     }
 
     static Set<When> suggestions(Set<Fact> facts, GraduationView exam, boolean village, boolean teacher) {

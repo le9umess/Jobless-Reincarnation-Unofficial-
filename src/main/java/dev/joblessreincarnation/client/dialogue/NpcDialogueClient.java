@@ -68,9 +68,10 @@ public final class NpcDialogueClient {
             case NARRATION -> narration.offer(mc, message, now);
             case CLOSE -> receivedClose(message);
             case TALK -> {
-                if (closed.contains(message.sessionId())) return;
+                if (closed.contains(message.sessionId())) { decline(message); return; }
                 if (active != null && !active.remote && message.sessionId().equals(active.turn.message().sessionId())) {
                     if (!withinReach(active.turn.message())) {
+                        decline(message);
                         finish(false, false);
                         return;
                     }
@@ -82,6 +83,7 @@ public final class NpcDialogueClient {
                 }
                 if (!withinReach(message)) {
                     if (pending != null && message.sessionId().equals(pending.sessionId())) pending = null;
+                    decline(message);
                     retire(message.sessionId());
                     return;
                 }
@@ -95,6 +97,13 @@ public final class NpcDialogueClient {
                 retryAt = now;
             }
         }
+    }
+
+    // Tracking the other passenger can lag behind a jump. Release the matching server turn
+    // immediately, or an invisible pending conversation can freeze the carriage for five minutes.
+    private static void decline(NpcDialoguePayload turn) {
+        if (currentOwner()) PacketDistributor.sendToServer(new NpcDialogueChoicePayload(
+                turn.sessionId(), turn.revision(), NpcDialogueChoicePayload.CLOSE));
     }
 
     private static void receivedClose(NpcDialoguePayload message) {
@@ -120,6 +129,10 @@ public final class NpcDialogueClient {
     }
 
     private static boolean withinReach(NpcDialoguePayload message) {
+        // A ticketed passenger can also speak to a driver baked into the carriage model.
+        if (owner != null && owner.getVehicle() instanceof dev.joblessreincarnation.roa.coach.RoaCoachEntity coach
+                && coach.getId() == message.npcId() && coach.getUUID().equals(message.npcUuid())
+                && coach.level() == world && coach.isAlive()) return true;
         var npc = speakerEntity(message);
         return npc != null && owner != null && owner.canInteractWithEntity(npc, 0);
     }
@@ -135,6 +148,7 @@ public final class NpcDialogueClient {
         }
         if (pending != null) {
             if (closed.contains(pending.sessionId()) || now >= pendingUntil || !withinReach(pending)) {
+                decline(pending);
                 retire(pending.sessionId());
                 pending = null;
             } else if (active == null && mc.screen == null && mc.getOverlay() == null && now >= retryAt) {

@@ -1,0 +1,295 @@
+{
+  "format": 1,
+  "city": "roa",
+  "layout_version": 1,
+  "source_signature": "2e6a5cd51291e3b77026474f86033962ae1fa73231dad983c3a5223fb81222fe",
+  "coordinates": "city_origin + feet; x east z south; y 4 at authored ground",
+  "slots": [
+    {
+      "tile": "city/r2_c0",
+      "slot": "coach_01",
+      "feet": [
+        40,
+        4,
+        105
+      ],
+      "yaw": 90,
+      "role": "guard_traveler",
+      "variant": "a",
+      "home_radius": 1
+    },
+    {
+      "tile": "city/r2_c0",
+      "slot": "coach_02",
+      "feet": [
+        24,
+        4,
+        92
+      ],
+      "yaw": 180,
+      "role": "guard_traveler",
+      "variant": "b",
+      "home_radius": 0
+    },
+    {
+      "tile": "city/r2_c1",
+      "slot": "coach_03",
+      "feet": [
+        53,
+        4,
+        103
+      ],
+      "yaw": 180,
+      "role": "man",
+      "variant": "b",
+      "home_radius": 1
+    },
+    {
+      "tile": "city/r2_c0",
+      "slot": "coach_04",
+      "feet": [
+        35,
+        4,
+        105
+      ],
+      "yaw": -90,
+      "role": "woman",
+      "variant": "a",
+      "home_radius": 1
+    },
+    {
+      "tile": "city/r2_c0",
+      "slot": "gear_01",
+      "feet": [
+        36,
+        4,
+        76
+      ],
+      "yaw": 0,
+      "role": "man",
+      "variant": "a",
+      "home_radius": 1
+    },
+    {
+      "tile": "city/r2_c1",
+      "slot": "gear_02",
+      "feet": [
+        47,
+        4,
+        79
+      ],
+      "yaw": 90,
+      "role": "woman",
+      "variant": "b",
+      "home_radius": 1
+    },
+    {
+      "tile": "city/r2_c1",
+      "slot": "gear_03",
+      "feet": [
+        62,
+        4,
+        78
+      ],
+      "yaw": 0,
+      "role": "man",
+      "variant": "b",
+      "home_radius": 1
+    },
+    {
+      "tile": "city/r2_c1",
+      "slot": "gear_04",
+      "feet": [
+        70,
+        4,
+        79
+      ],
+      "yaw": 180,
+      "role": "woman",
+      "variant": "a",
+      "home_radius": 1
+    },
+    {
+      "tile": "city/r2_c1",
+      "slot": "street_01",
+      "feet": [
+        71,
+        4,
+        100
+      ],
+      "yaw": 90,
+      "role": "child",
+      "variant": "a",
+      "home_radius": 1
+    },
+    {
+      "tile": "city/r2_c1",
+      "slot": "street_02",
+      "feet": [
+        81,
+        4,
+        106
+      ],
+      "yaw": -90,
+      "role": "man",
+      "variant": "a",
+      "home_radius": 1
+    },
+    {
+      "tile": "city/r2_c1",
+      "slot": "street_03",
+      "feet": [
+        87,
+        4,
+        104
+      ],
+      "yaw": 0,
+      "role": "woman",
+      "variant": "b",
+      "home_radius": 1
+    },
+    {
+      "tile": "city/r3_c2",
+      "slot": "street_04",
+      "feet": [
+        94,
+        4,
+        115
+      ],
+      "yaw": 90,
+      "role": "child",
+      "variant": "b",
+      "home_radius": 1
+    },
+    {
+      "tile": "city/r1_c2",
+      "slot": "square_01",
+      "feet": [
+        111,
+        4,
+        69
+      ],
+      "yaw": 0,
+      "role": "woman",
+      "variant": "a",
+      "home_radius": 1
+    },
+    {
+      "tile": "city/r1_c2",
+      "slot": "square_02",
+      "feet": [
+        120,
+        4,
+        69
+      ],
+      "yaw": 90,
+      "role": "child",
+      "variant": "a",
+      "home_radius": 1
+    },
+    {
+      "tile": "city/r1_c3",
+      "slot": "square_03",
+      "feet": [
+        137,
+        4,
+        68
+      ],
+      "yaw": 180,
+      "role": "man",
+      "variant": "b",
+      "home_radius": 1
+    },
+    {
+      "tile": "city/r2_c3",
+      "slot": "square_04",
+      "feet": [
+        141,
+        4,
+        81
+      ],
+      "yaw": 90,
+      "role": "guard_traveler",
+      "variant": "b",
+      "home_radius": 0
+    },
+    {
+      "tile": "city/r2_c2",
+      "slot": "square_05",
+      "feet": [
+        121,
+        4,
+        84
+      ],
+      "yaw": 180,
+      "role": "woman",
+      "variant": "b",
+      "home_radius": 1
+    },
+    {
+      "tile": "city/r3_c2",
+      "slot": "south_01",
+      "feet": [
+        110,
+        4,
+        115
+      ],
+      "yaw": 180,
+      "role": "man",
+      "variant": "a",
+      "home_radius": 1
+    },
+    {
+      "tile": "city/r3_c2",
+      "slot": "south_02",
+      "feet": [
+        124,
+        4,
+        115
+      ],
+      "yaw": 90,
+      "role": "woman",
+      "variant": "a",
+      "home_radius": 1
+    },
+    {
+      "tile": "city/r2_c2",
+      "slot": "mansion_01",
+      "feet": [
+        96,
+        4,
+        73
+      ],
+      "yaw": 0,
+      "role": "guard_traveler",
+      "variant": "b",
+      "home_radius": 0
+    },
+    {
+      "tile": "city/r3_c2",
+      "slot": "south_04",
+      "feet": [
+        127,
+        4,
+        121
+      ],
+      "yaw": 180,
+      "role": "child",
+      "variant": "b",
+      "home_radius": 1
+    },
+    {
+      "tile": "city/r3_c3",
+      "slot": "south_05",
+      "feet": [
+        136,
+        4,
+        112
+      ],
+      "yaw": 90,
+      "role": "man",
+      "variant": "b",
+      "home_radius": 1
+    }
+  ]
+}

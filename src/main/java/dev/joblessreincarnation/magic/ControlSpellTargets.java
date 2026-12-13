@@ -21,7 +21,8 @@ final class ControlSpellTargets {
         if (target instanceof FamilyResidentEntity resident)
             return PaulDuel.spellTarget(caster, resident);
         if (target instanceof RoxyTutorEntity || target instanceof SylphietteEntity
-                || target instanceof dev.joblessreincarnation.npc.CaravaggioEntity) return false;
+                || target instanceof dev.joblessreincarnation.npc.CaravaggioEntity
+                || target instanceof dev.joblessreincarnation.roa.RoaActor) return false;
         if (target instanceof Player player)
             return !player.getAbilities().invulnerable && !player.isInvulnerable()
                     && PaulDuel.forPlayer(player) == null && caster.serverLevel().getServer().isPvpAllowed()

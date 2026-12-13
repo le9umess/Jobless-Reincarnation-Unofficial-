@@ -8,7 +8,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 public final class ModNetworking {
-    private static final String PROTOCOL_VERSION = "41";
+    private static final String PROTOCOL_VERSION = "42";
 
     public static void register(RegisterPayloadHandlersEvent event) {
         // PayloadRegistrar defaults to the logical main thread.
@@ -22,6 +22,11 @@ public final class ModNetworking {
         // 41 adds the private absence notice, diary snapshots and field storm visuals.
         var registrar = event.registrar(PROTOCOL_VERSION);
         var teaser = event.registrar(PROTOCOL_VERSION);
+        // 42 adds a passenger's request to open their own carriage conversation.
+        registrar.playToServer(CoachUsePayload.TYPE, CoachUsePayload.STREAM_CODEC, (payload, context) -> {
+            if (context.player() instanceof ServerPlayer p)
+                dev.joblessreincarnation.roa.RoaTravel.passengerUse(p, payload.coach());
+        });
         DiaryNetworking.register(teaser);
         FieldStormNetworking.register(teaser);
         GraduationRecallPayload.register(registrar);
