@@ -34,7 +34,12 @@ final class DialogueTurn {
     void remember(NpcDialoguePayload displayed, int page) {
         if (message != displayed || page < 0 || page >= message.pages().size() || readPages.get(page)) return;
         readPages.set(page);
-        add(message.speaker(), message.pages().get(page));
+        Component line = message.pages().get(page);
+        if (NarrationPages.isNarration(message, line)) {
+            history.add(line);
+        } else {
+            add(message.speaker(), line);
+        }
     }
 
     boolean choose(NpcDialoguePayload displayed, int choice, Component player) {

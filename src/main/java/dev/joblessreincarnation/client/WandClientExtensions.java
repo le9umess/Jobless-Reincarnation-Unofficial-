@@ -2,7 +2,8 @@ package dev.joblessreincarnation.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import dev.joblessreincarnation.registry.ModContent;
+import dev.joblessreincarnation.client.omen.OmenGestureClient;
+import dev.joblessreincarnation.magic.TrainingStaffItem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
@@ -16,6 +17,7 @@ import net.neoforged.fml.common.asm.enumextension.EnumProxy;
 import net.neoforged.neoforge.client.IArmPoseTransformer;
 import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /** Presentation only: casting state continues to come from ordinary item use. */
 public final class WandClientExtensions implements IClientItemExtensions {
@@ -24,8 +26,13 @@ public final class WandClientExtensions implements IClientItemExtensions {
             ItemStack itemInHand, float partialTick, float equipProcess, float swingProcess) {
         if (arm != player.getMainArm() || !isCastingWand(player, itemInHand)) return false;
 
+        applyRaiseTransform(poseStack, player, arm, partialTick, equipProcess, raiseProgress(player, partialTick));
+        return true;
+    }
+
+    public static void applyRaiseTransform(PoseStack poseStack, LocalPlayer player, HumanoidArm arm,
+                                           float partialTick, float equipProcess, float raise) {
         int side = arm == HumanoidArm.RIGHT ? 1 : -1;
-        float raise = raiseProgress(player, partialTick);
         float breathing = Mth.sin((player.tickCount + partialTick) * 0.08F) * 0.003F * raise;
 
         // Start at vanilla's equipped-hand position. The model's display transform
@@ -36,7 +43,26 @@ public final class WandClientExtensions implements IClientItemExtensions {
         poseStack.mulPose(Axis.XP.rotationDegrees(-60.0F * raise));
         poseStack.mulPose(Axis.YP.rotationDegrees(side * 8.0F * raise));
         poseStack.mulPose(Axis.ZP.rotationDegrees(side * 24.0F * raise));
-        return true;
+    }
+
+    /** Aqua Heartia A, main hand only. Reuse the same raise curve and wrist as the item renderer. */
+    @Nullable
+    static Vector3f aquaCastTip(LocalPlayer player, float partialTick) {
+        if (!isCastingWand(player, player.getMainHandItem()) || OmenGestureClient.isActive(player)) return null;
+        HumanoidArm arm = player.getMainArm();
+        float side = arm == HumanoidArm.RIGHT ? 1.0F : -1.0F;
+        float lift = raiseProgress(player, partialTick);
+        PoseStack wrist = new PoseStack();
+        applyRaiseTransform(wrist, player, arm, partialTick, 0.0F, lift);
+        // Match the two first-person transforms of aqua_heartia.json, including left mirroring.
+        wrist.translate(side * 3.98F / 16.0F, .88F / 16.0F, -3.055F / 16.0F);
+        wrist.mulPose(Axis.XP.rotationDegrees(-25.0F));
+        wrist.mulPose(Axis.YP.rotationDegrees(side * 91.0F));
+        wrist.mulPose(Axis.ZP.rotationDegrees(side * 11.0F));
+        // Blue stone ends at model Y26.3. Lead a little as the rod points into the screen,
+        // so a forming orb clears the foreground stone instead of being buried in it.
+        float y = (26.3F + 2.2F * lift - 8.0F) * (.49F / 16.0F);
+        return wrist.last().pose().transformPosition(new Vector3f(0.0F, y, 0.0F));
     }
 
     @Override
@@ -49,9 +75,9 @@ public final class WandClientExtensions implements IClientItemExtensions {
     private static boolean isCastingWand(LivingEntity entity, ItemStack stack) {
         return entity.isAlive() && entity.isUsingItem() && entity.getUseItemRemainingTicks() > 0
                 && entity.getUsedItemHand() == InteractionHand.MAIN_HAND
-                && stack.is(ModContent.TRAINING_STAFF.get())
-                && entity.getUseItem().is(ModContent.TRAINING_STAFF.get())
-                && entity.getMainHandItem().is(ModContent.TRAINING_STAFF.get());
+                && TrainingStaffItem.isWand(stack)
+                && ItemStack.isSameItem(stack, entity.getUseItem())
+                && ItemStack.isSameItem(stack, entity.getMainHandItem());
     }
 
     private static float raiseProgress(LivingEntity entity, float partialTick) {
@@ -71,7 +97,8 @@ public final class WandClientExtensions implements IClientItemExtensions {
             ModelPart castingArm = arm == HumanoidArm.RIGHT ? model.rightArm : model.leftArm;
             int side = arm == HumanoidArm.RIGHT ? 1 : -1;
             float partialTick = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
-            float raise = raiseProgress(entity, partialTick);
+            float raise = OmenGestureClient.isActive(entity)
+                    ? OmenGestureClient.lift(entity, partialTick) : raiseProgress(entity, partialTick);
             float pitch = model.head.xRot - Mth.HALF_PI + 0.08F;
             // HumanoidModel adds its crouch offset after the custom pose callback.
             if (model.crouching) pitch -= 0.4F;

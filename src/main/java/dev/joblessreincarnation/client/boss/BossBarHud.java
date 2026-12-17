@@ -139,8 +139,11 @@ public final class BossBarHud {
             return new Layout(top, (from + to) / 2, fill, x0, top + 4, bx, top + 1, fill + 2, bx + fill + 2 + 4, 0, 0, 0,
                     0, false, List.of(), 0, MINIMAL_HEIGHT, true, Language.getInstance().getVisualOrder(view.name()));
         }
-        boolean titled = compact < 2;
-        int plateHeight = titled ? PLATE_H : PLATE_H_UNTITLED;
+        // Practice meters have no subtitle. Give their single row a one-pixel inset
+        // above and below the letters, without changing compact layouts for titled bosses.
+        boolean hasTitle = !view.title().getString().isBlank();
+        boolean titled = compact < 2 && hasTitle;
+        int plateHeight = titled ? PLATE_H : PLATE_H_UNTITLED + (hasTitle ? 0 : 2);
         // Past the frame: the tip, the gems, and the seal when there is one.
         int right = (view.sealable() ? 28 : 14) + 11 * (phases - 1);
         int fill = Mth.clamp(Math.min(FILL, longest - 29 - right), MIN_FILL, FILL);
@@ -259,7 +262,8 @@ public final class BossBarHud {
         }
         rivet(g, px - 3, top + mid);
         rivet(g, px + pw + 2, top + mid);
-        g.drawString(font, view.name(), at.cx - font.width(view.name()) / 2, top + 2, 0xFF000000 | NAME, true);
+        int nameY = at.titled ? top + 2 : top + (h - font.lineHeight) / 2;
+        g.drawString(font, view.name(), at.cx - font.width(view.name()) / 2, nameY, 0xFF000000 | NAME, true);
         if (!at.titled) return;
         line(g, px + 6, px + pw - 7, top + 11, alpha(BRASS, 0.55F));
         put(g, at.cx, top + 11, LIT);

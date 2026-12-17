@@ -1,6 +1,7 @@
 package dev.joblessreincarnation.npc;
 
 import dev.joblessreincarnation.JoblessReincarnation;
+import dev.joblessreincarnation.roa.RoaRampartNavigation;
 import java.util.EnumSet;
 import java.util.Locale;
 import java.util.UUID;
@@ -146,6 +147,10 @@ public final class TownsfolkEntity extends PathfinderMob {
         }
     }
 
+    @Override protected GroundPathNavigation createNavigation(Level level) {
+        return RoaRampartNavigation.create(this, level);
+    }
+
     public static AttributeSupplier.Builder attributes() {
         return Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 20.0)
@@ -280,6 +285,7 @@ public final class TownsfolkEntity extends PathfinderMob {
 
     private boolean legalStandingPlace() {
         AABB box = getBoundingBox();
+        if (getNavigation() instanceof RoaRampartNavigation nav && nav.blocks(box)) return false;
         if (!level().getWorldBorder().isWithinBounds(box) || !NpcLoadedChunks.ready(level(), box.inflate(0.1))
                 || !level().noCollision(this, box)) return false;
         return level().getBlockCollisions(this, box.move(0.0, -0.05, 0.0)).iterator().hasNext();
@@ -292,6 +298,7 @@ public final class TownsfolkEntity extends PathfinderMob {
         strayTicks = 0;
         Vec3 target = Vec3.atBottomCenterOf(home);
         AABB box = getDimensions(getPose()).makeBoundingBox(target);
+        if (getNavigation() instanceof RoaRampartNavigation nav && nav.blocks(box)) return;
         if (!NpcLoadedChunks.ready(level(), box.inflate(0.1)) || !level().noCollision(this, box)) return;
         stopWalking();
         moveTo(target.x, target.y, target.z, getYRot(), getXRot());

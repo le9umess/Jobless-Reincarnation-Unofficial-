@@ -37,6 +37,8 @@ public final class NpcRegistration {
             event.put(ModContent.ZENITH_GREYRAT.get(), FamilyResidentEntity.attributes().build());
             event.put(ModContent.LILIA_GREYRAT.get(), FamilyResidentEntity.attributes().build());
             event.put(ModContent.SYLPHIETTE.get(), SylphietteEntity.attributes().build());
+            event.put(ModContent.PHILIP_BOREAS.get(), dev.joblessreincarnation.roa.RoaActor.attributes().build());
+            event.put(ModContent.SAUROS_BOREAS.get(), dev.joblessreincarnation.roa.RoaActor.attributes().build());
             event.put(ModContent.ROA_ERIS.get(), dev.joblessreincarnation.roa.RoaActor.attributes().build());
             event.put(ModContent.ROA_GHISLAINE.get(), dev.joblessreincarnation.roa.RoaActor.attributes().build());
             event.put(ModContent.TOWNSFOLK.get(), TownsfolkEntity.attributes().build());

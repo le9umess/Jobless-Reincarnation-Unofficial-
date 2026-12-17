@@ -1,8 +1,8 @@
 package dev.joblessreincarnation.client;
 
 import dev.joblessreincarnation.magic.CastingData;
+import dev.joblessreincarnation.magic.TrainingStaffItem;
 import dev.joblessreincarnation.network.GraduationRecallSlots;
-import dev.joblessreincarnation.registry.ModContent;
 import java.util.Objects;
 import java.util.UUID;
 import net.minecraft.Util;
@@ -53,7 +53,7 @@ public final class SpellRecall {
             boolean trialBoundary = session != null || next != null;
             if (trialBoundary) {
                 // Vanilla may still be holding use across END, a new trial, respawn or a dimension change.
-                if (player.isUsingItem() && player.getUseItem().is(ModContent.TRAINING_STAFF.get())) player.stopUsingItem();
+                if (player.isUsingItem() && TrainingStaffItem.isWand(player.getUseItem())) player.stopUsingItem();
                 StaffInput.requireUseRelease();
             }
             if (owner != null || next != null) discardPress(trialBoundary);
@@ -128,7 +128,7 @@ public final class SpellRecall {
 
     /** Vanilla has handled this tick's use key: a chant running while the bar was open may have just been released. */
     static void afterTick(LocalPlayer player) {
-        boolean now = player.isUsingItem() && player.getUseItem().is(ModContent.TRAINING_STAFF.get());
+        boolean now = player.isUsingItem() && TrainingStaffItem.isWand(player.getUseItem());
         if (open && chanting && !now) chantEnded = true;
         chanting = now;
     }
@@ -227,7 +227,7 @@ public final class SpellRecall {
     private static void chosen(LocalPlayer player, boolean sent) {
         if (!sent) return;
         acted = true;
-        if (player.isUsingItem() && player.getUseItem().is(ModContent.TRAINING_STAFF.get())) {
+        if (player.isUsingItem() && TrainingStaffItem.isWand(player.getUseItem())) {
             answerEndsChant = true;
             chosenFrom = RecallSelectionRequests.selected(player);
         }
@@ -237,7 +237,7 @@ public final class SpellRecall {
         if (!answerEndsChant || RecallSelectionRequests.pending()) return;
         answerEndsChant = false;
         if (!RecallSelectionRequests.selected(player).equals(chosenFrom)) {
-            if (player.isUsingItem() && player.getUseItem().is(ModContent.TRAINING_STAFF.get())) player.stopUsingItem();
+            if (player.isUsingItem() && TrainingStaffItem.isWand(player.getUseItem())) player.stopUsingItem();
             StaffInput.requireUseRelease();
         }
         chosenFrom = null;

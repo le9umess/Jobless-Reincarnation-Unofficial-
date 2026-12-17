@@ -28,7 +28,7 @@ public final class HealingSpell {
         return canBeginCast(player, SpellPayment.NORMAL);
     }
     private static boolean canBeginCast(ServerPlayer player, SpellPayment mode) {
-        if (!player.isAlive() || player.isSpectator() || !player.getMainHandItem().is(ModContent.TRAINING_STAFF.get())) return false;
+        if (!player.isAlive() || player.isSpectator() || !SpellCasting.canUseWand(player, player.getMainHandItem())) return false;
         if (!isLearned(player)) {
             player.displayClientMessage(Component.translatable("message.jobless_reincarnation.healing.learn_first"), true);
             return false;
@@ -62,7 +62,7 @@ public final class HealingSpell {
         ManaGrowth.onSpellPaid(player, payment);
         // Set both cooldowns before invoking an external healing hook; recursive casts cannot spend again.
         player.syncData(ModAttachments.MANA);
-        player.getCooldowns().addCooldown(ModContent.TRAINING_STAFF.get(), cooldown);
+        TrainingStaffItem.cooldown(player, cooldown);
         target.heal(MagicConfig.HEALING_AMOUNT.get().floatValue());
         // A hook may reduce or cancel recovery, but cannot unrelease the already paid spell.
         if (!creative && mode == SpellPayment.NORMAL) {

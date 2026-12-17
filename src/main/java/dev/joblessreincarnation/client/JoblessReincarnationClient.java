@@ -34,6 +34,7 @@ public final class JoblessReincarnationClient {
         modEventBus.addListener(dev.joblessreincarnation.client.hud.BrassHudPack::reloadListener);
         NeoForge.EVENT_BUS.addListener(dev.joblessreincarnation.client.hud.BrassHudPack::finishFirstSelection);
         dev.joblessreincarnation.client.epic.EpicV01Client.install();
+        dev.joblessreincarnation.client.omen.OmenGestureEpicModel.install();
         dev.joblessreincarnation.client.epic.EpicNpcRemodelClient.install();
         dev.joblessreincarnation.client.aura.AuraLayer.install();
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(dev.joblessreincarnation.client.aura.AuraBlade::onRenderHand);
@@ -123,12 +124,17 @@ public final class JoblessReincarnationClient {
         event.registerEntityRenderer(ModContent.LILIA_GREYRAT.get(), FamilyRendering.provider(FamilyResidentEntity.Member.LILIA));
         event.registerEntityRenderer(ModContent.SYLPHIETTE.get(), SylphietteRendering::create);
         event.registerEntityRenderer(ModContent.ROA_COACH.get(), dev.joblessreincarnation.client.roa.coach.RoaCoachRenderer::new);
-        event.registerEntityRenderer(ModContent.ROA_ERIS.get(), dev.joblessreincarnation.client.epic.RoaBaseRenderer::new);
-        event.registerEntityRenderer(ModContent.ROA_GHISLAINE.get(), dev.joblessreincarnation.client.epic.RoaBaseRenderer::new);
+        event.registerEntityRenderer(ModContent.ROA_ERIS.get(), dev.joblessreincarnation.client.epic.RoaBaseRenderer::actor);
+        event.registerEntityRenderer(ModContent.ROA_GHISLAINE.get(), dev.joblessreincarnation.client.epic.RoaBaseRenderer::actor);
+        event.registerEntityRenderer(ModContent.PHILIP_BOREAS.get(), dev.joblessreincarnation.client.epic.RoaBaseRenderer::host);
+        event.registerEntityRenderer(ModContent.SAUROS_BOREAS.get(), dev.joblessreincarnation.client.epic.RoaBaseRenderer::host);
         event.registerEntityRenderer(ModContent.TOWNSFOLK.get(), dev.joblessreincarnation.client.npc.TownsfolkRenderer::new);
     }
 
     private void registerHud(RegisterGuiLayersEvent event) {
+        NpcDialogueClient.reserveNarrationSpace(event);
+        event.registerAboveAll(ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "roa_years"),
+                dev.joblessreincarnation.client.omen.RoaYearsClient::render);
         event.registerAboveAll(ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "npc_narration"), NpcDialogueClient::renderNarration);
         event.registerAboveAll(ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "graduation_chant"), GraduationChantHud::render);
         event.registerBelow(net.neoforged.neoforge.client.gui.VanillaGuiLayers.CAMERA_OVERLAYS, ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "icicle_cold"), IcicleColdOverlay::render);
@@ -143,7 +149,7 @@ public final class JoblessReincarnationClient {
     }
 
     private void registerItemExtensions(RegisterClientExtensionsEvent event) {
-        event.registerItem(new WandClientExtensions(), ModContent.TRAINING_STAFF.get());
+        event.registerItem(new WandClientExtensions(), ModContent.TRAINING_STAFF.get(), ModContent.AQUA_HEARTIA.get());
         var reading = new TomeReading();
         for (var spell : dev.joblessreincarnation.magic.SpellCatalog.values()) if(spell.tomeItem()!=null) event.registerItem(reading, spell.tomeItem());
     }

@@ -21,7 +21,8 @@ public final class FireFocusEffects {
     public static void onUseTick(ServerPlayer caster, int usedTicks) {
         if (usedTicks < 0 || !SpellCasting.validActive(caster) || caster.isShiftKeyDown()
                 || SpellCatalog.active(caster) != SpellCatalog.FIRE_BALL || !FireMagic.isLearned(caster)) return;
-        int chant = FireMagic.chantTicks(caster);
+        int chant = SpellCasting.chantTicks(caster, SpellCatalog.FIRE_BALL, caster.getUseItem(),
+                caster.getData(ModAttachments.CASTING).overcasting());
         // Vanilla decrements remaining use time after this callback. Match the ready state at the end of this tick.
         int completedTicks = usedTicks + 1;
         if (completedTicks != chant && usedTicks % INTERVAL_TICKS != 0) return;

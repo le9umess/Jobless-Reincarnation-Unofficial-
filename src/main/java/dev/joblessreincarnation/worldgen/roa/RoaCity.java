@@ -27,10 +27,10 @@ public final class RoaCity {
                     if (chunk.isOutsideBuildHeight(origin.getY()) || chunk.isOutsideBuildHeight(origin.getY() + 47)) {
                         throw new IllegalStateException("City exceeds build height");
                     }
-                    var layout = RoaCityLayout.get(world.getLevel().getServer().getResourceManager());
+                    var layout = RoaCityLayout.get(world.getLevel().getServer().getResourceManager(), environment);
                     if (layout.isEmpty()) {
                         recordAssembly(chunk, environment, false);
-                        JoblessReincarnation.LOGGER.warn("Permanently skipping Roa layout and residents in {}: invalid v1 resources", at);
+                        JoblessReincarnation.LOGGER.warn("Permanently skipping Roa layout and residents in {}: invalid city revision {}", at, environment.cityTemplateRevision());
                         return;
                     }
                     if (!layout.get().place(world, chunk, origin, x, z)) return;
@@ -51,6 +51,7 @@ public final class RoaCity {
         var receipt = new CompoundTag();
         receipt.putInt("format", 1);
         receipt.putInt("layout", environment.layoutVersion());
+        receipt.putInt(RoaEnvironment.TEMPLATE_REVISION, environment.cityTemplateRevision());
         receipt.putLong("world_seed", environment.worldSeed());
         receipt.putUUID("village", environment.villageId());
         receipt.putLong("region", environment.landmarks().fingerprint());
@@ -66,6 +67,7 @@ public final class RoaCity {
         if (!generating(chunk) || !chunk.hasData(ModAttachments.ROA_CHUNK)) return false;
         CompoundTag receipt = chunk.getData(ModAttachments.ROA_CHUNK);
         return receipt.getInt("format") == 1 && receipt.getInt("layout") == environment.layoutVersion()
+                && environment.matchesRevision(receipt)
                 && receipt.hasUUID("village") && receipt.getUUID("village").equals(environment.villageId())
                 && matchesLong(receipt, "world_seed", environment.worldSeed())
                 && matchesLong(receipt, "region", environment.landmarks().fingerprint())

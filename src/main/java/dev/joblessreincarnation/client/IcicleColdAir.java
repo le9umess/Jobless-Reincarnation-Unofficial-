@@ -1,7 +1,7 @@
 package dev.joblessreincarnation.client;
 
 import dev.joblessreincarnation.magic.IcicleFieldEntity;
-import dev.joblessreincarnation.registry.ModContent;
+import dev.joblessreincarnation.magic.TrainingStaffItem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.ParticleStatus;
 import net.minecraft.core.BlockPos;
@@ -51,7 +51,7 @@ public final class IcicleColdAir {
         }
         int every = setting == ParticleStatus.ALL ? 2 : setting == ParticleStatus.DECREASED ? 4 : 0;
         if (!forming || every == 0 || field.tickCount % every != 0 || !(level.getEntity(field.sourceId()) instanceof LivingEntity caster)) return;
-        boolean staff = caster instanceof Player player ? player.getMainHandItem().is(ModContent.TRAINING_STAFF.get()) : field.demonstration();
+        boolean staff = caster instanceof Player player ? TrainingStaffItem.isWand(player.getMainHandItem()) : field.demonstration();
         if (!staff) return;
         // The staff tip, roughly: in front of the chest, a little to the side of the main hand.
         // The side the staff is drawn on, as this client draws the caster: Epic Fight's own model (whenever Epic Fight

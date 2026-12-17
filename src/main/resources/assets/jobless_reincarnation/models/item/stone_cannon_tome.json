@@ -6,7 +6,8 @@
 		"cover": "jobless_reincarnation:item/stone_cannon_tome_cover",
 		"paper": "block/quartz_block_side",
 		"trim": "block/stripped_dark_oak_log",
-		"mark": "jobless_reincarnation:item/stone_cannon_tome_mark"
+		"mark": "jobless_reincarnation:item/stone_cannon_tome_mark",
+		"stamp": "jobless_reincarnation:item/stone_cannon_tome_stamp"
 	},
 	"elements": [
 		{
@@ -178,6 +179,14 @@
 				"west": {"uv": [4.95, 7.85, 5.2, 8.1], "texture": "#mark"},
 				"up": {"uv": [9.6, 4.95, 10.6, 5.2], "texture": "#mark"},
 				"down": {"uv": [9.6, 4.95, 10.6, 5.2], "texture": "#mark"}
+			}
+		},
+		{
+			"name": "front_stamp",
+			"from": [7.04, 9.675, 5.16],
+			"to": [8.96, 11.595, 5.17],
+			"faces": {
+				"north": {"uv": [3, 3, 13, 13], "texture": "#stamp"}
 			}
 		}
 	],

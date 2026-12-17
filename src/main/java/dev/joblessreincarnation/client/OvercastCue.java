@@ -2,8 +2,8 @@ package dev.joblessreincarnation.client;
 
 import dev.joblessreincarnation.magic.ManaDepletion;
 import dev.joblessreincarnation.magic.SpellCatalog;
+import dev.joblessreincarnation.magic.TrainingStaffItem;
 import dev.joblessreincarnation.registry.ModAttachments;
-import dev.joblessreincarnation.registry.ModContent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -15,7 +15,7 @@ final class OvercastCue {
 
     /** @return this chant is confirmed: letting go now overdraws */
     static boolean confirmed(LocalPlayer player) {
-        if (!player.isUsingItem() || !player.getUseItem().is(ModContent.TRAINING_STAFF.get()) || !player.hasData(ModAttachments.CASTING)
+        if (!player.isUsingItem() || !TrainingStaffItem.isWand(player.getUseItem()) || !player.hasData(ModAttachments.CASTING)
                 || !player.getData(ModAttachments.CASTING).overcasting()) return false;
         SpellCatalog active = SpellCatalog.active(player);
         return active != null && player.getTicksUsingItem() >= ManaDepletion.confirmTicks(player, active);

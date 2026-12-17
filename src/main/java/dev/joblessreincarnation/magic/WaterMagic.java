@@ -36,7 +36,7 @@ public final class WaterMagic {
     }
 
     private static boolean canCast(ServerPlayer player, int cost, SpellPayment mode) {
-        if (!player.isAlive() || player.isSpectator() || !player.getMainHandItem().is(ModContent.TRAINING_STAFF.get())
+        if (!player.isAlive() || player.isSpectator() || !SpellCasting.canUseWand(player, player.getMainHandItem())
                 || RELEASING.get().contains(player.getUUID())) return false;
         if (!isLearned(player)) {
             player.displayClientMessage(Component.translatable("message.jobless_reincarnation.learn_first"), true);
@@ -86,7 +86,7 @@ public final class WaterMagic {
                 return false;
             }
             if (!player.isAlive() || player.isSpectator() || player.serverLevel() != level
-                    || player.getMainHandItem() != wand || !wand.is(ModContent.TRAINING_STAFF.get()) || !isLearned(player)
+                    || player.getMainHandItem() != wand || !SpellCasting.canUseWand(player, wand) || !isLearned(player)
                     || player.getAbilities().instabuild != creative
                     || player.getCooldowns().isOnCooldown(ModContent.TRAINING_STAFF.get())) {
                 bolt.discard();
@@ -103,7 +103,7 @@ public final class WaterMagic {
             }
             ManaGrowth.onSpellPaid(player, payment);
             player.syncData(ModAttachments.MANA);
-            player.getCooldowns().addCooldown(ModContent.TRAINING_STAFF.get(), cooldown);
+            TrainingStaffItem.cooldown(player, cooldown);
             if (!creative && mode == SpellPayment.NORMAL) {
                 MagicKnowledge knowledge = player.getData(ModAttachments.KNOWLEDGE);
                 SpellTraining.Stage previousStage = SpellTraining.stage(knowledge.practiceCount(SPELL));

@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import dev.joblessreincarnation.JoblessReincarnation;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -20,7 +21,8 @@ import net.minecraft.world.level.chunk.ProtoChunk;
 
 /** Version-one city and approach. A reload supplies a new pack manager and starts a fresh cache. */
 final class RoaCityLayout {
-    private static final Map<ResourceManager, Optional<RoaCityLayout>> CACHE = new WeakHashMap<>();
+    private static final Map<ResourceManager, Map<Integer, Optional<RoaCityLayout>>> CACHE = new WeakHashMap<>();
+    private static final Set<String> WEST_GATE_TILES = Set.of("city/r2_c0", "city/r3_c0", "city/r1_c3");
     private static final Set<String> OUTER = Set.of(
             "xc0_zm1", "xc0_zp0", "xc1_zm1", "xc1_zp0", "xc1_zp1", "xc2_zm1", "xc2_zp0",
             "xc3_zm1", "xc3_zp0", "xm1_zc0", "xm1_zc1", "xm1_zc2", "xm1_zm1", "xm1_zp0",
@@ -32,18 +34,21 @@ final class RoaCityLayout {
         this.tiles = List.copyOf(tiles);
     }
 
-    static synchronized Optional<RoaCityLayout> get(ResourceManager resources) {
-        return CACHE.computeIfAbsent(resources, manager -> {
-            try {
-                return Optional.of(read(manager));
-            } catch (IOException | RuntimeException invalid) {
-                JoblessReincarnation.LOGGER.error("Skipping Roa placement because its v1 layout could not be read", invalid);
-                return Optional.empty();
-            }
-        });
+    static synchronized Optional<RoaCityLayout> get(ResourceManager resources, RoaEnvironment environment) {
+        // Never substitute an older slice if a new resource is broken. Other worlds on
+        // the same resource manager must remain free to load their own layout.
+        return CACHE.computeIfAbsent(resources, unused -> new HashMap<>())
+                .computeIfAbsent(environment.cityTemplateRevision(), revision -> {
+                    try {
+                        return Optional.of(read(resources, environment.westGateUpgrade()));
+                    } catch (IOException | RuntimeException invalid) {
+                        JoblessReincarnation.LOGGER.error("Skipping Roa placement for unreadable city revision {}", revision, invalid);
+                        return Optional.empty();
+                    }
+                });
     }
 
-    private static RoaCityLayout read(ResourceManager resources) throws IOException {
+    private static RoaCityLayout read(ResourceManager resources, boolean westGate) throws IOException {
         JsonArray entries;
         try (var reader = resources.openAsReader(resource("roa/v1/layout.json"))) {
             var json = JsonParser.parseReader(reader).getAsJsonObject();
@@ -61,7 +66,8 @@ final class RoaCityLayout {
             var offset = vector(row.getAsJsonArray("offset"));
             var size = vector(row.getAsJsonArray("size"));
             if (!ids.add(id) || !validBounds(id, offset, size)) throw new IOException("Invalid Roa tile " + id);
-            var path = resource("structure/roa/v1/" + id + ".nbt");
+            String directory = westGate && WEST_GATE_TILES.contains(id) ? "west_060" : "v1";
+            var path = resource("structure/roa/" + directory + "/" + id + ".nbt");
             try (var input = resources.open(path)) {
                 tiles.add(RoaCityTile.read(input, offset, size, id.startsWith("city/")));
             } catch (IOException | RuntimeException invalid) {

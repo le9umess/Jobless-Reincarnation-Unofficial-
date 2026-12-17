@@ -1,9 +1,9 @@
 package dev.joblessreincarnation.client;
 
+import dev.joblessreincarnation.magic.SpellCasting;
 import dev.joblessreincarnation.magic.SpellCatalog;
 import dev.joblessreincarnation.network.DismissPayload;
 import dev.joblessreincarnation.network.DismissStatusPayload;
-import dev.joblessreincarnation.registry.ModContent;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -37,7 +37,7 @@ public final class DismissInputState {
         var player = minecraft.player;
         return player != null && player.isAlive() && !player.isSpectator() && player.getAbilities().mayBuild
                 && minecraft.screen == null && minecraft.getOverlay() == null && !minecraft.isPaused() && minecraft.isWindowActive()
-                && player.getMainHandItem().is(ModContent.TRAINING_STAFF.get())
+                && SpellCasting.canUseWand(player, player.getMainHandItem())
                 && SpellCatalog.EARTH_WALL.id().equals(RecallSelectionRequests.selected(player)) && SpellCatalog.EARTH_WALL.knows(player);
     }
     private static boolean sameContext(Minecraft minecraft) {

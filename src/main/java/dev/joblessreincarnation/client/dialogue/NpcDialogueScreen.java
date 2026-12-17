@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.joblessreincarnation.client.HudConfig;
 import dev.joblessreincarnation.client.dialogue.DialogueVisuals.Control;
+import dev.joblessreincarnation.client.dialogue.DialogueVisuals.OptionRange;
 import dev.joblessreincarnation.client.dialogue.DialogueVisuals.Panel;
 import dev.joblessreincarnation.network.NpcDialoguePayload;
 import java.util.List;
@@ -95,6 +96,14 @@ public final class NpcDialogueScreen extends Screen {
     private boolean hasMenu() { return lastPage() && !layout.choices.isEmpty() && answer < 0; }
     private boolean menuReady() { return !log && hasMenu() && reader.acceptsAdvance(); }
 
+    /** True when the currently displayed page is pure narration rather than spoken character dialogue. */
+    private boolean currentPagePlain() {
+        if (layout == null || log || answer >= 0) return false;
+        int source = current().source();
+        if (source < 0 || source >= message.pages().size()) return false;
+        return NarrationPages.isNarration(message, message.pages().get(source));
+    }
+
     private void update(long now) {
         if (language != Language.getInstance()) reflow();
         long elapsed = Math.max(0, now - lastUpdate);
@@ -173,7 +182,7 @@ public final class NpcDialogueScreen extends Screen {
 
     // The portrait layer precedes the crosshair, hotbar, health and offhand slots even when the window narrows.
     void renderPortraits(GuiGraphics graphics) {
-        if (layout == null || minecraft.options.hideGui) return;
+        if (layout == null || log || minecraft.options.hideGui || currentPagePlain()) return;
         long now = Util.getMillis();
         var actor = NpcDialogueClient.speakerEntity(message);
         var speaker = DialogueSpeaker.resolve(actor, message);
@@ -187,16 +196,20 @@ public final class NpcDialogueScreen extends Screen {
         update(now);
         if (minecraft.options.hideGui) return;
         Panel p = panel(now);
+        boolean plain = currentPagePlain();
         var speaker = DialogueSpeaker.resolve(NpcDialogueClient.speakerEntity(message), message);
         Component name = log ? Control.LOG.label : answer >= 0 && minecraft.player != null
-                ? minecraft.player.getDisplayName() : message.speaker();
+                ? minecraft.player.getDisplayName() : plain ? Component.empty() : message.speaker();
+        OptionRange optionRange = !log && hasMenu() && reader.complete()
+                ? OptionRange.of(layout.menu.first(), layout.menu.end(), layout.choices.size(), DialogueMenu.VISIBLE)
+                : null;
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         g.setColor(1, 1, 1, opacity(now));
         // During the short slide-in, the bottom of the plate enters from behind the status rows.
         g.enableScissor(0, 0, width, Math.max(hudBottom, 8 + p.height()));
         try {
-            DialogueVisuals.plate(g, font, p, name, !log && answer < 0 ? speaker : null);
+            DialogueVisuals.plate(g, font, p, name, !log && answer < 0 && !plain ? speaker : null, optionRange);
             int x = p.x() + DialogueLayout.MARGIN, y = p.y() + DialogueLayout.BODY_TOP;
             if (log) {
                 drawLog(g, p, x, y);
@@ -209,7 +222,7 @@ public final class NpcDialogueScreen extends Screen {
                     available -= line.glyphs();
                     y += DialogueLayout.LINE;
                 }
-                if (hasMenu() && reader.complete()) drawMenu(g, p, x, y, speaker);
+                if (hasMenu() && reader.complete()) drawMenu(g, p, x, y, plain ? null : speaker);
                 else if (reader.complete() && !hasMenu()) DialogueVisuals.arrow(g, p, lastPage(), now);
                 reader.drawn();
             }

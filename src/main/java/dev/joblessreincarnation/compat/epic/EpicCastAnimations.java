@@ -60,6 +60,7 @@ public final class EpicCastAnimations {
             READING = builder.nextAccessor("reading/player_hold", key -> upper(true, key));
             // Append the presentation assets after the established networked animation IDs.
             GraduationEpicClips.register(builder);
+            NpcEpicAnimations.registerBoreas(builder);
         });
     }
     private static StaticAnimation upper(boolean repeat,AnimationAccessor<StaticAnimation> accessor) {

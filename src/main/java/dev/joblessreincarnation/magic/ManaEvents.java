@@ -1,7 +1,6 @@
 package dev.joblessreincarnation.magic;
 
 import dev.joblessreincarnation.registry.ModAttachments;
-import dev.joblessreincarnation.registry.ModContent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
@@ -10,7 +9,7 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 public final class ManaEvents {
     public static void onUseStart(LivingEntityUseItemEvent.Start event) {
-        if (event.getEntity() instanceof ServerPlayer player && event.getItem().is(ModContent.TRAINING_STAFF.get())) {
+        if (event.getEntity() instanceof ServerPlayer player && TrainingStaffItem.isWand(event.getItem())) {
             if (event.getHand() != InteractionHand.MAIN_HAND || !SpellCasting.begin(player, event.getItem())) {
                 event.setCanceled(true);
             }
@@ -59,7 +58,7 @@ public final class ManaEvents {
             SpellCatalog.normalizeSelection(player);
             player.syncData(ModAttachments.CASTING);
             if (mana.cooldown() > 0) {
-                player.getCooldowns().addCooldown(ModContent.TRAINING_STAFF.get(), mana.cooldown());
+                TrainingStaffItem.cooldown(player, mana.cooldown());
             }
         }
     }

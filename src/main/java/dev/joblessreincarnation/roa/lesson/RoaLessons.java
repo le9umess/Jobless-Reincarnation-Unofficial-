@@ -6,7 +6,10 @@ import dev.joblessreincarnation.magic.SpellCatalog;
 import dev.joblessreincarnation.npc.GraduationExcursion;
 import dev.joblessreincarnation.npc.NpcDialogues;
 import dev.joblessreincarnation.roa.RoaActor;
+import dev.joblessreincarnation.roa.RoaEstate;
+import dev.joblessreincarnation.roa.RoaEvent;
 import dev.joblessreincarnation.roa.RoaStory;
+import dev.joblessreincarnation.roa.RoaStudy;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +29,7 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /** One live class owns both estate actors. Permanent, individual results live in RoaStory. */
@@ -44,7 +48,7 @@ public final class RoaLessons {
     }
 
     public static boolean busy(RoaActor actor) {
-        return ACTIVE.values().stream().anyMatch(lesson -> lesson.includes(actor));
+        return RoaEvent.busy(actor) || ACTIVE.values().stream().anyMatch(lesson -> lesson.includes(actor));
     }
 
     static boolean eligible(ServerPlayer player) {
@@ -66,46 +70,38 @@ public final class RoaLessons {
             NpcDialogues.say(player, actor, text("busy"));
             return;
         }
-        NpcDialogues.say(player, actor, text(actor.isEris() ? "eris" : "ghislaine"),
-                course(player, actor, READING, "reading"), course(player, actor, ARITHMETIC, "arithmetic"),
-                course(player, actor, MAGIC, "magic"), choice("court", () -> courtyard(player, actor)));
+        new LessonMenu(player, actor, RoaEvent.invitation(player, actor)).top();
     }
 
-    private static void courtyard(ServerPlayer player, RoaActor actor) {
-        NpcDialogues.say(player, actor, text("court.intro"), course(player, actor, FOOTWORK, "footwork"),
-                course(player, actor, SPARRING, "sparring"), choice("back", () -> talk(player, actor)));
-    }
-
-    private static NpcDialogues.Option course(ServerPlayer player, RoaActor actor, int bit, String key) {
-        var label = text(key);
-        if ((RoaStory.lessons(player) & bit) != 0) label = text("review", label);
-        return new NpcDialogues.Option(label, () -> begin(player, actor, bit));
-    }
-
-    private static void begin(ServerPlayer player, RoaActor actor, int course) {
-        var city = RoaStory.world(player.serverLevel());
-        if (city == null) return;
-        start(player, actor, city.landmarks().at("city_origin"), course, bit -> RoaStory.complete(player, bit));
+    static void start(ServerPlayer player, RoaActor actor, BlockPos origin, int course, IntPredicate credit) {
+        start(player, actor, origin, course, credit, false, (RoaStory.lessons(player) & course) != 0, false);
     }
 
     /** Accept a request against the pair in this estate, with the player's own completion receipt. */
-    static void start(ServerPlayer player, RoaActor actor, BlockPos origin, int course, IntPredicate credit) {
-        if (!NpcDialogues.validSpeaker(player, actor) || !eligible(player) || actor.inCoach()) return;
+    static void start(ServerPlayer player, RoaActor actor, BlockPos origin, int course, IntPredicate credit,
+                      boolean advanced, boolean review, boolean flashback) {
+        if (!NpcDialogues.validSpeaker(player, actor) || !eligible(player) || actor.inCoach()
+                || Integer.bitCount(course) != 1 || (course & RoaStudy.COURSES) == 0
+                || advanced && (RoaStory.lessons(player) & course) == 0) return;
         ServerLevel world = player.serverLevel();
         AABB estate = new AABB(Vec3.atLowerCornerOf(origin.offset(46, 2, 36)),
                 Vec3.atLowerCornerOf(origin.offset(108, 10, 71)));
         if (!estate.contains(actor.position())) return;
         var partners = world.getEntitiesOfClass(RoaActor.class, estate,
                 a -> a.isAlive() && !a.inCoach() && a.isEris() != actor.isEris());
-        if (partners.size() != 1 || busy(actor) || busy(partners.getFirst()) || ACTIVE.containsKey(player)) {
+        if (RoaEstate.leading(world) || partners.size() != 1 || busy(actor) || busy(partners.getFirst()) || ACTIVE.containsKey(player)) {
             NpcDialogues.say(player, actor, text("busy"));
             return;
         }
         var other = partners.getFirst();
         var lesson = new Lesson(player, actor.isEris() ? actor : other, actor.isEris() ? other : actor,
-                origin, course, credit);
+                origin, course, credit, advanced, review, flashback);
         ACTIVE.put(player, lesson);
         lesson.welcome(actor);
+    }
+
+    public static void interruptWorld(ServerLevel level) {
+        for (var lesson : List.copyOf(ACTIVE.values())) if (lesson.world == level) stop(lesson);
     }
 
     static boolean current(Lesson lesson) {
@@ -113,7 +109,10 @@ public final class RoaLessons {
     }
 
     static void stop(Lesson lesson) {
-        if (ACTIVE.remove(lesson.player, lesson)) lesson.release();
+        if (ACTIVE.remove(lesson.player, lesson)) {
+            PracticeContact.forget(lesson.player);
+            lesson.release();
+        }
     }
 
     @SubscribeEvent public static void tick(ServerTickEvent.Post event) {
@@ -123,6 +122,19 @@ public final class RoaLessons {
         }
     }
 
+    // EF 21.17 ticks its attack animator at NORMAL inside this very Pre event.
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void beforePractice(EntityTickEvent.Pre event) {
+        if (!(event.getEntity() instanceof ServerPlayer p)) return;
+        var lesson = ACTIVE.get(p);
+        if (lesson != null && lesson.course == SPARRING) PracticeContact.begin(lesson, event);
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public static void afterPractice(EntityTickEvent.Pre event) {
+        if (event.getEntity() instanceof ServerPlayer p) PracticeContact.finish(p, event);
+    }
+
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void attack(AttackEntityEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer p) || !(event.getTarget() instanceof RoaActor actor)) return;
@@ -130,6 +142,7 @@ public final class RoaLessons {
         if (lesson == null || !lesson.includes(actor)) return;
         // Contact here is a practice signal. It must not dispatch a normal melee hit or a sweeping attack.
         event.setCanceled(true);
+        if (lesson.course == SPARRING && PracticeContact.defer(lesson, actor)) return;
         lesson.contact(actor);
     }
 
@@ -165,7 +178,8 @@ public final class RoaLessons {
     }
 
     @SubscribeEvent public static void shutdown(ServerStoppedEvent event) {
-        ACTIVE.keySet().removeIf(player -> player.getServer() == event.getServer());
+        for (var lesson : List.copyOf(ACTIVE.values()))
+            if (lesson.world.getServer() == event.getServer()) stop(lesson);
     }
 
     private RoaLessons() {}

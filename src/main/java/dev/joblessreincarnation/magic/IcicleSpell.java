@@ -36,7 +36,7 @@ public final class IcicleSpell {
         return canBeginCast(player, SpellPayment.NORMAL);
     }
     private static boolean canBeginCast(ServerPlayer player, SpellPayment mode) {
-        if (!dev.joblessreincarnation.encounter.PaulDuel.canCast(player) || !player.isAlive() || player.isRemoved() || player.isSpectator() || !player.getMainHandItem().is(ModContent.TRAINING_STAFF.get())
+        if (!dev.joblessreincarnation.encounter.PaulDuel.canCast(player) || !player.isAlive() || player.isRemoved() || player.isSpectator() || !SpellCasting.canUseWand(player, player.getMainHandItem())
                 || RELEASING.get().contains(player.getUUID())) return false;
         if (!isLearned(player)) {
             player.displayClientMessage(Component.translatable("message.jobless_reincarnation.icicle.learn_first"), true);
@@ -77,7 +77,7 @@ public final class IcicleSpell {
             int cooldown = MagicConfig.ICICLE_FIELD_COOLDOWN.getAsInt();
             ManaData.Payment payment;
             if (!player.isAlive() || player.isRemoved() || player.isSpectator() || player.serverLevel() != level
-                    || player.getMainHandItem() != wand || !wand.is(ModContent.TRAINING_STAFF.get())
+                    || player.getMainHandItem() != wand || !SpellCasting.canUseWand(player, wand)
                     || !mire.isAlive() || mire.isRemoved() || mire.level() != level
                     || level.getEntity(mire.getUUID()) != mire || !mire.position().equals(base)
                     || !IcicleGround.valid(level, base)
@@ -91,7 +91,7 @@ public final class IcicleSpell {
             IcicleFields.activate(mire);
             ManaGrowth.onSpellPaid(player, payment);
             player.syncData(ModAttachments.MANA);
-            player.getCooldowns().addCooldown(ModContent.TRAINING_STAFF.get(), cooldown);
+            TrainingStaffItem.cooldown(player, cooldown);
             if (!creative && mode == SpellPayment.NORMAL) {
                 MagicKnowledge knowledge = player.getData(ModAttachments.KNOWLEDGE);
                 SpellTraining.Stage previous = SpellTraining.stage(knowledge.practiceCount(SPELL));

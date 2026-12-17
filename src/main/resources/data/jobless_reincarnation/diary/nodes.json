@@ -216,7 +216,69 @@
       "fact": "roa_first_lesson",
       "title": "diary.jobless_reincarnation.roa_first_lesson.title",
       "lines": ["diary.jobless_reincarnation.roa_first_lesson.line1", "diary.jobless_reincarnation.roa_first_lesson.line2"],
-      "hints": []
+      "hints": [
+        {"when": "roa_basic_1", "text": "diary.jobless_reincarnation.hint.roa_basic_1"},
+        {"when": "roa_basic_2", "text": "diary.jobless_reincarnation.hint.roa_basic_2"},
+        {"when": "roa_basic_3", "text": "diary.jobless_reincarnation.hint.roa_basic_3"},
+        {"when": "roa_basic_4", "text": "diary.jobless_reincarnation.hint.roa_basic_4"},
+        {"when": "roa_sunday", "text": "diary.jobless_reincarnation.hint.roa_sunday"}
+      ]
+    },
+    {
+      "id": "roa_sunday",
+      "order": 210,
+      "fact": "roa_sunday",
+      "title": "diary.jobless_reincarnation.roa_sunday.title",
+      "lines": ["diary.jobless_reincarnation.roa_sunday.line1", "diary.jobless_reincarnation.roa_sunday.line2"],
+      "hints": [
+        {"when": "roa_banquet", "text": "diary.jobless_reincarnation.hint.roa_banquet"},
+        {"when": "roa_wands", "text": "diary.jobless_reincarnation.hint.roa_wands"},
+        {"when": "roa_wands_need_eris", "text": "diary.jobless_reincarnation.hint.roa_wands_need_eris"},
+        {"when": "roa_wands_need_ghislaine", "text": "diary.jobless_reincarnation.hint.roa_wands_need_ghislaine"}
+      ]
+    },
+    {
+      "id": "roa_banquet",
+      "order": 220,
+      "fact": "roa_banquet",
+      "title": "diary.jobless_reincarnation.roa_banquet.title",
+      "lines": ["diary.jobless_reincarnation.roa_banquet.line1", "diary.jobless_reincarnation.roa_banquet.line2"],
+      "hints": [
+        {"when": "roa_timeskip", "text": "diary.jobless_reincarnation.hint.roa_timeskip"},
+        {"when": "roa_bday10", "text": "diary.jobless_reincarnation.hint.roa_bday10"},
+        {"when": "roa_claim_staff", "text": "diary.jobless_reincarnation.hint.roa_claim_staff"}
+      ]
+    },
+    {
+      "id": "roa_aligned",
+      "order": 230,
+      "fact": "roa_aligned",
+      "title": "diary.jobless_reincarnation.roa_aligned.title",
+      "lines": ["diary.jobless_reincarnation.roa_aligned.line1", "diary.jobless_reincarnation.roa_aligned.line2"],
+      "hints": [
+        {"when": "roa_bday10_later", "text": "diary.jobless_reincarnation.hint.roa_bday10.later"},
+        {"when": "roa_claim_staff", "text": "diary.jobless_reincarnation.hint.roa_claim_staff"}
+      ]
+    },
+    {
+      "id": "roa_birthday10",
+      "order": 240,
+      "fact": "roa_birthday10",
+      "title": "diary.jobless_reincarnation.roa_birthday10.title",
+      "lines": ["diary.jobless_reincarnation.roa_birthday10.line1", "diary.jobless_reincarnation.roa_birthday10.line2"],
+      "hints": [
+        {"when": "roa_omen", "text": "diary.jobless_reincarnation.hint.roa_omen"}
+      ]
+    },
+    {
+      "id": "roa_turning_point",
+      "order": 250,
+      "fact": "roa_turning_point",
+      "title": "diary.jobless_reincarnation.roa_turning_point.title",
+      "lines": ["diary.jobless_reincarnation.roa_turning_point.line1", "diary.jobless_reincarnation.roa_turning_point.line2"],
+      "hints": [
+        {"when": "roa_complete_060", "text": "diary.jobless_reincarnation.hint.roa_complete_060"}
+      ]
     }
   ]
 }

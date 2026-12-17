@@ -87,7 +87,7 @@ public final class FieldStorm {
         if (mode != SpellPayment.NORMAL || !canOpen(player) || !PaulDuel.canCast(player)
                 || !SpellCatalog.CUMULONIMBUS.knows(player) || player.containerMenu != player.inventoryMenu
                 || !player.isUsingItem() || player.isShiftKeyDown() || player.getUsedItemHand() != InteractionHand.MAIN_HAND
-                || player.getMainHandItem() != player.getUseItem() || !player.getUseItem().is(ModContent.TRAINING_STAFF.get())
+                || player.getMainHandItem() != player.getUseItem() || !SpellCasting.canUseWand(player, player.getUseItem())
                 || player.getTicksUsingItem() < CHANT_TICKS || player.getCooldowns().isOnCooldown(ModContent.TRAINING_STAFF.get()))
             return false;
 
@@ -97,7 +97,7 @@ public final class FieldStorm {
         var receipt = mana.trySpendWithReceipt(MANA_COST, MagicConfig.RECOVERY_DELAY_TICKS.getAsInt(), COOLDOWN_TICKS, creative);
         if (receipt == null) return false;
         STORMS.computeIfAbsent(storm.level.getServer(), ignored -> new HashMap<>()).put(player.getUUID(), storm);
-        player.getCooldowns().addCooldown(ModContent.TRAINING_STAFF.get(), COOLDOWN_TICKS);
+        TrainingStaffItem.cooldown(player, COOLDOWN_TICKS);
         ManaGrowth.onSpellPaid(player, receipt);
         player.syncData(ModAttachments.MANA);
         storm.syncViewers(storm.startTick, true);

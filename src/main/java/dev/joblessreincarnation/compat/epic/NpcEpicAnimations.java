@@ -1,8 +1,11 @@
 package dev.joblessreincarnation.compat.epic;
 
+import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.npc.*;
+import dev.joblessreincarnation.registry.ModContent;
 import java.util.EnumMap;
 import java.util.Map;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import yesman.epicfight.api.animation.AnimationManager.AnimationAccessor;
@@ -25,13 +28,15 @@ public final class NpcEpicAnimations {
         // Entity.type is already available there and is the stable identity used by registration.
         var type=e.getType();
         // Reuse the already registered biped motions. A character is identified by its own entity type.
-        if(type==dev.joblessreincarnation.registry.ModContent.ROA_ERIS.get())return Role.ZENITH;
-        if(type==dev.joblessreincarnation.registry.ModContent.ROA_GHISLAINE.get())return Role.PAUL;
-        if(type==dev.joblessreincarnation.registry.ModContent.ROXY_TUTOR.get())return Role.ROXY;
-        if(type==dev.joblessreincarnation.registry.ModContent.PAUL_GREYRAT.get())return Role.PAUL;
-        if(type==dev.joblessreincarnation.registry.ModContent.ZENITH_GREYRAT.get())return Role.ZENITH;
-        if(type==dev.joblessreincarnation.registry.ModContent.LILIA_GREYRAT.get())return Role.LILIA;
-        if(type==dev.joblessreincarnation.registry.ModContent.SYLPHIETTE.get())return Role.SYLPHIE;
+        if (type == ModContent.ROA_ERIS.get()) return Role.ZENITH;
+        if (type == ModContent.ROA_GHISLAINE.get()) return Role.PAUL;
+        if (type == ModContent.PHILIP_BOREAS.get()
+                || type == ModContent.SAUROS_BOREAS.get()) return Role.PAUL;
+        if (type == ModContent.ROXY_TUTOR.get()) return Role.ROXY;
+        if (type == ModContent.PAUL_GREYRAT.get()) return Role.PAUL;
+        if (type == ModContent.ZENITH_GREYRAT.get()) return Role.ZENITH;
+        if (type == ModContent.LILIA_GREYRAT.get()) return Role.LILIA;
+        if (type == ModContent.SYLPHIETTE.get()) return Role.SYLPHIE;
         return null;
     }
     public static Clips of(Entity e) { return SETS.get(role(e)); }
@@ -74,5 +79,25 @@ public final class NpcEpicAnimations {
         }
         SETS.put(role,new Clips(idle,walk,gestures));
     }
+    public enum BoreasPose {
+        PHILIP_SALUTE("philip/philip_salute"),
+        PHILIP_THRESHOLD("philip/philip_threshold"),
+        SAUROS_FOLD("sauros/sauros_fold"),
+        SAUROS_SIDEPASS("sauros/sauros_sidepass");
+
+        public final ResourceLocation id;
+
+        BoreasPose(String path) {
+            id = ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "roa/v003/" + path);
+        }
+    }
+
+    // Append on both sides after all established animation IDs.
+    static void registerBoreas(AnimationBuilder builder) {
+        for (var pose : BoreasPose.values()) {
+            builder.nextAccessor(pose.id.getPath(), key -> new StaticAnimation(.15F, true, key, Armatures.BIPED));
+        }
+    }
+
     private NpcEpicAnimations() {}
 }

@@ -21,6 +21,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
 
@@ -50,6 +52,7 @@ public final class RoaStory {
         var old = read(p);
         if (old.equals(value)) return;
         p.setData(ModAttachments.ROA, value);
+        if ((!old.departed() && value.departed()) || (!old.visited() && value.visited())) RoaEra.onContact(p);
         if (!old.tutor() && value.tutor()) StoryAdvancements.onRoaTutor(p);
         if (!old.visited() && value.visited()) StoryAdvancements.onRoaArrival(p);
     }
@@ -64,6 +67,15 @@ public final class RoaStory {
         return true;
     }
 
+    public static boolean completeAdvanced(ServerPlayer player, int bit) {
+        if (!eligible(player) || world(player.serverLevel()) == null) return false;
+        var before = RoaStudy.read(player);
+        var next = before.study(read(player), bit);
+        if (before == next) return false;
+        player.setData(ModAttachments.ROA_STUDY, next);
+        return true;
+    }
+
     static boolean inside(BlockPos c, BlockPos feet) {
         int x = feet.getX() - c.getX(), z = feet.getZ() - c.getZ(), y = feet.getY() - c.getY();
         return x >= 12 && x < 167 && z >= 9 && z < 135 && y >= 3 && y < 48;
@@ -74,7 +86,16 @@ public final class RoaStory {
         for (var p : List.copyOf(e.getServer().getPlayerList().getPlayers())) tick(p);
     }
 
+    @SubscribeEvent public static void leave(EntityLeaveLevelEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p) RoaEstate.clearRecovery(p);
+    }
+
+    @SubscribeEvent public static void stop(ServerStoppedEvent event) {
+        RoaEstate.forget(event.getServer());
+    }
+
     private static void tick(ServerPlayer p) {
+        RoaEstate.updateRecovery(p);
         if (!eligible(p)) return;
         var state = read(p);
         if (state.ride().isPresent()) {
@@ -82,10 +103,13 @@ public final class RoaStory {
             if (env != null) RoaTravel.tick(p, state, env);
             return;
         }
-        if (p.tickCount % 10 != 0 || state.visited() && !state.departed()) return;
+        if (p.tickCount % 10 != 0) return;
         var env = world(p.serverLevel());
         if (env == null) return;
         BlockPos origin = env.landmarks().at("city_origin");
+        if (p.tickCount % 40 == 0 && p.blockPosition().closerThan(origin.offset(78,4,32), 58)
+                && !RoaEvent.reserved(p.serverLevel()) && RoaEra.hosts(p.serverLevel()))
+            BoreasHost.rest(p.serverLevel(), origin);
         if (!state.visited() && inside(origin, p.blockPosition())) save(p, state.visit());
         if (state.escorting()) RoaTravel.boardEscort(p, env);
         else if (state.departed()) RoaEstate.tick(p, origin);

@@ -13,15 +13,19 @@ import java.util.UUID;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.LayeredDraw;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
@@ -39,6 +43,7 @@ public final class NpcDialogueClient {
     @Nullable private static Conversation active;
     @Nullable private static NpcDialoguePayload pending;
     private static long pendingUntil, retryAt;
+    private static int approachTicks;
 
     private static final class Conversation {
         final DialogueTurn turn;
@@ -61,7 +66,8 @@ public final class NpcDialogueClient {
 
     public static void receive(NpcDialoguePayload message) {
         Minecraft mc = Minecraft.getInstance();
-        if (!bind(mc) || !world.dimension().location().equals(message.dimension())) return;
+        if (mc.player != null && mc.player.isSpectator() && message.mode() != Mode.CLOSE && !selfVote(mc, message)) return;
+        if (!bind(mc, message) || !world.dimension().location().equals(message.dimension())) return;
         long now = world.getGameTime();
         if (treeNotice.receive(message, world.getDayTime(), now)) CourseRecordsScreen.treeNoticeChanged();
         switch (message.mode()) {
@@ -69,6 +75,7 @@ public final class NpcDialogueClient {
             case CLOSE -> receivedClose(message);
             case TALK -> {
                 if (closed.contains(message.sessionId())) { decline(message); return; }
+                if (RoaVoteText.supersedesWaiting(message)) narration.finishVote();
                 if (active != null && !active.remote && message.sessionId().equals(active.turn.message().sessionId())) {
                     if (!withinReach(active.turn.message())) {
                         decline(message);
@@ -81,7 +88,8 @@ public final class NpcDialogueClient {
                     }
                     return;
                 }
-                if (!withinReach(message)) {
+                boolean reachable = withinReach(message);
+                if (!reachable && !followingActor(message)) {
                     if (pending != null && message.sessionId().equals(pending.sessionId())) pending = null;
                     decline(message);
                     retire(message.sessionId());
@@ -92,6 +100,7 @@ public final class NpcDialogueClient {
                         if (message.revision() <= pending.revision() || !DialogueTurn.sameSpeaker(message, pending)) return;
                     } else retire(pending.sessionId());
                 }
+                approachTicks = reachable ? 0 : 10;
                 pending = message;
                 pendingUntil = now + READ_TICKS;
                 retryAt = now;
@@ -99,14 +108,25 @@ public final class NpcDialogueClient {
         }
     }
 
-    // Tracking the other passenger can lag behind a jump. Release the matching server turn
-    // immediately, or an invisible pending conversation can freeze the carriage for five minutes.
+    /** Only wait for an already tracked, nearby estate actor to finish interpolating.
+     * A missing passenger must still be declined immediately so the carriage cannot freeze.
+     * The player cannot see or answer a turn until the original reach test actually passes. */
+    private static boolean followingActor(NpcDialoguePayload message) {
+        return owner != null && !owner.isPassenger() && !owner.isSpectator()
+                && speakerEntity(message) instanceof dev.joblessreincarnation.roa.RoaActor actor
+                && !actor.inCoach() && owner.distanceToSqr(actor) <= 36;
+    }
+
     private static void decline(NpcDialoguePayload turn) {
         if (currentOwner()) PacketDistributor.sendToServer(new NpcDialogueChoicePayload(
                 turn.sessionId(), turn.revision(), NpcDialogueChoicePayload.CLOSE));
     }
 
     private static void receivedClose(NpcDialoguePayload message) {
+        if (message.npcId() == -1) {
+            narration.withdraw(message);
+            return;
+        }
         UUID id = message.sessionId();
         if (active != null && !active.remote && id.equals(active.turn.message().sessionId())) {
             if (message.revision() >= active.turn.message().revision()) finish(false, false);
@@ -128,7 +148,15 @@ public final class NpcDialogueClient {
                 && speaker.isAlive() && !speaker.isRemoved() ? speaker : null;
     }
 
+    private static boolean selfVote(Minecraft mc, @Nullable NpcDialoguePayload message) {
+        return mc.player != null && message != null && message.mode() == Mode.TALK
+                && message.npcId() == mc.player.getId() && message.npcUuid().equals(mc.player.getUUID())
+                && message.pages().size() == 1 && message.pages().getFirst().getContents() instanceof TranslatableContents line
+                && line.getKey().equals("dialogue.jobless_reincarnation.roa_timeskip.vote");
+    }
+
     private static boolean withinReach(NpcDialoguePayload message) {
+        if (owner != null && owner.isSpectator()) return selfVote(Minecraft.getInstance(), message);
         // A ticketed passenger can also speak to a driver baked into the carriage model.
         if (owner != null && owner.getVehicle() instanceof dev.joblessreincarnation.roa.coach.RoaCoachEntity coach
                 && coach.getId() == message.npcId() && coach.getUUID().equals(message.npcUuid())
@@ -147,10 +175,15 @@ public final class NpcDialogueClient {
             finish(true, false);
         }
         if (pending != null) {
-            if (closed.contains(pending.sessionId()) || now >= pendingUntil || !withinReach(pending)) {
+            boolean reachable = withinReach(pending);
+            if (reachable) approachTicks = 0;
+            if (closed.contains(pending.sessionId()) || now >= pendingUntil
+                    || !reachable && (approachTicks == 0 || !followingActor(pending))) {
                 decline(pending);
                 retire(pending.sessionId());
                 pending = null;
+            } else if (!reachable) {
+                approachTicks--;
             } else if (active == null && mc.screen == null && mc.getOverlay() == null && now >= retryAt) {
                 var offered = pending;
                 boolean shown = show(new Conversation(offered, false, null, 0, pendingUntil));
@@ -165,7 +198,7 @@ public final class NpcDialogueClient {
 
     public static boolean openInvitation(long revision, int requestId, @Nullable CourseRecordsScreen journal) {
         Minecraft mc = Minecraft.getInstance();
-        if (!bind(mc) || active != null || mc.getOverlay() != null || mc.screen != journal
+        if (!bind(mc) || owner.isSpectator() || active != null || mc.getOverlay() != null || mc.screen != journal
                 || (journal == null ? requestId != 0 : journal.inviteRequestId() != requestId)) return false;
         // The journal has no local source entity. Only this entry point can open a TALK with no actor.
         var view = new NpcDialoguePayload(Mode.TALK, UUID.randomUUID(), revision, world.dimension().location(), -1, NO_ENTITY,
@@ -245,7 +278,7 @@ public final class NpcDialogueClient {
         if (previous.remote) return;
         var message = previous.turn.message();
         retire(message.sessionId());
-        if (notify && !previous.turn.answered() && currentOwner()) {
+        if (notify && !previous.turn.answered() && currentOwner(message)) {
             PacketDistributor.sendToServer(new NpcDialogueChoicePayload(message.sessionId(), message.revision(),
                     NpcDialogueChoicePayload.CLOSE));
         }
@@ -256,14 +289,18 @@ public final class NpcDialogueClient {
         if (closed.size() > 128) closed.removeFirst();
     }
 
-    private static boolean available(Minecraft mc) {
+    private static boolean available(Minecraft mc, @Nullable NpcDialoguePayload incoming) {
         return mc.level != null && mc.player != null && mc.player.level() == mc.level && mc.player.isAlive()
-                && !mc.player.isRemoved() && !mc.player.isSpectator() && mc.player.connection.getConnection().isConnected();
+                && !mc.player.isRemoved() && mc.player.connection.getConnection().isConnected()
+                && (!mc.player.isSpectator() || selfVote(mc, incoming) || selfVote(mc, pending)
+                    || active != null && selfVote(mc, active.turn.message()));
     }
 
-    private static boolean currentOwner() {
+    private static boolean currentOwner() { return currentOwner(null); }
+
+    private static boolean currentOwner(@Nullable NpcDialoguePayload message) {
         Minecraft mc = Minecraft.getInstance();
-        return available(mc) && mc.player == owner && mc.level == world;
+        return available(mc, message) && mc.player == owner && mc.level == world;
     }
 
     public static void observeGraduation(GraduationView view) {
@@ -274,8 +311,10 @@ public final class NpcDialogueClient {
         return currentOwner() ? treeNotice.position(view, world.getDayTime(), world.getGameTime()) : null;
     }
 
-    private static boolean bind(Minecraft mc) {
-        if (!available(mc)) {
+    private static boolean bind(Minecraft mc) { return bind(mc, null); }
+
+    private static boolean bind(Minecraft mc, @Nullable NpcDialoguePayload incoming) {
+        if (!available(mc, incoming)) {
             if (world != null) clear();
             return false;
         }
@@ -293,6 +332,7 @@ public final class NpcDialogueClient {
         owner = null;
         world = null;
         pending = null;
+        approachTicks = 0;
         closed.clear();
         narration.clear();
         treeNotice.clear();
@@ -307,11 +347,38 @@ public final class NpcDialogueClient {
         if (event.getLevel() == world) clear();
     }
 
+    public static void finishRoaVote() { narration.finishVote(); }
+
     public static void renderNarration(GuiGraphics graphics, DeltaTracker delta) {
         if (currentOwner()) narration.render(graphics, delta);
     }
 
     public static int chantLift(GuiGraphics graphics) { return currentOwner() ? narration.chantLift(graphics) : 0; }
+
+    public static void reserveNarrationSpace(RegisterGuiLayersEvent layers) {
+        layers.wrapLayer(VanillaGuiLayers.SELECTED_ITEM_NAME, layer -> clearStrip(layer, false));
+        layers.wrapLayer(VanillaGuiLayers.OVERLAY_MESSAGE, layer -> clearStrip(layer, true));
+    }
+
+    private static LayeredDraw.Layer clearStrip(LayeredDraw.Layer original, boolean hint) {
+        return (g, delta) -> {
+            int reach = chantLift(g);
+            var client = Minecraft.getInstance();
+            if (reach == 0 || client.gameMode == null) {
+                original.render(g, delta);
+                return;
+            }
+            int height = Math.max(client.gui.leftHeight, client.gui.rightHeight);
+            int lift = NarrationClearance.lift(reach, height, !client.gameMode.canHurtPlayer(), hint);
+            g.pose().pushPose();
+            try {
+                g.pose().translate(0, -lift, 0);
+                original.render(g, delta);
+            } finally {
+                g.pose().popPose();
+            }
+        };
+    }
 
     private NpcDialogueClient() {}
 }

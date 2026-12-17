@@ -11,7 +11,7 @@ import net.neoforged.neoforge.common.EffectCures;
 public final class ManaDepletion {
     public static boolean canOvercast(Player player, SpellCatalog spell) {
         return spell != SpellCatalog.CUMULONIMBUS && player.isAlive() && !player.isSpectator() && !player.getAbilities().instabuild
-                && player.getMainHandItem().is(ModContent.TRAINING_STAFF.get()) && spell.knows(player)
+                && SpellCasting.canUseWand(player, player.getMainHandItem()) && spell.knows(player)
                 && !player.getCooldowns().isOnCooldown(ModContent.TRAINING_STAFF.get())
                 && player.hasData(ModAttachments.MANA)
                 && player.getData(ModAttachments.MANA).canPay(spell.manaCost(0), false, SpellPayment.OVERCAST);

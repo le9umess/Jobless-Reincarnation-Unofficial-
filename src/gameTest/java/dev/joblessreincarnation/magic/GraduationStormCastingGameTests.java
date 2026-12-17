@@ -181,6 +181,30 @@ public final class GraduationStormCastingGameTests {
         }
     }
 
+    @GameTest(template = "empty", batch = "aquaHeartiaTrial")
+    public static void aquaHeartiaCannotStartAnExaminationCast(GameTestHelper h) {
+        var trial = new Trial(h, 100);
+        var training = trial.p.getMainHandItem();
+        try {
+            var aqua = ModContent.AQUA_HEARTIA.get();
+            trial.p.setItemInHand(InteractionHand.MAIN_HAND, aqua.getDefaultInstance());
+            var before = trial.turn.snapshot();
+            aqua.use(trial.p.level(), trial.p, InteractionHand.MAIN_HAND);
+            h.assertTrue(!trial.p.isUsingItem() && trial.mana() == 100
+                            && trial.turn.snapshot().attempt() == before.attempt()
+                            && trial.turn.snapshot().phase() == before.phase(),
+                    "Aqua Heartia cannot start the trial or spend its mana");
+            trial.p.setItemInHand(InteractionHand.MAIN_HAND, training);
+            trial.use();
+            h.assertTrue(trial.turn.snapshot().attempt() == before.attempt() + 1,
+                    "The same trial still starts with the original training staff");
+        } finally {
+            trial.p.stopUsingItem();
+            trial.turn.close();
+        }
+        h.succeed();
+    }
+
     @GameTest(template = "empty", batch = "g01StormRecallRetirement")
     public static void losingIceSlotDuringRecallBlocksTheNextVanillaUse(GameTestHelper h) {
         var owner = new FakePlayer(h.getLevel(), new GameProfile(UUID.randomUUID(), "ExamRecall"));

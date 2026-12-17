@@ -8,7 +8,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 public final class ModNetworking {
-    private static final String PROTOCOL_VERSION = "42";
+    private static final String PROTOCOL_VERSION = "44";
 
     public static void register(RegisterPayloadHandlersEvent event) {
         // PayloadRegistrar defaults to the logical main thread.
@@ -29,6 +29,17 @@ public final class ModNetworking {
         });
         DiaryNetworking.register(teaser);
         FieldStormNetworking.register(teaser);
+        // 43 adds the private Roa sky omen, independent of the public storm channels.
+        registrar.playToClient(OmenGesturePayload.TYPE, OmenGesturePayload.STREAM_CODEC,
+                (payload, context) -> dev.joblessreincarnation.client.omen.OmenGestureClient.receive(
+                        context.connection(), context.player(), payload));
+        registrar.playToClient(TurningPointOmenPayload.TYPE, TurningPointOmenPayload.STREAM_CODEC,
+                (payload, context) -> dev.joblessreincarnation.client.omen.TurningPointOmenClient.receive(
+                        context.connection(), payload));
+        // 44 replaces repeated travel notices with one private destination for the active leg.
+        registrar.playToClient(RoaWaypointPayload.TYPE, RoaWaypointPayload.STREAM_CODEC,
+                (payload, context) -> dev.joblessreincarnation.client.roa.RoaWaypointClient.receive(
+                        context.connection(), payload));
         GraduationRecallPayload.register(registrar);
         registrar.playToClient(GraduationStudentPayload.TYPE, GraduationStudentPayload.STREAM_CODEC, (payload, context) -> {
             if (!context.connection().isConnected()) return;

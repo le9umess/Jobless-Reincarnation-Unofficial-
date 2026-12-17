@@ -10,6 +10,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.client.graduation.GraduationChantHud;
 import dev.joblessreincarnation.magic.FieldStorm;
+import dev.joblessreincarnation.magic.SpellCasting;
 import dev.joblessreincarnation.magic.SpellCatalog;
 import dev.joblessreincarnation.magic.SpellSpriteOptions;
 import dev.joblessreincarnation.magic.StaffSide;
@@ -142,7 +143,7 @@ public final class CumulonimbusFocus {
                 && player.containerMenu == player.inventoryMenu
                 && player.isUsingItem() && player.getUsedItemHand() == InteractionHand.MAIN_HAND
                 && player.getUseItem() == player.getMainHandItem()
-                && player.getUseItem().is(ModContent.TRAINING_STAFF.get())
+                && SpellCasting.canUseWand(player, player.getUseItem())
                 && !player.getCooldowns().isOnCooldown(ModContent.TRAINING_STAFF.get())
                 && !GraduationChantHud.examSpellSelected()
                 && SpellCatalog.active(player) == SpellCatalog.CUMULONIMBUS;

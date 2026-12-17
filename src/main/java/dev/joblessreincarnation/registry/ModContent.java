@@ -2,6 +2,7 @@ package dev.joblessreincarnation.registry;
 
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.diary.DiaryItem;
+import dev.joblessreincarnation.roa.BoreasHost;
 import dev.joblessreincarnation.roa.RoaActor;
 import dev.joblessreincarnation.roa.coach.RoaCoachEntity;
 import dev.joblessreincarnation.encounter.RastaBearEntity;
@@ -153,6 +154,9 @@ public final class ModContent {
     public static final DeferredItem<TrainingStaffItem> TRAINING_STAFF = ITEMS.register("training_staff",
             () -> new TrainingStaffItem(new Item.Properties().stacksTo(1)));
 
+    public static final DeferredItem<TrainingStaffItem> AQUA_HEARTIA = ITEMS.register("aqua_heartia",
+            () -> TrainingStaffItem.aquaHeartia(new Item.Properties().stacksTo(1)));
+
     public static final DeferredItem<ManaReaderItem> MANA_READER = ITEMS.register("mana_reader",
             () -> new ManaReaderItem(new Item.Properties().stacksTo(1)));
 
@@ -266,6 +270,14 @@ public final class ModContent {
             EntityType.Builder.<RoaCoachEntity>of(RoaCoachEntity::new, MobCategory.MISC)
                     .sized(2.375F, 2.95F).clientTrackingRange(10).updateInterval(1)
                     .build(JoblessReincarnation.MOD_ID + ":carriage"));
+    public static final DeferredHolder<EntityType<?>, EntityType<BoreasHost>> PHILIP_BOREAS = ENTITIES.register("philip_boreas", () ->
+            EntityType.Builder.<BoreasHost>of(BoreasHost::new, MobCategory.CREATURE)
+                    .sized(.65F, 1.91F).eyeHeight(1.71F).clientTrackingRange(10).updateInterval(2)
+                    .build(JoblessReincarnation.MOD_ID + ":philip_boreas"));
+    public static final DeferredHolder<EntityType<?>, EntityType<BoreasHost>> SAUROS_BOREAS = ENTITIES.register("sauros_boreas", () ->
+            EntityType.Builder.<BoreasHost>of(BoreasHost::new, MobCategory.CREATURE)
+                    .sized(.71F, 1.96F).eyeHeight(1.79F).clientTrackingRange(10).updateInterval(2)
+                    .build(JoblessReincarnation.MOD_ID + ":sauros_boreas"));
     public static final DeferredHolder<EntityType<?>, EntityType<RoaActor>> ROA_ERIS = ENTITIES.register("eris_boreas", () ->
             EntityType.Builder.<RoaActor>of(RoaActor::new, MobCategory.CREATURE)
                     .sized(.56F, 1.43F).eyeHeight(1.23F).clientTrackingRange(10).updateInterval(2)
@@ -296,6 +308,7 @@ public final class ModContent {
                         output.accept(MIRE_TOME.get());
                         output.accept(STONE_CANNON_TOME.get());
                         output.accept(TRAINING_STAFF.get());
+                        output.accept(AQUA_HEARTIA.get());
                     output.accept(MANA_READER.get());
                         output.accept(TRAINING_BOARD_ITEM.get());
                         output.accept(TRAINING_RECORD.get());

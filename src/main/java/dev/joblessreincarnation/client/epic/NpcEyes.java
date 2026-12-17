@@ -33,6 +33,11 @@ public final class NpcEyes {
     public static final NpcEyes LILIA = new NpcEyes("lilia_epic", false, Shape.HALF, Shape.CLOSED);
     private static final NpcEyes[] ALL = {ROXY, SYLPHIE, PAUL, ZENITH, LILIA};
 
+    /** Roa models carry painted eyes on the base skin, even when sharing another actor's idle clip. */
+    static ResourceLocation openSkin(String name) {
+        return ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "textures/entity/" + name + ".png");
+    }
+
     /** The eye set drawn over this skin, or null for a skin that keeps its painted eyes. */
     @org.jetbrains.annotations.Nullable public static NpcEyes forSkin(String skin) {
         for (NpcEyes eyes : ALL) if (eyes.name.equals(skin)) return eyes;
@@ -58,7 +63,7 @@ public final class NpcEyes {
     private NpcEyes(String skin, boolean squeezes, Shape... shapes) {
         name = skin;
         this.squeezes = squeezes;
-        open = ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "textures/entity/" + skin + ".png");
+        open = openSkin(skin);
         for (Shape shape : shapes) skins[shape.ordinal()] = ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID,
                 "textures/entity/eyes/" + skin + "/" + shape.name().toLowerCase(Locale.ROOT) + ".png");
     }

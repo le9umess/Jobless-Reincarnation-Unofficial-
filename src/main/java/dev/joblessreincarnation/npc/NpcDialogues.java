@@ -39,6 +39,7 @@ public final class NpcDialogues {
         @Nullable BooleanSupplier available;
         List<Option> options = List.of();
         long revision, expires;
+        boolean personal;
 
         Session(Entity speaker) { this.speaker = speaker; }
     }
@@ -84,11 +85,17 @@ public final class NpcDialogues {
         present(p, speaker, invitation, available, List.of(line), choices);
     }
 
+    /** A scripted exchange can expire before the normal conversation timer. */
+    public static void scene(ServerPlayer player, Entity speaker, BooleanSupplier available,
+                             List<Component> pages, Option... choices) {
+        if (available.getAsBoolean()) present(player, speaker, null, available, pages, choices);
+    }
+
     private static void present(ServerPlayer p, Entity speaker, @Nullable Invitation invitation, @Nullable BooleanSupplier available,
                                 List<Component> pages, Option... choices) {
         if (!validSpeaker(p, speaker)) return;
         Session s = OPEN.get(p);
-        if (s == null || s.speaker != speaker) {
+        if (s == null || s.personal || s.speaker != speaker) {
             begin(p, speaker);
             s = OPEN.get(p);
         }
@@ -97,6 +104,33 @@ public final class NpcDialogues {
         s.options = List.of(choices);
         s.expires = p.serverLevel().getGameTime() + READ_TICKS;
         packet(p, s, Mode.TALK, pages, s.options.stream().map(Option::label).toList());
+    }
+
+    /** A personal question never takes an active turn from another interaction. */
+    public static @Nullable PersonalTurn personal(ServerPlayer p, Component name, Component question, Option... options) {
+        if (!canAnswerSelf(p) || reading(p)) return null;
+        begin(p, p);
+        Session s = OPEN.get(p);
+        s.personal = true;
+        s.name = name;
+        s.options = List.of(options);
+        s.expires = p.serverLevel().getGameTime() + READ_TICKS;
+        packet(p, s, Mode.TALK, List.of(question), s.options.stream().map(Option::label).toList());
+        return new PersonalTurn(p, s.id);
+    }
+
+    public record PersonalTurn(ServerPlayer owner, UUID id) {
+        private boolean ownsTurn() {
+            Session s = OPEN.get(owner);
+            return s != null && s.personal && s.id.equals(id);
+        }
+        public boolean open() { return ownsTurn() && reading(owner); }
+        public void dismiss() { if (ownsTurn()) close(owner); }
+    }
+
+    private static boolean canAnswerSelf(ServerPlayer p) {
+        return p.serverLevel().getServer().isSameThread() && !p.isFakePlayer() && p.isAlive() && !p.isRemoved()
+                && p.serverLevel().getEntity(p.getUUID()) == p && !p.hasDisconnected();
     }
 
     /** A roadside stop has no speaking entity. Keep its position and permission test on the server. */
@@ -111,6 +145,12 @@ public final class NpcDialogues {
     public static void travelNotice(ServerPlayer p, Component name, Component... pages) {
         PacketDistributor.sendToPlayer(p, new NpcDialoguePayload(Mode.NARRATION, UUID.randomUUID(), 0,
                 p.level().dimension().location(), -1, new UUID(0,0), name, List.of(pages), List.of()));
+    }
+
+    /** A new page may reuse the same NPC session. Only its original scene owns this turn. */
+    public static boolean readingScene(ServerPlayer p, BooleanSupplier scene) {
+        Session s = OPEN.get(p);
+        return s != null && s.available == scene && s.revision > 0 && valid(p, s);
     }
 
     public static boolean reading(ServerPlayer p) {
@@ -134,7 +174,8 @@ public final class NpcDialogues {
     }
 
     private static boolean valid(ServerPlayer p, Session s) {
-        return p.serverLevel().getGameTime() < s.expires && validSpeaker(p, s.speaker)
+        return p.serverLevel().getGameTime() < s.expires
+                && (s.personal ? s.speaker == p && canAnswerSelf(p) : validSpeaker(p, s.speaker))
                 && (s.available == null || s.available.getAsBoolean());
     }
 

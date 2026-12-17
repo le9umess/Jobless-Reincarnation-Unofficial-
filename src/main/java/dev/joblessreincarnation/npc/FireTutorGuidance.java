@@ -1,6 +1,7 @@
 package dev.joblessreincarnation.npc;
 
 import dev.joblessreincarnation.magic.FireMagic;
+import dev.joblessreincarnation.magic.TrainingStaffItem;
 import dev.joblessreincarnation.registry.ModAttachments;
 import dev.joblessreincarnation.registry.ModContent;
 import dev.joblessreincarnation.training.FireTrainingTrials;
@@ -21,7 +22,7 @@ public final class FireTutorGuidance {
     /** The book opens its lesson before learning; a wand follows selection without changing it. */
     public static boolean isFireLesson(Player player) {
         return player.getMainHandItem().is(ModContent.FIRE_TOME.get())
-                || (player.getMainHandItem().is(ModContent.TRAINING_STAFF.get())
+                || (TrainingStaffItem.isWand(player.getMainHandItem())
                 && player.hasData(ModAttachments.CASTING)
                 && player.getData(ModAttachments.CASTING).selectedSpell().equals(FireMagic.SPELL));
     }

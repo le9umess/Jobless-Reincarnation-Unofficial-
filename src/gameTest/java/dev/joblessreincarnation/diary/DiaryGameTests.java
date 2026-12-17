@@ -253,7 +253,11 @@ public final class DiaryGameTests {
         checkRouteHint(h, challenge.showMagic(), true, false, "roa_accept");
         var tutor = challenge.showMagic().appoint();
         checkRouteHint(h, tutor, true, false, "roa_lesson");
-        checkRouteHint(h, tutor.finish(1), true, false, "after_graduation");
+        var partial = tutor;
+        for (int n = 1; n <= 5; n++) {
+            partial = partial.finish(1 << (n - 1));
+            checkRouteHint(h, partial, true, false, n < 5 ? "roa_basic_" + n : "roa_sunday");
+        }
         checkRouteHint(h, tutor.board(new RoaProgress.Ride(trip, RoaProgress.Line.TO_BUENA)), true, false, "");
         h.succeed();
     }
@@ -315,14 +319,12 @@ public final class DiaryGameTests {
     @GameTest(template = "empty", batch = BATCH)
     public static void roaPagesPreserveTheOldDiaryAndItsPersonalAdvice(GameTestHelper h) {
         var table = DiaryNodes.current(h.getLevel().getServer().getResourceManager());
-        var prior = EnumSet.allOf(DiaryFacts.Fact.class);
-        prior.removeAll(Set.of(DiaryFacts.Fact.ROA_DEPARTURE, DiaryFacts.Fact.ROA_ARRIVAL,
-                DiaryFacts.Fact.ROA_TUTOR, DiaryFacts.Fact.ROA_FIRST_LESSON));
+        var prior = EnumSet.range(DiaryFacts.Fact.BIRTH, DiaryFacts.Fact.GRADUATION);
         var old = new DiaryFacts(prior, Set.of(DiaryFacts.When.GRADUATED));
         var history = table.remember(DiaryHistory.EMPTY, old);
         var pages = table.view(history, old).pages();
         h.assertValueEqual(pages.size(), 16, "The previous diary has sixteen pages");
-        var all = new DiaryFacts(EnumSet.allOf(DiaryFacts.Fact.class), old.conditions());
+        var all = new DiaryFacts(EnumSet.range(DiaryFacts.Fact.BIRTH, DiaryFacts.Fact.ROA_FIRST_LESSON), old.conditions());
         var extended = table.remember(history, all);
         var view = table.view(extended, all);
         h.assertValueEqual(view.pages().subList(0, 16), pages, "The existing pages keep their order and text");

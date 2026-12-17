@@ -11,10 +11,26 @@ import net.minecraft.world.item.ItemStack;
 
 /** Server-authoritative use lifecycle, shared by real item input and development fixtures. */
 public final class SpellCasting {
+    /** The new staff is for ordinary use. The exam still requires the original training staff. */
+    public static boolean canUseWand(Player player, ItemStack stack) {
+        if (!TrainingStaffItem.isWand(stack)) return false;
+        if (!TrainingStaffItem.isAquaHeartia(stack)) return true;
+        return player instanceof ServerPlayer server
+                ? !GraduationStormCasting.active(server) : GraduationStormCasting.prediction(player) == null;
+    }
+
+    /** Only the ordinary release gate moves. Water shaping still uses the original elapsed ticks. */
+    public static int chantTicks(Player player, SpellCatalog spell, ItemStack stack, boolean overcasting) {
+        int base = spell.chantTicks(player);
+        return !overcasting && spell != SpellCatalog.CUMULONIMBUS && TrainingStaffItem.isAquaHeartia(stack)
+                ? Math.max(1, base - 1) : base;
+    }
+
     public static boolean canBegin(ServerPlayer player) {
-        if (!dev.joblessreincarnation.encounter.PaulDuel.canCast(player) || EarthWallDismantling.active(player)) return false;
+        if (dev.joblessreincarnation.roa.RoaEvent.presentingWand(player)
+                || !dev.joblessreincarnation.encounter.PaulDuel.canCast(player) || EarthWallDismantling.active(player)) return false;
         if (!player.isAlive() || player.isRemoved() || player.isSpectator() || player.containerMenu != player.inventoryMenu
-                || !player.getMainHandItem().is(ModContent.TRAINING_STAFF.get())) return false;
+                || !canUseWand(player, player.getMainHandItem())) return false;
         var storm = GraduationStormCasting.selectedStorm(player);
         if (storm != null) return storm.canStart();
         SpellCatalog spell = GraduationStormCasting.active(player)
@@ -64,7 +80,7 @@ public final class SpellCasting {
         return player.isAlive() && !player.isRemoved() && !player.isSpectator() && player.isUsingItem()
                 && player.containerMenu == player.inventoryMenu
                 && player.getUsedItemHand() == InteractionHand.MAIN_HAND
-                && player.getUseItem().is(ModContent.TRAINING_STAFF.get())
+                && canUseWand(player, player.getUseItem())
                 && player.getData(ModAttachments.CASTING).matches(player, player.getUseItem());
     }
     public static void clearActive(Player player) {
@@ -75,7 +91,7 @@ public final class SpellCasting {
     public static void cancel(Player player) {
         if (player instanceof ServerPlayer serverPlayer) EarthWallDismantling.cancel(serverPlayer);
         clearActive(player);
-        if (player.isUsingItem() && player.getUseItem().is(ModContent.TRAINING_STAFF.get())) player.stopUsingItem();
+        if (player.isUsingItem() && TrainingStaffItem.isWand(player.getUseItem())) player.stopUsingItem();
     }
     public static boolean release(ServerPlayer player, ItemStack stack, int usedTicks) {
         if (GraduationStormCasting.stopped(player,stack) || GraduationStormCasting.selectedStorm(player) != null) return false;
@@ -87,7 +103,7 @@ public final class SpellCasting {
         // Consume the lock before executing anything that could re-enter the item callback.
         clearActive(player);
         if (!valid || active == null || !active.knows(player)
-                || usedTicks < (overcasting ? ManaDepletion.confirmTicks(player, active) : active.chantTicks(player))) {
+                || usedTicks < (overcasting ? ManaDepletion.confirmTicks(player, active) : chantTicks(player, active, stack, false))) {
             dev.joblessreincarnation.compat.epic.EpicCastController.finish(player, false);
             return false;
         }
@@ -98,8 +114,8 @@ public final class SpellCasting {
                 ? SpellPayment.OVERCAST : SpellPayment.NORMAL;
         boolean cast = !(overcasting && player.getAbilities().instabuild)
                 && active.cast(player, overcasting ? 0 : active.charge(player, usedTicks), mode, formStage);
-        if (cast) {
-            dev.joblessreincarnation.roa.RoaEstate.cast(player);
+        if (cast && TrainingStaffItem.isWand(stack)) {
+            if (stack.is(ModContent.TRAINING_STAFF.get())) dev.joblessreincarnation.roa.RoaEstate.cast(player);
             dev.joblessreincarnation.roa.lesson.RoaLessons.cast(player, active);
         }
         dev.joblessreincarnation.compat.epic.EpicCastController.finish(player, cast);
@@ -111,7 +127,7 @@ public final class SpellCasting {
         if (player.isUsingItem() && isMagicUse(player.getUseItem())) player.stopUsingItem();
     }
     public static boolean isMagicUse(ItemStack stack) {
-        return stack.is(ModContent.TRAINING_STAFF.get()) || isStudyTome(stack);
+        return TrainingStaffItem.isWand(stack) || isStudyTome(stack);
     }
     public static boolean isStudyTome(ItemStack stack) {
         return stack.is(ModContent.WATER_TOME.get()) || stack.is(ModContent.WATER_SHIELD_TOME.get())
@@ -121,7 +137,7 @@ public final class SpellCasting {
     }
     private static boolean canSelect(ServerPlayer player) {
         return player.isAlive() && !player.isRemoved() && !player.isSpectator()
-                && player.containerMenu == player.inventoryMenu && player.getMainHandItem().is(ModContent.TRAINING_STAFF.get());
+                && player.containerMenu == player.inventoryMenu && canUseWand(player, player.getMainHandItem());
     }
 
     public static boolean select(ServerPlayer player, ResourceLocation id) {

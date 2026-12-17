@@ -71,7 +71,7 @@ public final class EarthWallDismantling {
         return !PaulFarewell.active(player) && player.isAlive() && !player.isSpectator() && player.getAbilities().mayBuild
                 && !player.isUsingItem() && SpellCatalog.active(player) == null && !player.isShiftKeyDown()
                 && player.containerMenu == player.inventoryMenu
-                && player.getMainHandItem().is(ModContent.TRAINING_STAFF.get())
+                && SpellCasting.canUseWand(player, player.getMainHandItem())
                 && SpellCatalog.EARTH_WALL.id().equals(GraduationStormCasting.effectiveSelection(player)) && SpellCatalog.EARTH_WALL.knows(player);
     }
     private static boolean matches(ServerPlayer player, Session session) {

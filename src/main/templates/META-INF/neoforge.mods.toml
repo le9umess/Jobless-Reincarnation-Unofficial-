@@ -9,8 +9,9 @@ displayName="${mod_name}"
 authors="Le9umess"
 enumExtensions="META-INF/enumextensions.json"
 description='''
-An unofficial, free fan mod that brings the childhood chapter of Mushoku Tensei to Minecraft: growing up in Buena Village,
-learning magic from Roxy and the sword from Paul, and meeting Sylphiette. Made by Le9umess with AI assistance in development.
+An unofficial, free fan mod (no paid content) bringing the childhood and Fortress City Roa tutoring chapters of Mushoku Tensei to Minecraft.
+Grow up in Buena Village with Roxy, Paul, and Sylphie, then journey to Fortress City Roa to tutor Eris and train under Ghislaine across two years through Eris's 10th birthday ball, Aqua Heartia, and the omen over Roa.
+Developed by Le9umess with AI assistance.
 '''
 
 [[mixins]]
@@ -21,6 +22,9 @@ config="jobless_reincarnation.hud.mixins.json"
 
 [[mixins]]
 config="jobless_reincarnation.camera.mixins.json"
+
+[[mixins]]
+config="jobless_reincarnation.omen.mixins.json"
 
 [[dependencies.${mod_id}]]
 modId="neoforge"
@@ -54,6 +58,6 @@ side="BOTH"
 [[dependencies.${mod_id}]]
 modId="punchy"
 type="required"
-versionRange="[3.0,)"
+versionRange="[3.2a,)"
 ordering="NONE"
 side="CLIENT"

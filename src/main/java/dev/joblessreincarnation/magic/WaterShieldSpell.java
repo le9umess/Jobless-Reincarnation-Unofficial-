@@ -48,7 +48,7 @@ public final class WaterShieldSpell {
         return canBeginCast(player, SpellPayment.NORMAL);
     }
     private static boolean canBeginCast(ServerPlayer player, SpellPayment mode) {
-        if (!player.isAlive() || player.isSpectator() || !player.getMainHandItem().is(ModContent.TRAINING_STAFF.get())
+        if (!player.isAlive() || player.isSpectator() || !SpellCasting.canUseWand(player, player.getMainHandItem())
                 || RELEASING.get().contains(player.getUUID())) return false;
         if (!isLearned(player)) {
             player.displayClientMessage(Component.translatable("message.jobless_reincarnation.water_shield.learn_first"), true);
@@ -101,7 +101,7 @@ public final class WaterShieldSpell {
             for (WaterShieldEntity old : earlier) old.discard();
             ManaGrowth.onSpellPaid(player, payment);
             player.syncData(ModAttachments.MANA);
-            player.getCooldowns().addCooldown(ModContent.TRAINING_STAFF.get(), cooldown);
+            TrainingStaffItem.cooldown(player, cooldown);
             if (!creative && mode == SpellPayment.NORMAL) {
                 MagicKnowledge knowledge = player.getData(ModAttachments.KNOWLEDGE);
                 SpellTraining.Stage previous = SpellTraining.stage(knowledge.practiceCount(SPELL));

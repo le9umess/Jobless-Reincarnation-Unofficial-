@@ -4,6 +4,7 @@ import java.util.List;
 import dev.joblessreincarnation.network.GraduationRecallPayload;
 import dev.joblessreincarnation.network.GraduationRecallSlots;
 import dev.joblessreincarnation.registry.ModAttachments;
+import dev.joblessreincarnation.registry.ModContent;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -19,7 +20,33 @@ import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.level.Level;
 
 public final class TrainingStaffItem extends Item {
-    public TrainingStaffItem(Properties properties) { super(properties); }
+    private final boolean aquaHeartia;
+
+    public TrainingStaffItem(Properties properties) { this(properties, false); }
+
+    private TrainingStaffItem(Properties properties, boolean aquaHeartia) {
+        super(properties);
+        this.aquaHeartia = aquaHeartia;
+    }
+
+    public static TrainingStaffItem aquaHeartia(Properties properties) {
+        return new TrainingStaffItem(properties, true);
+    }
+
+    /** Keep both vanilla hotbar masks in sync. Gameplay checks still share the training staff's timer. */
+    static void cooldown(Player player, int ticks) {
+        var tracker = player.getCooldowns();
+        tracker.addCooldown(ModContent.TRAINING_STAFF.get(), ticks);
+        tracker.addCooldown(ModContent.AQUA_HEARTIA.get(), ticks);
+    }
+
+    public static boolean isWand(ItemStack stack) {
+        return stack.getItem() instanceof TrainingStaffItem;
+    }
+
+    static boolean isAquaHeartia(ItemStack stack) {
+        return stack.getItem() instanceof TrainingStaffItem staff && staff.aquaHeartia;
+    }
 
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
@@ -45,7 +72,8 @@ public final class TrainingStaffItem extends Item {
     }
 
     private boolean canPredictUse(Player player) {
-        if (!player.hasData(ModAttachments.MANA) || player.getCooldowns().isOnCooldown(this)) return false;
+        if (!SpellCasting.canUseWand(player, player.getMainHandItem()) || !player.hasData(ModAttachments.MANA)
+                || player.getCooldowns().isOnCooldown(ModContent.TRAINING_STAFF.get())) return false;
         ManaData mana = player.getData(ModAttachments.MANA);
         var projection = GraduationStormCasting.prediction(player);
         if (projection != null && projection.selected().equals(GraduationRecallSlots.TRIAL_SPELL)) {
@@ -96,6 +124,11 @@ public final class TrainingStaffItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
+        if (aquaHeartia) {
+            lines.add(Component.translatable("tooltip.jobless_reincarnation.aqua_heartia.lore1").withStyle(ChatFormatting.GRAY));
+            lines.add(Component.translatable("tooltip.jobless_reincarnation.aqua_heartia.lore2").withStyle(ChatFormatting.GRAY));
+            return;
+        }
         lines.add(Component.translatable("tooltip.jobless_reincarnation.training_staff.description").withStyle(ChatFormatting.GRAY));
         lines.add(Component.translatable("tooltip.jobless_reincarnation.training_staff.use").withStyle(ChatFormatting.AQUA));
         lines.add(Component.translatable("tooltip.jobless_reincarnation.training_staff.control").withStyle(ChatFormatting.GRAY));

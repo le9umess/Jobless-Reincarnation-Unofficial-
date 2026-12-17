@@ -115,7 +115,7 @@ public final class EarthWallSpell {
     }
     private static boolean canBeginCast(ServerPlayer player, SpellPayment mode) {
         if (PaulFarewell.active(player)) return false;
-        if (!player.isAlive() || player.isSpectator() || !player.getMainHandItem().is(ModContent.TRAINING_STAFF.get())) return false;
+        if (!player.isAlive() || player.isSpectator() || !SpellCasting.canUseWand(player, player.getMainHandItem())) return false;
         if (!isLearned(player)) {
             player.displayClientMessage(Component.translatable("message.jobless_reincarnation.earth_wall.learn_first"), true);
             return false;
@@ -150,7 +150,7 @@ public final class EarthWallSpell {
         }, () -> ManaGrowth.onSpellPaid(player, payment[0]));
         if (!placed) return fail(player, result(plan.positions(), "protected").reason());
         player.syncData(ModAttachments.MANA);
-        player.getCooldowns().addCooldown(ModContent.TRAINING_STAFF.get(), cooldown);
+        TrainingStaffItem.cooldown(player, cooldown);
         if (!creative && mode == SpellPayment.NORMAL) {
             MagicKnowledge knowledge = player.getData(ModAttachments.KNOWLEDGE);
             SpellTraining.Stage previous = SpellTraining.stage(knowledge.practiceCount(SPELL));

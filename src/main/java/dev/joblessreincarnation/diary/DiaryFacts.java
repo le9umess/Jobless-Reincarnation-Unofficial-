@@ -14,6 +14,7 @@ import dev.joblessreincarnation.registry.ModAttachments;
 import dev.joblessreincarnation.registry.ModContent;
 import dev.joblessreincarnation.roa.RoaProgress;
 import dev.joblessreincarnation.roa.RoaStory;
+import dev.joblessreincarnation.roa.RoaStudy;
 import dev.joblessreincarnation.roa.coach.RoaCoachEntity;
 import dev.joblessreincarnation.worldgen.buena.BuenaVillageData;
 import java.util.EnumSet;
@@ -33,7 +34,8 @@ record DiaryFacts(Set<Fact> earned, Set<When> conditions) {
         PAUL_DUEL(StoryAdvancements.PAUL_DUEL), MIRE_SLOW(StoryAdvancements.MIRE_SLOW), WATER_SHIELD_BLOCK(StoryAdvancements.WATER_SHIELD_BLOCK),
         WATER_COURSE, FIRE_COURSE, ICICLE_COURSE, EXAM_INVITATION, EXAM_MEETING, EXAM_DEMONSTRATION,
         GRADUATION(StoryAdvancements.CUMULONIMBUS),
-        ROA_DEPARTURE, ROA_ARRIVAL, ROA_TUTOR, ROA_FIRST_LESSON;
+        ROA_DEPARTURE, ROA_ARRIVAL, ROA_TUTOR, ROA_FIRST_LESSON, ROA_SUNDAY,
+        ROA_BANQUET, ROA_ALIGNED, ROA_BIRTHDAY10, ROA_TURNING_POINT;
 
         final ResourceLocation advancement;
         Fact() { this(null); }
@@ -44,7 +46,10 @@ record DiaryFacts(Set<Fact> earned, Set<When> conditions) {
     enum When {
         ALWAYS, VILLAGE_HOME, COURTYARD_LESSON, TREE_VISIT, PRACTICE, EXAM_READY, INVITED, BOOKED, BEFORE_DAWN,
         AT_GATE, REBOOK, DEPART, DEMONSTRATING, EXAMINING, TEACHER_RETURNING, GIFT_PENDING, GRADUATED,
-        ROA_PAUL, ROA_PREPARE, ROA_LETTER, ROA_RETRY, ROA_RETRY_CITY, ROA_GATE, ROA_MEET, ROA_MAGIC, ROA_ACCEPT, ROA_LESSON
+        ROA_PAUL, ROA_PREPARE, ROA_LETTER, ROA_RETRY, ROA_RETRY_CITY, ROA_GATE, ROA_MEET, ROA_MAGIC, ROA_ACCEPT, ROA_LESSON,
+        ROA_BASIC_1, ROA_BASIC_2, ROA_BASIC_3, ROA_BASIC_4, ROA_SUNDAY, ROA_BANQUET,
+        ROA_WANDS, ROA_WANDS_NEED_ERIS, ROA_WANDS_NEED_GHISLAINE, ROA_TIMESKIP, ROA_BDAY10,
+        ROA_BDAY10_LATER, ROA_CLAIM_STAFF, ROA_OMEN, ROA_COMPLETE_060
     }
 
     DiaryFacts {
@@ -109,18 +114,37 @@ record DiaryFacts(Set<Fact> earned, Set<When> conditions) {
                 default -> false;
             };
         }
+        var study = RoaStudy.read(player);
+        boolean hasCity = (won || progress.visited() || progress.departed() || progress.ride().isPresent())
+                && RoaStory.world(world) != null;
+        if (hasCity) addStudyFacts(facts, progress, study);
         var current = suggestions(facts, exam, village, teacher);
-        if ((won || progress.departed() || progress.ride().isPresent()) && RoaStory.world(player.serverLevel()) != null) {
+        if (hasCity && player.serverLevel() == world) {
             boolean aboard = player.getVehicle() instanceof RoaCoachEntity coach
                     && progress.ride().filter(r -> r.line() == RoaProgress.Line.ESCORT && coach.matches(player, r.id())).isPresent();
             boolean ready = preparing && knowsSpell && player.getInventory().countItem(ModContent.TRAINING_STAFF.get()) > 0;
-            current = journeyAdvice(current, progress, won, ready, aboard);
+            if (!progress.tutor() || dev.joblessreincarnation.roa.RoaEra.consistent(player))
+                current = journeyAdvice(current, progress, won, ready, aboard, study);
         }
         return new DiaryFacts(facts, current);
     }
 
+    static void addStudyFacts(Set<Fact> facts, RoaProgress progress, RoaStudy study) {
+        if (!study.usable(progress)) return;
+        if (study.wroteLedger()) facts.add(Fact.ROA_SUNDAY);
+        if (study.bothGiven()) facts.add(Fact.ROA_BANQUET);
+        if (study.afterJump() && study.missedAt() != null) facts.add(Fact.ROA_ALIGNED);
+        if (study.claimed()) facts.add(Fact.ROA_BIRTHDAY10);
+        if (study.checkpoint() == RoaStudy.Checkpoint.OMEN) facts.add(Fact.ROA_TURNING_POINT);
+    }
+
     // Only the current reader's live route may replace ordinary advice. Keep appointments and field lessons visible.
     static Set<When> journeyAdvice(Set<When> current, RoaProgress progress, boolean won, boolean ready, boolean aboard) {
+        return journeyAdvice(current, progress, won, ready, aboard, RoaStudy.EMPTY);
+    }
+
+    static Set<When> journeyAdvice(Set<When> current, RoaProgress progress, boolean won, boolean ready,
+                                   boolean aboard, RoaStudy study) {
         for (var condition : current) {
             switch (condition) {
                 case BOOKED, BEFORE_DAWN, AT_GATE, DEPART, DEMONSTRATING, EXAMINING, TEACHER_RETURNING, GIFT_PENDING -> {
@@ -140,7 +164,29 @@ record DiaryFacts(Set<Fact> earned, Set<When> conditions) {
             case ADMITTED -> Set.of(When.ROA_MEET);
             case CHALLENGE -> Set.of(When.ROA_MAGIC);
             case SHOWN -> Set.of(When.ROA_ACCEPT);
-            case TUTOR -> progress.lessonStarted() ? current : Set.of(When.ROA_LESSON);
+            case TUTOR -> {
+                if (!study.usable(progress)) yield current;
+                if (study.checkpoint() == RoaStudy.Checkpoint.LEDGER) yield Set.of(When.ROA_BANQUET);
+                if (study.checkpoint() == RoaStudy.Checkpoint.DANCE) {
+                    if (study.bothGiven()) yield Set.of(When.ROA_TIMESKIP);
+                    if (study.givenEris()) yield Set.of(When.ROA_WANDS_NEED_GHISLAINE);
+                    if (study.givenGhislaine()) yield Set.of(When.ROA_WANDS_NEED_ERIS);
+                    yield Set.of(When.ROA_WANDS);
+                }
+                if (study.checkpoint() == RoaStudy.Checkpoint.TWO_YEARS)
+                    yield Set.of(study.missedAt() == null ? When.ROA_BDAY10 : When.ROA_BDAY10_LATER);
+                if (study.checkpoint() == RoaStudy.Checkpoint.BIRTHDAY)
+                    yield Set.of(study.claimed() ? When.ROA_OMEN : When.ROA_CLAIM_STAFF);
+                if (study.checkpoint() == RoaStudy.Checkpoint.OMEN) yield Set.of(When.ROA_COMPLETE_060);
+                yield Set.of(switch (Integer.bitCount(progress.courses() & RoaStudy.COURSES)) {
+                    case 0 -> When.ROA_LESSON;
+                    case 1 -> When.ROA_BASIC_1;
+                    case 2 -> When.ROA_BASIC_2;
+                    case 3 -> When.ROA_BASIC_3;
+                    case 4 -> When.ROA_BASIC_4;
+                    default -> When.ROA_SUNDAY;
+                });
+            }
         };
     }
 

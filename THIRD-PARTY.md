@@ -18,10 +18,10 @@ from its author's page. 下面这些模组都不包含在本仓库和本模组�
 | Mod | Role | License (as stated by the author) | Official pages |
 | --- | --- | --- | --- |
 | Minecraft 1.21.1 (Mojang) | game | Minecraft EULA | |
-| NeoForge 21.1.x | mod loader | LGPL-2.1 | <https://neoforged.net/> |
+| NeoForge 21.1.251 or a later 21.1.x | mod loader | LGPL-2.1 | <https://neoforged.net/> |
 | Epic Fight 21.17.3.1 | required, client and server; this mod compiles against its code | code: GNU GPLv3; assets: © Epic Fight Team, all rights reserved | [CurseForge](https://www.curseforge.com/minecraft/mc-mods/epic-fight-mod) · [Modrinth](https://modrinth.com/mod/epic-fight) |
-| GeckoLib 4.9.3+ | required, client and server | MIT | [CurseForge](https://www.curseforge.com/minecraft/mc-mods/geckolib) · [Modrinth](https://modrinth.com/mod/geckolib) |
-| Punchy! 3.0+ | required on the client (first-person animations) | all rights reserved; its JAR may not be redistributed | [CurseForge](https://www.curseforge.com/minecraft/mc-mods/punchy) · [Modrinth](https://modrinth.com/mod/punchy-fpa) |
+| GeckoLib 4.9.3 or a later 4.x | required, client and server | MIT | [CurseForge](https://www.curseforge.com/minecraft/mc-mods/geckolib) · [Modrinth](https://modrinth.com/mod/geckolib) |
+| Punchy! 3.2a+ | required on the client (first-person animations) | all rights reserved; its JAR may not be redistributed | [CurseForge](https://www.curseforge.com/minecraft/mc-mods/punchy) · [Modrinth](https://modrinth.com/mod/punchy-fpa) |
 
 This mod's own code is GPL-3.0-or-later (LICENSE); its own art and writing are © 2026 Le9umess, all rights
 reserved (LICENSE-ASSETS). It contains no assets from Epic Fight or Punchy!.

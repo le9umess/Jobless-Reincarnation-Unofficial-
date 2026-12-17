@@ -32,18 +32,19 @@ import net.neoforged.neoforge.network.registration.PayloadRegistration;
 @GameTestHolder(JoblessReincarnation.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class GraduationProtocolGameTests {
-    private static final String CURRENT_PROTOCOL = "42";
+    private static final String CURRENT_PROTOCOL = "44";
     private static final Set<ResourceLocation> REQUIRED_PLAY_CHANNELS = Set.of(GraduationAnswerPayload.TYPE.id(),
             OpenGraduationInvitePayload.TYPE.id(), CourseRecordsResponsePayload.TYPE.id(),
             GraduationScenePayload.TYPE.id(), GraduationSkyPayload.TYPE.id(),
             GraduationStudentPayload.TYPE.id(), GraduationWetPayload.TYPE.id(),
-            NpcDialoguePayload.TYPE.id(), NpcDialogueChoicePayload.TYPE.id(), CoachUsePayload.TYPE.id());
+            NpcDialoguePayload.TYPE.id(), NpcDialogueChoicePayload.TYPE.id(), CoachUsePayload.TYPE.id(),
+            TurningPointOmenPayload.TYPE.id(), RoaWaypointPayload.TYPE.id());
 
     @GameTest(template = "empty")
     public static void registeredPlayChannelsNegotiateCurrentVersionAndRejectOlderPeers(GameTestHelper h) {
         var server = registeredPlayVersions(REQUIRED_PLAY_CHANNELS);
         h.assertValueEqual(server.size(), REQUIRED_PLAY_CHANNELS.size(),
-                "All graduation, dialogue and coach channels appear in the actual PLAY advertisement");
+                "All graduation, dialogue, coach and omen channels appear in the actual PLAY advertisement");
         var coachUse = CoachUsePayload.TYPE.id();
         var inputs = Set.of(GraduationAnswerPayload.TYPE.id(), NpcDialogueChoicePayload.TYPE.id(), coachUse);
         for (var channel : server) {
@@ -60,16 +61,32 @@ public final class GraduationProtocolGameTests {
         h.assertTrue(!missingCoach.success() && missingCoach.failureReasons().keySet().equals(Set.of(coachUse)),
                 "A matching peer must advertise the serverbound coach channel");
 
-        for (String version : List.of("32", "33", "34", "35", "36", "37", "38", "39", "40", "41")) {
+        var omen = TurningPointOmenPayload.TYPE.id();
+        var withoutOmen = server.stream().filter(channel -> !channel.id().equals(omen)).toList();
+        var missingOmen = NetworkComponentNegotiator.negotiate(server, withoutOmen);
+        h.assertTrue(!missingOmen.success() && missingOmen.failureReasons().keySet().equals(Set.of(omen)),
+                "The personal omen channel is required even when the version matches");
+        h.assertFalse(NetworkComponentNegotiator.negotiate(server, advertisingVersion(withoutOmen, "42")).success(),
+                "A 0.5.0 peer without the omen channel must be rejected");
+
+        var waypoint = RoaWaypointPayload.TYPE.id();
+        var dev1 = server.stream().filter(channel -> !channel.id().equals(waypoint)).toList();
+        var missingMarker = NetworkComponentNegotiator.negotiate(server, dev1);
+        h.assertTrue(!missingMarker.success() && missingMarker.failureReasons().keySet().equals(Set.of(waypoint)),
+                "Travel and dance guidance are a required clientbound channel");
+        h.assertFalse(NetworkComponentNegotiator.negotiate(server, advertisingVersion(dev1, "43")).success(),
+                "Dev1 does not have the private waypoint protocol");
+
+        for (String version : List.of("32", "33", "34", "35", "36", "37", "38", "39", "40", "41", "42", "43")) {
             var old = NetworkComponentNegotiator.negotiate(server, advertisingVersion(server, version));
             h.assertTrue(!old.success() && old.components().isEmpty() && old.failureReasons().keySet().equals(REQUIRED_PLAY_CHANNELS),
                     "The same channel IDs advertised by a protocol " + version + " peer are rejected");
         }
-        var added = Set.of(GraduationStudentPayload.TYPE.id(), GraduationWetPayload.TYPE.id(), coachUse);
+        var added = Set.of(GraduationStudentPayload.TYPE.id(), GraduationWetPayload.TYPE.id(), coachUse, omen, waypoint);
         var previousIds = server.stream().filter(channel -> !added.contains(channel.id())).toList();
         var actual39 = NetworkComponentNegotiator.negotiate(server, advertisingVersion(previousIds, "39"));
         h.assertTrue(!actual39.success() && actual39.failureReasons().keySet().containsAll(added),
-                "The protocol 39 peer missing the student, wetness and coach channels cannot negotiate");
+                "The protocol 39 peer missing the student, wetness, coach and omen channels cannot negotiate");
         h.succeed();
     }
 
@@ -293,7 +310,7 @@ public final class GraduationProtocolGameTests {
         var incomplete = channels.stream().filter(c -> !c.id().equals(FieldStormStrikePayload.TYPE.id())).toList();
         h.assertFalse(NetworkComponentNegotiator.negotiate(channels, incomplete).success(),
                 "A matching peer missing the strike payload is rejected");
-        for (String old : List.of("40", "41", "teaser-1")) {
+        for (String old : List.of("40", "41", "42", "43", "teaser-1")) {
             h.assertFalse(NetworkComponentNegotiator.negotiate(channels, advertisingVersion(channels, old)).success(),
                     "Preview channels reject " + old);
         }

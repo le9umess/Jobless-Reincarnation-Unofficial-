@@ -5,8 +5,11 @@ import com.mojang.math.Axis;
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.client.npc.NpcHeldModels;
 import dev.joblessreincarnation.compat.epic.FriendlyNpcEpicPatch;
+import dev.joblessreincarnation.compat.epic.NpcEpicAnimations;
+import dev.joblessreincarnation.compat.epic.NpcEpicAnimations.BoreasPose;
 import dev.joblessreincarnation.npc.FamilyResidentEntity;
 import dev.joblessreincarnation.npc.SylphietteEntity;
+import dev.joblessreincarnation.roa.BoreasHost;
 import dev.joblessreincarnation.roa.RoaActor;
 import java.util.List;
 import java.util.Map;
@@ -44,13 +47,37 @@ public final class V02NpcRenderer<T extends PathfinderMob> extends PatchedEntity
     private static final V02NpcRenderer<FamilyResidentEntity> LILIA_PORTRAIT = new V02NpcRenderer<>("lilia_epic", "lilia", 1.0F, false);
     private static final V02NpcRenderer<SylphietteEntity> SYLPHIE_PORTRAIT = new V02NpcRenderer<>("sylphiette_epic", "sylphie", 0.53F, false);
 
-    private static final V02NpcRenderer<dev.joblessreincarnation.roa.RoaActor> ERIS =
+    // World and portrait use the same mesh, skin and net scale. Only portraits use privateRig().
+    static final V02NpcRenderer<RoaActor> ERIS =
             new V02NpcRenderer<>("eris_roa_epic", "zenith", .609375F, false);
-    private static final V02NpcRenderer<dev.joblessreincarnation.roa.RoaActor> GHISLAINE =
+    private static final V02NpcRenderer<RoaActor> ERIS_12 =
+            new V02NpcRenderer<>("eris_roa_12_epic", "zenith", .796875F, false);
+    static final V02NpcRenderer<RoaActor> GHISLAINE =
             new V02NpcRenderer<>("ghislaine_roa_epic", "paul", 1.05F, false);
+    static final V02NpcRenderer<BoreasHost> PHILIP =
+            new V02NpcRenderer<>("philip_roa_epic", "paul", 1.003125F, false);
+    static final V02NpcRenderer<BoreasHost> SAUROS =
+            new V02NpcRenderer<>("sauros_roa_epic", "paul", 1.059375F, false);
 
-    public static void drawRoaPortrait(dev.joblessreincarnation.roa.RoaActor actor, PoseStack poses, MultiBufferSource buffers) {
-        (actor.isEris() ? ERIS : GHISLAINE).drawPortrait(actor, poses, buffers, false);
+    private static V02NpcRenderer<RoaActor> appearance(RoaActor actor) {
+        if (!actor.isEris()) return GHISLAINE;
+        return actor.olderEris() ? ERIS_12 : ERIS;
+    }
+
+    private static V02NpcRenderer<BoreasHost> appearance(BoreasHost host) {
+        return host.philip() ? PHILIP : SAUROS;
+    }
+
+    static ResourceLocation roaTexture(RoaActor actor) { return appearance(actor).texture; }
+
+    static ResourceLocation hostTexture(BoreasHost host) { return appearance(host).texture; }
+
+    public static void drawRoaPortrait(RoaActor actor, PoseStack poses, MultiBufferSource buffers) {
+        appearance(actor).drawPortrait(actor, poses, buffers, false);
+    }
+
+    public static void drawHostPortrait(BoreasHost host, PoseStack poses, MultiBufferSource buffers) {
+        appearance(host).drawPortrait(host, poses, buffers, false);
     }
 
     private final MeshAccessor<SkinnedMesh> mesh;
@@ -69,7 +96,7 @@ public final class V02NpcRenderer<T extends PathfinderMob> extends PatchedEntity
     private V02NpcRenderer(String name, String idleRole, float scale, boolean practiceSword) {
         mesh = MESHES.computeIfAbsent(name, key -> MeshAccessor.create(JoblessReincarnation.MOD_ID, "entity/" + key,
                 loader -> loader.loadSkinnedMesh(SkinnedMesh::new)));
-        texture = ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "textures/entity/" + name + ".png");
+        texture = NpcEyes.openSkin(name);
         idleClip = ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "v02/" + idleRole + "/idle");
         eyes = NpcEyes.forSkin(name);
         this.scale = scale;
@@ -100,7 +127,10 @@ public final class V02NpcRenderer<T extends PathfinderMob> extends PatchedEntity
         poses.pushPose();
         try {
             Armature rig = privateRig();
-            rig.setPose(rawIdlePose());
+            // The borrowed folded-hands idle intersects the older model's forearms.
+            if (entity instanceof BoreasHost host) rig.setPose(hostPose(host, false));
+            else if (this == ERIS_12) rig.setPose(sample("eris/roa_first_meeting"));
+            else rig.setPose(rawIdlePose());
             poses.scale(scale, scale, scale);
             SkinnedMesh model = mesh.get();
             model.initialize();
@@ -133,7 +163,15 @@ public final class V02NpcRenderer<T extends PathfinderMob> extends PatchedEntity
         return clip == null || clip.getTotalTime() <= 0 ? new Pose() : clip.getRawPose(0);
     }
     private static Pose sample(String name) {
-        var id = ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "roa/v002/" + name);
+        return sample(ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "roa/v002/" + name));
+    }
+
+    private static Pose hostPose(BoreasHost host, boolean underLintel) {
+        if (host.philip()) return sample((underLintel ? BoreasPose.PHILIP_THRESHOLD : BoreasPose.PHILIP_SALUTE).id);
+        return sample((underLintel ? BoreasPose.SAUROS_SIDEPASS : BoreasPose.SAUROS_FOLD).id);
+    }
+
+    private static Pose sample(ResourceLocation id) {
         var ref = AnimationManager.<StaticAnimation>byKey(id);
         return ref == null || ref.get() == null ? new Pose() : ref.get().getRawPose(0);
     }
@@ -144,38 +182,73 @@ public final class V02NpcRenderer<T extends PathfinderMob> extends PatchedEntity
     private static final ResourceLocation COUNTER_CLIP =
             ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "v02/paul/duel_fast_cut");
 
+    private static final List<String> STEP_JOINTS = List.of("Root",
+            "Thigh_R", "Leg_R", "Knee_R", "Thigh_L", "Leg_L", "Knee_L");
+
     private static Pose practicePose(RoaActor actor, float partialTick) {
-        if (!actor.isEris()) return sample("ghislaine/roa_instructor_guard");
-        Pose guard = sample("eris/roa_wooden_sword_guard");
+        Pose guard = sample(actor.isEris() ? "eris/roa_wooden_sword_guard" : "ghislaine/roa_instructor_guard");
+        // The practice poses are full-body stills. Sample the rig's normal stride by real displacement,
+        // even while the server moves the actor manually with no navigation path.
+        float speed = actor.walkAnimation.speed(partialTick);
+        if (speed > .01F) {
+            var clips = NpcEpicAnimations.of(actor);
+            var walk = clips == null ? null : clips.walk().get();
+            if (walk != null && walk.getTotalTime() > 0) {
+                float nominal = actor.isEris() ? .749F : .891F;
+                float time = actor.walkAnimation.position(partialTick) / (4 * nominal);
+                Pose stride = walk.getRawPose(time % walk.getTotalTime());
+                blend(guard, stride, STEP_JOINTS, Math.min(1F, speed / .26F));
+            }
+        }
         float progress = actor.getAttackAnim(partialTick);
         if (progress <= 0 || progress >= 1) return guard;
 
-        // Sample only the upper body. Keep the feet planted and never run the duel's damage phases.
+        // Layer only the upper-body response on the stride. This clip is purely visual.
         var ref = AnimationManager.<StaticAnimation>byKey(COUNTER_CLIP);
         var clip = ref == null ? null : ref.get();
         if (clip == null || clip.getTotalTime() <= 0) return guard;
         Pose cut = clip.getRawPose(progress * clip.getTotalTime());
         float mix = Math.min(1F, Math.min(progress * 5F, (1F - progress) * 3F));
-        for (String joint : COUNTER_JOINTS) {
-            if (guard.hasTransform(joint) && cut.hasTransform(joint))
-                guard.putJointData(joint, JointTransform.interpolate(guard.get(joint), cut.get(joint), mix));
-        }
+        // The taller model's arms intersect its face at full reach. Preserve the timing of the cut.
+        if (!actor.isEris() || actor.olderEris()) mix *= .5F;
+        blend(guard, cut, COUNTER_JOINTS, mix);
         return guard;
     }
 
+    private static void blend(Pose pose, Pose sample, List<String> joints, float weight) {
+        for (String joint : joints) {
+            if (pose.hasTransform(joint) && sample.hasTransform(joint))
+                pose.putJointData(joint, JointTransform.interpolate(pose.get(joint), sample.get(joint), weight));
+        }
+    }
+
     @Override public AssetAccessor<SkinnedMesh> getDefaultMesh() { return mesh; }
+    @Override public AssetAccessor<SkinnedMesh> getMeshProvider(FriendlyNpcEpicPatch<T> patch) {
+        return patch != null && patch.getOriginal() instanceof RoaActor actor ? appearance(actor).mesh : mesh;
+    }
+
     @Override public void render(T entity, FriendlyNpcEpicPatch<T> patch, EntityRenderer<T> original,
             MultiBufferSource buffers, PoseStack poses, int light, float partialTick) {
         if (entity.isInvisible()) return;
         poses.pushPose();
         Armature armature = patch.getArmature();
         mulPoseStack(poses, armature, entity, patch, partialTick);
-        poses.scale(scale, scale, scale);
+        var look = entity instanceof RoaActor actor ? appearance(actor) : this;
+        poses.scale(look.scale, look.scale, look.scale);
         boolean passenger = entity instanceof RoaActor a && !a.isEris() && a.isPassenger();
         if (passenger) {
             float mix = ((RoaActor) entity).offerBlend(partialTick);
             var rest = sample("ghislaine/roa_coach_rest");
             armature.setPose(mix > 0 ? Pose.interpolatePose(rest, sample("ghislaine/roa_coach_offer"), mix) : rest);
+        } else if (entity instanceof BoreasHost host) {
+            var above = host.blockPosition().above(2);
+            if (host.level().getBlockState(above).isCollisionShapeFullBlock(host.level(), above)) {
+                armature.setPose(hostPose(host, true));
+            } else if (!host.walkAnimation.isMoving() && !host.swinging && !host.philip()) {
+                armature.setPose(hostPose(host, false));
+            } else {
+                setArmaturePose(patch, armature, partialTick);
+            }
         } else if (entity instanceof RoaActor a && a.demonstrating()) {
             armature.setPose(practicePose(a, partialTick));
         } else if (entity instanceof RoaActor a && !a.isEris() && a.level().getBlockState(a.blockPosition().above(2))
@@ -184,10 +257,10 @@ public final class V02NpcRenderer<T extends PathfinderMob> extends PatchedEntity
         } else if (entity instanceof RoaActor a && a.isEris() && !a.walkAnimation.isMoving() && !a.swinging) {
             armature.setPose(sample("eris/roa_first_meeting"));
         } else setArmaturePose(patch, armature, partialTick);
-        SkinnedMesh model = (passenger ? SEATED : mesh).get();
+        SkinnedMesh model = (passenger ? SEATED : look.mesh).get();
         model.initialize();
         // This moment's eyes: open, part of a blink, or an expression. Only the eye pixels differ between the skins.
-        RenderType skin = RenderType.entityCutoutNoCull(eyes != null ? eyes.skin(entity) : texture);
+        RenderType skin = RenderType.entityCutoutNoCull(look.eyes != null ? look.eyes.skin(entity) : look.texture);
         if (entity instanceof dev.joblessreincarnation.npc.SylphietteEntity child && model.hasPart("rightEar") && model.hasPart("leftEar") && model.hasPart("ahoge")) {
             SylphietteSecondaryMotion.draw(child, model, armature, poses, buffers, skin, light, partialTick);
         } else {
@@ -195,9 +268,9 @@ public final class V02NpcRenderer<T extends PathfinderMob> extends PatchedEntity
                     OverlayTexture.NO_OVERLAY, armature, armature.getPoseMatrices());
         }
         if (passenger && ((RoaActor) entity).offerBlend(partialTick) > .15F)
-            RoaLetter.draw(poses, armature, buffers, light, scale);
+            RoaLetter.draw(poses, armature, buffers, light, look.scale);
         if (practiceSword || entity instanceof RoaActor actor && actor.demonstrating())
-            renderPracticeSword(armature, poses, buffers, light);
+            look.renderPracticeSword(armature, poses, buffers, light);
         poses.popPose();
     }
     private void renderPracticeSword(Armature armature, PoseStack poses, MultiBufferSource buffers, int light) {

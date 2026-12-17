@@ -15,6 +15,11 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 @EventBusSubscriber(modid = JoblessReincarnation.MOD_ID)
 public final class StoryAdvancements {
     public static final ResourceLocation ROOT = id("root");
+    public static void onRoaBanquet(ServerPlayer p) { award(p, id("roa_banquet"), "completed"); }
+    public static void onAquaHeartia(ServerPlayer p) { award(p, id("aqua_heartia"), "completed"); }
+    public static void onOmen(ServerPlayer p) { award(p, id("turning_point_omen"), "completed"); }
+    public static final ResourceLocation ROA_SUNDAY = id("roa_sunday");
+    public static void onRoaSunday(ServerPlayer player) { award(player, ROA_SUNDAY, "completed"); }
     public static final ResourceLocation ROA_TUTOR = id("roa_tutor");
     public static void onRoaTutor(ServerPlayer player) { award(player, ROA_TUTOR, "hired"); }
     public static final ResourceLocation ROA_ARRIVAL = id("roa_arrival");

@@ -23,8 +23,16 @@ final class LessonWalk {
         this.actor = actor;
         target = room.mark(origin, actor.isEris());
         progressAt = planAt = now;
-        if (!room.contains(origin, actor)) waypoints.addAll(turns(origin, room, actor.isEris()));
+        // Someone just outside the classroom door after an outing must not walk the entire
+        // courtyard-to-classroom route. Use the cross-estate turns only from the far side.
+        if (!room.contains(origin, actor) && !nearDoor(actor.position(), target))
+            waypoints.addAll(turns(origin, room, actor.isEris()));
         waypoints.add(target);
+    }
+
+    static boolean nearDoor(Vec3 feet, BlockPos mark) {
+        var delta = feet.subtract(Vec3.atBottomCenterOf(mark));
+        return delta.horizontalDistanceSqr() <= 10 * 10 && Math.abs(delta.y) <= 1.5;
     }
 
     static List<BlockPos> turns(BlockPos origin, LessonRoom room, boolean eris) {

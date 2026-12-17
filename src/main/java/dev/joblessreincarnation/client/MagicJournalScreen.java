@@ -3,6 +3,7 @@ package dev.joblessreincarnation.client;
 import dev.joblessreincarnation.magic.CastingData;
 import dev.joblessreincarnation.magic.FieldStorm;
 import dev.joblessreincarnation.magic.MagicConfig;
+import dev.joblessreincarnation.magic.SpellCasting;
 import dev.joblessreincarnation.network.FieldStormPayload;
 import dev.joblessreincarnation.network.MoveSpellSlotPayload;
 import dev.joblessreincarnation.client.graduation.GraduationStudentClient;
@@ -14,7 +15,6 @@ import dev.joblessreincarnation.magic.SpellCatalog;
 import dev.joblessreincarnation.magic.SpellTraining;
 import dev.joblessreincarnation.network.SelectSpellPayload;
 import dev.joblessreincarnation.registry.ModAttachments;
-import dev.joblessreincarnation.registry.ModContent;
 import dev.joblessreincarnation.worldgen.buena.VillageAbsence;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -200,7 +200,7 @@ public final class MagicJournalScreen extends Screen implements JournalPage {
         else if (pendingSelection != null) label = text("waiting");
         else if (!browsed.knows(owner)) label = text("need_tome");
         else if (SpellCatalog.selected(owner) == browsed) label = text("current");
-        else if (!owner.getMainHandItem().is(ModContent.TRAINING_STAFF.get())) label = text("need_wand");
+        else if (!SpellCasting.canUseWand(owner, owner.getMainHandItem())) label = text("need_wand");
         else { label = text("select"); canSelect = true; }
         selectButton.active = canSelect && maySelect;
         selectButton.setMessage(label);
@@ -252,7 +252,7 @@ public final class MagicJournalScreen extends Screen implements JournalPage {
     private void requestSelection() {
         if (!dataReady() || GraduationStudentClient.current() != null || pendingSelection != null || !browsed.knows(owner)
                 || SpellCatalog.selected(owner) == browsed
-                || !owner.getMainHandItem().is(ModContent.TRAINING_STAFF.get())) return;
+                || !SpellCasting.canUseWand(owner, owner.getMainHandItem())) return;
         pendingSelection = browsed;
         pendingTicks = 0;
         PacketDistributor.sendToServer(new SelectSpellPayload(browsed.id(), owner.getData(ModAttachments.CASTING).revision()));
@@ -295,7 +295,8 @@ public final class MagicJournalScreen extends Screen implements JournalPage {
                     ? text("cost_range", browsed.manaCost(0), browsed.manaCost(1))
                     : Component.literal(Integer.toString(browsed.manaCost(0)));
             y = addDetail(text(learned ? "cost_chant" : "cost_chant_unlearned", cost,
-                    seconds(learned ? browsed.chantTicks(owner) : baseChantTicks(browsed))), ACCENT, y) + 4;
+                    seconds(learned ? SpellCasting.chantTicks(owner, browsed, owner.getMainHandItem(), false)
+                            : baseChantTicks(browsed))), ACCENT, y) + 4;
             y = addDetail(text("purpose." + browsed.id().getPath()), INK, y) + 4;
             Component detail = browsed == SpellCatalog.EARTH_WALL
                     ? text("detail.earth_wall", SpellKeys.DISMISS.getTranslatedKeyMessage())

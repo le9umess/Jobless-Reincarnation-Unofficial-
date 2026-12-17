@@ -1,8 +1,8 @@
 package dev.joblessreincarnation.client.epic;
 
 import dev.joblessreincarnation.compat.epic.EpicCastAnimations;
+import dev.joblessreincarnation.magic.TrainingStaffItem;
 import dev.joblessreincarnation.registry.ModAttachments;
-import dev.joblessreincarnation.registry.ModContent;
 import net.minecraft.client.Minecraft;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import yesman.epicfight.api.client.animation.Layer;
@@ -23,7 +23,7 @@ public final class EpicWaterPoseSync {
             var current = layer.animationPlayer.getRealAnimation();
             boolean owned = EpicCastAnimations.isEntryOrHold(current);
             int phase = player.getData(ModAttachments.EPIC_WATER_PHASE);
-            boolean valid = player.isAlive() && player.getMainHandItem().is(ModContent.TRAINING_STAFF.get());
+            boolean valid = player.isAlive() && TrainingStaffItem.isWand(player.getMainHandItem());
             var desired = EpicCastAnimations.fromPhase(phase);
             if (!valid || desired == null) {
                 if (!layer.isOff() && owned) patch.getClientAnimator().stopPlaying(current);

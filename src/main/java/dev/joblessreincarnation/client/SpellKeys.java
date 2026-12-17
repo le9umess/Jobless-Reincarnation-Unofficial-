@@ -1,7 +1,7 @@
 package dev.joblessreincarnation.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import dev.joblessreincarnation.registry.ModContent;
+import dev.joblessreincarnation.magic.SpellCasting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
@@ -24,7 +24,7 @@ public final class SpellKeys {
     /** Both default to G. With the staff out G is the spell key; with anything else in hand it stays Epic Fight's lock-on. */
     public static void keepCycleFromLockingOn(LockOnEvent.Start event) {
         var player = Minecraft.getInstance().player;
-        if (player != null && player.getMainHandItem().is(ModContent.TRAINING_STAFF.get()) && CYCLE.same(EpicFightKeyMappings.LOCK_ON)) event.cancel();
+        if (player != null && SpellCasting.canUseWand(player, player.getMainHandItem()) && CYCLE.same(EpicFightKeyMappings.LOCK_ON)) event.cancel();
     }
     private SpellKeys() {}
 }

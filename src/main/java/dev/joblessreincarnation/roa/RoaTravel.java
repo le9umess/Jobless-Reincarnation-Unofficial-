@@ -57,7 +57,7 @@ public final class RoaTravel {
 
     static void tickets(ServerPlayer p, @Nullable TownsfolkEntity host) {
         var env = RoaStory.world(p.serverLevel());
-        if (env == null || p.isPassenger()) return;
+        if (env == null || p.isPassenger() || RoaEvent.attending(p)) return;
         boolean village = host != null;
         BlockPos post = RoaRoutes.villageSign(env);
         var state = RoaStory.read(p);
@@ -70,7 +70,7 @@ public final class RoaTravel {
                 : paid ? tr(TICKET + "resume") : tr(TICKET + "offer", dest(village), FARE);
         Option[] choices = !unlocked ? new Option[0] : new Option[] {
                 choice(TICKET + (escort || paid ? "board" : "ride"), () -> {
-                    if (!RoaStory.eligible(p) || p.isSleeping()
+                    if (!RoaStory.eligible(p) || RoaEvent.attending(p) || p.isSleeping()
                             || p.isPassenger() || p.isVehicle() || PaulDuel.forPlayer(p) != null
                             || GraduationExcursion.viewStage(p) != null || RoaStory.world(p.serverLevel()) != env) return;
                     if (host == null ? !RoaInteractions.atSign(p, post)

@@ -4,7 +4,7 @@ import dev.joblessreincarnation.combat.AimMath;
 import dev.joblessreincarnation.combat.CombatViewTrace;
 import dev.joblessreincarnation.combat.HeldRelease;
 import dev.joblessreincarnation.combat.ReleaseEye;
-import dev.joblessreincarnation.registry.ModContent;
+import dev.joblessreincarnation.magic.TrainingStaffItem;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -75,7 +75,7 @@ public final class StaffAim {
     /** The staff aims at the crosshair: combat view in force, Epic Fight's TPS camera on the player, the staff in the main hand, able to act. */
     public static boolean canSync(Minecraft minecraft, LocalPlayer player) {
         return player != null && CombatView.overriding() && EpicFightCameraAPI.getInstance().isTPSMode()
-                && minecraft.getCameraEntity() == player && player.getMainHandItem().is(ModContent.TRAINING_STAFF.get())
+                && minecraft.getCameraEntity() == player && TrainingStaffItem.isWand(player.getMainHandItem())
                 && player.isAlive() && !player.isSpectator() && !player.isSleeping() && !minecraft.isPaused()
                 && minecraft.isWindowActive() && minecraft.screen == null && minecraft.getOverlay() == null;
     }
@@ -177,7 +177,7 @@ public final class StaffAim {
     }
     /** Diagnostics: every vanilla staff release on this client, first person included, held or not, with the client's own charge count. */
     public static void traceVanillaRelease(Player player, boolean held) {
-        if (!CombatViewTrace.ENABLED || !(player instanceof LocalPlayer local) || !local.getUseItem().is(ModContent.TRAINING_STAFF.get())) return;
+        if (!CombatViewTrace.ENABLED || !(player instanceof LocalPlayer local) || !TrainingStaffItem.isWand(local.getUseItem())) return;
         CombatViewTrace.log("client_vanilla_release", local.level().getGameTime(), "held=" + held + " resend=" + HOLD.sending()
                 + (held ? " release_id=" + releaseId : "")
                 + " view=" + Minecraft.getInstance().options.getCameraType().name().toLowerCase(java.util.Locale.ROOT)
@@ -209,7 +209,7 @@ public final class StaffAim {
     /** Still able to release that use: alive, not a spectator, using the training staff in the main hand, which still holds it. */
     private static boolean usable(LocalPlayer player) {
         return player.isAlive() && !player.isSpectator() && player.isUsingItem() && player.getUsedItemHand() == InteractionHand.MAIN_HAND
-                && player.getUseItem().is(ModContent.TRAINING_STAFF.get()) && ItemStack.isSameItem(player.getMainHandItem(), player.getUseItem());
+                && TrainingStaffItem.isWand(player.getUseItem()) && ItemStack.isSameItem(player.getMainHandItem(), player.getUseItem());
     }
     private static void settle(LocalPlayer player, HeldRelease.Outcome outcome, String path, HeldRelease.Context held) {
         if (outcome == HeldRelease.Outcome.SEND) sendHeld(player, path);

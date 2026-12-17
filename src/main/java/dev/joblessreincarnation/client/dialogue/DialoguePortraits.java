@@ -61,7 +61,10 @@ public final class DialoguePortraits {
         // Crop below the thighs, tuned per character mesh height (Sylphie framed for child height).
         if (hasActor) {
             float npcScale = speaker.talkScale() * Mth.lerp(npcEmphasis, .85f, 1);
-            begin(g, npcX + speaker.talkXOffset(), g.guiHeight() + speaker.talkFeetOffset() * npcScale,
+            int centre = npcX + speaker.talkXOffset();
+            if (speaker == DialogueSpeaker.ERIS || speaker == DialogueSpeaker.ERIS_12 || speaker == DialogueSpeaker.PHILIP)
+                centre -= Mth.clamp(23 - (panel.x() - centre), 0, 8);
+            begin(g, centre, g.guiHeight() + speaker.talkFeetOffset() * npcScale,
                     npcScale, 22, .5f + .5f * npcEmphasis, opacity);
             try {
                 drawActor(g, actor, true);
@@ -112,6 +115,8 @@ public final class DialoguePortraits {
             V02NpcRenderer.drawFamilyPortrait(resident, g.pose(), g.bufferSource(), heldProp);
         } else if (actor instanceof dev.joblessreincarnation.roa.RoaActor cast) {
             V02NpcRenderer.drawRoaPortrait(cast, g.pose(), g.bufferSource());
+        } else if (actor instanceof dev.joblessreincarnation.roa.BoreasHost host) {
+            V02NpcRenderer.drawHostPortrait(host, g.pose(), g.bufferSource());
         } else if (actor instanceof SylphietteEntity child) {
             V02NpcRenderer.drawSylphiePortrait(child, g.pose(), g.bufferSource());
         }

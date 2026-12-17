@@ -8,8 +8,10 @@ import dev.joblessreincarnation.magic.ManaDepletion;
 import dev.joblessreincarnation.magic.HealingTarget;
 import net.minecraft.world.entity.LivingEntity;
 import java.util.Locale;
+import dev.joblessreincarnation.magic.SpellCasting;
 import dev.joblessreincarnation.magic.SpellCatalog;
 import dev.joblessreincarnation.magic.SpellTraining;
+import dev.joblessreincarnation.magic.TrainingStaffItem;
 import dev.joblessreincarnation.registry.ModAttachments;
 import dev.joblessreincarnation.registry.ModContent;
 import net.minecraft.client.DeltaTracker;
@@ -42,9 +44,9 @@ public final class ManaHud {
         boolean mireBook = player.getMainHandItem().is(ModContent.MIRE_TOME.get());
         boolean stoneBook = player.getMainHandItem().is(ModContent.STONE_CANNON_TOME.get());
         boolean holdingTome = waterBook || shieldBook || earthBook || airBook || healingBook || fireBook || mireBook || stoneBook;
-        boolean holdingStaff = player.getMainHandItem().is(ModContent.TRAINING_STAFF.get());
+        boolean holdingStaff = SpellCasting.canUseWand(player, player.getMainHandItem());
         boolean studying = player.isUsingItem() && (player.getUseItem().is(ModContent.WATER_TOME.get()) || player.getUseItem().is(ModContent.WATER_SHIELD_TOME.get()) || player.getUseItem().is(ModContent.EARTH_TOME.get()) || player.getUseItem().is(ModContent.AIR_TOME.get()) || player.getUseItem().is(ModContent.HEALING_TOME.get()) || player.getUseItem().is(ModContent.FIRE_TOME.get()) || player.getUseItem().is(ModContent.MIRE_TOME.get()) || player.getUseItem().is(ModContent.STONE_CANNON_TOME.get()));
-        boolean chanting = player.isUsingItem() && player.getUseItem().is(ModContent.TRAINING_STAFF.get());
+        boolean chanting = player.isUsingItem() && TrainingStaffItem.isWand(player.getUseItem());
         SpellCatalog active = chanting ? SpellCatalog.active(player) : null;
         SpellCatalog spell = holdingTome ? (stoneBook ? SpellCatalog.STONE_CANNON : mireBook ? SpellCatalog.MIRE : fireBook ? SpellCatalog.FIRE_BALL : healingBook ? SpellCatalog.HEALING : airBook ? SpellCatalog.AIR_BURST : earthBook ? SpellCatalog.EARTH_WALL : shieldBook ? SpellCatalog.WATER_SHIELD : SpellCatalog.WATER_BOLT)
                 : active == null ? SpellCatalog.selected(player) : active;
@@ -74,7 +76,9 @@ public final class ManaHud {
                 detail = Component.translatable("hud.jobless_reincarnation.cancel_study");
                 progress = Math.clamp(player.getTicksUsingItem() / (float)Math.max(1,player.getUseItem().getUseDuration(player)),0,1);
             } else if (chanting) {
-                int used = player.getTicksUsingItem(), chant = spell.chantTicks(player);
+                int used = player.getTicksUsingItem();
+                boolean overcasting = player.getData(ModAttachments.CASTING).overcasting();
+                int chant = SpellCasting.chantTicks(player, spell, player.getUseItem(), overcasting);
                 boolean ready = used >= chant;
                 float charge = spell.charge(player, used);
                 pendingCost = player.getAbilities().instabuild ? 0 : spell.manaCost(charge);
@@ -105,7 +109,7 @@ public final class ManaHud {
                     detail = Component.translatable("hud.jobless_reincarnation.charge_unaffordable",pendingCost);
                     detailColor = 0xFFFFA18F; progressColor = 0xFFDE8878;
                 }
-                if (player.getData(ModAttachments.CASTING).overcasting()) {
+                if (overcasting) {
                     // Holding on past the chant is the confirmation; letting go earlier costs nothing.
                     int confirm = ManaDepletion.confirmTicks(player, spell);
                     overdrawing = true;

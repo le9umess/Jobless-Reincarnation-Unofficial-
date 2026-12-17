@@ -1,0 +1,11 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "jobless_reincarnation:font/roa_bookshop.png",
+      "height": 10,
+      "ascent": 9,
+      "chars": ["\ue310"]
+    }
+  ]
+}

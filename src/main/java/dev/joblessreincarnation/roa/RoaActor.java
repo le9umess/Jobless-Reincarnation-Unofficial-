@@ -25,6 +25,8 @@ import org.jetbrains.annotations.Nullable;
 public final class RoaActor extends PathfinderMob {
     private static final EntityDataAccessor<Boolean> DEMO =
             SynchedEntityData.defineId(RoaActor.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> OLDER =
+            SynchedEntityData.defineId(RoaActor.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> LETTER =
             SynchedEntityData.defineId(RoaActor.class, EntityDataSerializers.BOOLEAN);
     private @Nullable UUID journey;
@@ -46,6 +48,10 @@ public final class RoaActor extends PathfinderMob {
         }
     }
 
+    @Override protected GroundPathNavigation createNavigation(Level level) {
+        return RoaRampartNavigation.create(this, level);
+    }
+
     public static AttributeSupplier.Builder attributes() {
         return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 20)
                 .add(Attributes.MOVEMENT_SPEED, .28).add(Attributes.FOLLOW_RANGE, 32);
@@ -57,8 +63,22 @@ public final class RoaActor extends PathfinderMob {
         super.defineSynchedData(builder);
         builder.define(DEMO, false);
         builder.define(LETTER, false);
+        builder.define(OLDER, false);
     }
     public boolean isEris() { return getType() == ModContent.ROA_ERIS.get(); }
+    public boolean olderEris() { return isEris() && entityData.get(OLDER); }
+    void grow() { if (isEris() && !olderEris()) entityData.set(OLDER, true); }
+
+    @Override public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
+        super.onSyncedDataUpdated(key);
+        if (OLDER.equals(key)) refreshDimensions();
+    }
+
+    @Override public net.minecraft.world.entity.EntityDimensions getDefaultDimensions(net.minecraft.world.entity.Pose pose) {
+        if (olderEris()) return net.minecraft.world.entity.EntityDimensions.scalable(.59F, 1.70F).withEyeHeight(1.30F);
+        return super.getDefaultDimensions(pose);
+    }
+
     public boolean inCoach() { return journey != null || isPassenger(); }
     void escort(UUID id) { journey = id; }
     boolean accompanying(UUID id) { return id.equals(journey); }
@@ -67,7 +87,7 @@ public final class RoaActor extends PathfinderMob {
     public void setDemonstrating(boolean active) { entityData.set(DEMO, active); }
 
     @Override public int getCurrentSwingDuration() {
-        return demonstrating() && isEris() ? 14 : super.getCurrentSwingDuration();
+        return demonstrating() ? 14 : super.getCurrentSwingDuration();
     }
 
     @Override public void aiStep() {

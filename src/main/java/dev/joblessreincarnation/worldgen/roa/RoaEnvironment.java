@@ -17,8 +17,31 @@ import net.minecraft.world.level.LevelHeightAccessor;
 
 /** Version-one placement contract. Road coordinates and gate are feet; city origin is template cell (0,0,0). */
 public record RoaEnvironment(int layoutVersion, long worldSeed, UUID villageId, int villageOriginX, int villageOriginZ,
-        String villageLayoutVersion, String villageLayoutHash, RegionLandmarks landmarks) {
+        String villageLayoutVersion, String villageLayoutHash, RegionLandmarks landmarks, int cityTemplateRevision) {
+    /** Terrain, roads and actors share the 0.5.0 layout. The saved city selects its own building set. */
     public static final int VERSION = 1;
+    static final String TEMPLATE_REVISION = "city_template_revision";
+    static final int ORIGINAL = 1, WEST_GATE = 2;
+
+    public RoaEnvironment {
+        if (cityTemplateRevision != ORIGINAL && cityTemplateRevision != WEST_GATE)
+            throw new IllegalArgumentException("Unknown Roa city template revision " + cityTemplateRevision);
+    }
+
+    /** Environments built through the original constructor must retain the original templates. */
+    public RoaEnvironment(int layoutVersion, long worldSeed, UUID villageId, int villageOriginX, int villageOriginZ,
+            String villageLayoutVersion, String villageLayoutHash, RegionLandmarks landmarks) {
+        this(layoutVersion, worldSeed, villageId, villageOriginX, villageOriginZ,
+                villageLayoutVersion, villageLayoutHash, landmarks, ORIGINAL);
+    }
+
+    public boolean westGateUpgrade() { return cityTemplateRevision == WEST_GATE; }
+
+    boolean matchesRevision(CompoundTag receipt) {
+        if (!receipt.contains(TEMPLATE_REVISION)) return cityTemplateRevision == ORIGINAL;
+        return receipt.contains(TEMPLATE_REVISION, Tag.TAG_INT) && receipt.getInt(TEMPLATE_REVISION) == cityTemplateRevision;
+    }
+
     static final List<String> ANCHORS = List.of("village_fork","west_bend","avenue_bend","west_gate","city_origin");
     private static final String BUENA_V02_HASH = "99a0f4305062cbb4c48daf3d5df9563d0d40fc514924ec76b61f76a37a9241b3";
     private static final ResourceLocation KIND = ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "roa_environment_v1");
@@ -39,13 +62,14 @@ public record RoaEnvironment(int layoutVersion, long worldSeed, UUID villageId, 
                 "village_fork", fork, "west_bend", westBend, "avenue_bend", avenueBend,
                 "west_gate", gate, "city_origin", gate.offset(0,-4,-87)));
         return new RoaEnvironment(VERSION,worldSeed,village.id,village.originX,village.originZ,
-                village.layoutVersion.key,village.layoutHash,marks);
+                village.layoutVersion.key,village.layoutHash,marks,WEST_GATE);
     }
 
     CompoundTag save() {
         var tag = new CompoundTag();
         tag.putInt("format",1);
         tag.putInt("roa_layout_version",layoutVersion);
+        tag.putInt(TEMPLATE_REVISION, cityTemplateRevision);
         tag.putLong("world_seed",worldSeed);
         tag.putUUID("village",villageId);
         tag.putInt("village_origin_x",villageOriginX);
@@ -120,6 +144,13 @@ public record RoaEnvironment(int layoutVersion, long worldSeed, UUID villageId, 
         equal("unknown record format","format",tag.getInt("format"),1);
         field(tag,"roa_layout_version",Tag.TAG_INT);
         equal("unknown layout version","roa_layout_version",tag.getInt("roa_layout_version"),VERSION);
+        // Existing reservations may have no generated city chunks at all. A missing field
+        // still pins every future slice of those worlds to the original city.
+        int revision = ORIGINAL;
+        if (tag.contains(TEMPLATE_REVISION)) {
+            field(tag, TEMPLATE_REVISION, Tag.TAG_INT);
+            revision = tag.getInt(TEMPLATE_REVISION);
+        }
         field(tag,"world_seed",Tag.TAG_LONG);
         field(tag,"village",Tag.TAG_INT_ARRAY);
         equal("damaged record","village UUID array length",tag.getIntArray("village").length,4);
@@ -145,6 +176,6 @@ public record RoaEnvironment(int layoutVersion, long worldSeed, UUID villageId, 
         // The SavedData owns the original compound, including any other keys.
         return new RoaEnvironment(VERSION,tag.getLong("world_seed"),tag.getUUID("village"),tag.getInt("village_origin_x"),
                 tag.getInt("village_origin_z"),tag.getString("village_layout_version"),tag.getString("village_layout_hash"),
-                new RegionLandmarks(KIND,marks.getLong("fingerprint"),known));
+                new RegionLandmarks(KIND,marks.getLong("fingerprint"),known),revision);
     }
 }

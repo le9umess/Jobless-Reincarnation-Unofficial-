@@ -26,6 +26,7 @@ import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -46,7 +47,9 @@ public final class RoaLessonGameTests {
 
     private static class Pupil extends ServerPlayer {
         final List<NpcDialoguePayload> messages = new ArrayList<>();
+        final List<ClientboundSystemChatPacket> actions = new ArrayList<>();
         int credits;
+        boolean promptedToSettle;
 
         Pupil(ServerLevel world, String name) {
             super(world.getServer(), world, new GameProfile(UUID.randomUUID(), name), ClientInformation.createDefault());
@@ -61,6 +64,10 @@ public final class RoaLessonGameTests {
         }
 
         void capture(Packet<?> packet) {
+            if (packet instanceof ClientboundSystemChatPacket chat && chat.overlay()) {
+                actions.add(chat);
+                if (DialogueChannelChecks.contains(chat.content(), PREFIX + "adv_footwork.settle")) promptedToSettle = true;
+            }
             if (packet instanceof ClientboundCustomPayloadPacket custom && custom.payload() instanceof NpcDialoguePayload turn)
                 messages.add(turn);
         }
@@ -72,6 +79,21 @@ public final class RoaLessonGameTests {
 
         boolean saw(String key) {
             return messages.stream().anyMatch(m -> DialogueChannelChecks.hasPage(m, PREFIX + key));
+        }
+
+        NpcDialoguePayload line(String key) {
+            return messages.stream().filter(m -> DialogueChannelChecks.hasPage(m, PREFIX + key)).findFirst().orElseThrow();
+        }
+
+        boolean shortCue(String key) {
+            return !actions.isEmpty() && DialogueChannelChecks.contains(actions.getLast().content(), PREFIX + key + "_cue")
+                    && DialogueChannelChecks.chatCount(actions, PREFIX + key) == 0;
+        }
+
+        boolean withdrawn(String key) {
+            var cue = line(key);
+            return messages.stream().anyMatch(m -> m.sessionId().equals(cue.sessionId())
+                    && m.mode() == NpcDialoguePayload.Mode.CLOSE && m.npcId() == -1 && m.revision() > cue.revision());
         }
 
         boolean credit(int bit) {
@@ -119,13 +141,22 @@ public final class RoaLessonGameTests {
             RoaLessons.start(player, eris, origin, bit, player::credit);
         }
 
-        void expectPractice(RoaActor holder, int from, int until) {
+        void expectPractice(RoaActor holder) {
+            h.assertTrue(teacher.demonstrating() == (holder == teacher) && eris.demonstrating() == (holder == eris),
+                    "Wrong practice sword at tick " + h.getTick() + ": teacher=" + teacher.demonstrating()
+                            + " eris=" + eris.demonstrating());
+        }
+
+        void afterCue(String key, java.util.function.IntConsumer task) {
+            long[] started={-1};
             h.onEachTick(() -> {
-                long tick = h.getTick();
-                if (tick < from || tick >= until) return;
-                h.assertTrue(teacher.demonstrating() == (holder == teacher) && eris.demonstrating() == (holder == eris),
-                        "Wrong practice sword at tick " + tick + ": teacher=" + teacher.demonstrating()
-                                + " eris=" + eris.demonstrating());
+                if (started[0]<0) {
+                    if (!owner.saw(key)) return;
+                    h.assertTrue(owner.saw("court.demo") && owner.saw("court.follow") && owner.credits==0,
+                            "The instructor and pupil both demonstrated before practice");
+                    started[0]=h.getTick();
+                }
+                task.accept((int)(h.getTick()-started[0]));
             });
         }
 
@@ -192,7 +223,7 @@ public final class RoaLessonGameTests {
         });
     }
 
-    @GameTest(template="empty", batch="roa_step", timeoutTicks=100)
+    @GameTest(template="empty", batch="roa_step", timeoutTicks=410)
     public static void footworkNeedsThePracticeSwordAndASideStep(GameTestHelper h) {
         var f = new Fixture(h, LessonRoom.COURT);
         f.owner.moveTo(f.teacher.position().add(0, 0, 2));
@@ -200,74 +231,167 @@ public final class RoaLessonGameTests {
         f.owner.setXRot(0);
         RoaLessons.start(f.owner, f.teacher, f.origin, FOOTWORK, f.owner::credit);
         h.runAfterDelay(5, () -> {
-            h.assertTrue(f.owner.saw("equip") && f.owner.credits == 0, "An empty hand cannot finish sword training");
+            h.assertTrue(f.owner.saw("equip") && f.owner.credits == 0 && !f.owner.saw("court.demo"),
+                    "An empty hand cannot begin the demonstration");
             f.owner.setItemInHand(InteractionHand.MAIN_HAND, ModContent.PRACTICE_WOODEN_SWORD.get().getDefaultInstance());
         });
-        // Wait past the original 30-tick pose before giving the qualifying input.
-        f.expectPractice(f.teacher, 8, 50);
-        h.runAfterDelay(50, () -> {
-            f.owner.setShiftKeyDown(true);
-            f.owner.moveTo(f.teacher.position().add(1.2, 0, 2));
-            f.owner.setOnGround(true);
-        });
-        h.runAfterDelay(51, () -> {
-            f.expectReleased();
-            h.assertTrue(RoaStory.lessons(f.owner) == FOOTWORK && !Lesson.knowsArmStrike(f.owner),
-                    "Only a private footwork receipt, no implicit skill");
-            f.done();
+        f.afterCue("step", age -> {
+            if (age<50) f.expectPractice(f.teacher);
+            if (age==42) {
+                f.owner.moveTo(f.teacher.position().add(1.2, 0, 2));
+                f.owner.setOnGround(true);
+            } else if (age==49) {
+                h.assertTrue(f.owner.credits==0 && f.owner.promptedToSettle && f.owner.withdrawn("step")
+                        && f.owner.withdrawn("equip"), "On the mark only the crouch instruction remains");
+                f.owner.setShiftKeyDown(true);
+            } else if (age==50) {
+                f.expectReleased();
+                h.assertTrue(f.owner.credits==1 && RoaStory.lessons(f.owner)==FOOTWORK && !Lesson.knowsArmStrike(f.owner),
+                        "Only a private footwork receipt, no implicit skill");
+                f.done();
+            }
         });
     }
 
-    @GameTest(template="empty", batch="roa_spar", timeoutTicks=120)
+    @GameTest(template="empty", batch="roa_court_prompts")
+    public static void temporaryCourtInstructionsDoNotCancelInteractiveTurns(GameTestHelper h) {
+        var f = new Fixture(h, LessonRoom.COURT);
+        var p = f.owner;
+        var lesson = new Lesson(p, f.eris, f.teacher, f.origin, SPARRING, p::credit);
+        long now = f.world.getGameTime();
+        lesson.needSword(f.teacher, now);
+        lesson.needSword(f.teacher, now + 30);
+        var first = p.line("equip");
+        h.assertTrue(p.messages.size() == 1 && p.actions.size() == 2, "Only the action bar refreshes");
+        lesson.askForRoom(now + 31);
+        var room = p.line("room");
+        h.assertTrue(first.sessionId().equals(room.sessionId()) && first.revision() < room.revision(),
+                "An obstruction supersedes the previous equipment instruction");
+        NpcDialogues.say(p, f.eris, text("talk_here"));
+        var talk = p.line("talk_here");
+        lesson.clearPreparation();
+        lesson.clearPreparation();
+        h.assertTrue(p.withdrawn("room") && !p.withdrawn("talk_here") && NpcDialogues.reading(p)
+                && talk.mode() == NpcDialoguePayload.Mode.TALK && !room.sessionId().equals(talk.sessionId())
+                && p.messages.stream().filter(m -> m.mode() == NpcDialoguePayload.Mode.CLOSE).count() == 1
+                && f.guest.messages.isEmpty(), "A single private close leaves the interactive answer live");
+        NpcDialogues.answer(p, new NpcDialogueChoicePayload(talk.sessionId(), talk.revision(), NpcDialogueChoicePayload.CLOSE));
+        lesson.release();
+        f.done();
+    }
+
+    @GameTest(template="empty", batch="roa_spar", timeoutTicks=480)
     public static void twoRealContactsAndARetreatAreNonLethal(GameTestHelper h) {
         var f = new Fixture(h, LessonRoom.COURT);
         f.owner.setItemInHand(InteractionHand.MAIN_HAND, ModContent.PRACTICE_WOODEN_SWORD.get().getDefaultInstance());
         f.guest.moveTo(f.eris.position().add(2,0,2));
-        float before = f.eris.getHealth();
+        float before = f.eris.getHealth(), tutor = f.owner.getHealth();
+        var home=f.eris.position();
+        double[] approach={0}, farthest={0};
+        int[] invited={-1};
         f.begin(f.owner, SPARRING);
-        // Check the ready stance, first contact, retreat and second invitation on consecutive ticks.
-        f.expectPractice(f.eris, 4, 67);
-        h.runAfterDelay(46, () -> {
-            f.owner.setOnGround(true);
-            for (int i = 0; i < 25; i++) f.owner.doTick();
+        h.runAfterDelay(15, () -> {
             f.owner.attack(f.eris);
-            h.assertTrue(f.eris.swinging && f.eris.swingingArm == InteractionHand.MAIN_HAND
-                    && f.eris.demonstrating() && !f.teacher.demonstrating(), "First contact starts Eris's main-hand swing");
-            f.owner.attack(f.eris);
-            h.assertTrue(f.owner.saw("evade") && f.owner.credits == 0, "A second tap without evading cannot finish");
-            f.owner.moveTo(f.eris.position().add(0,0,3.2));
-            f.owner.setOnGround(true);
+            h.assertTrue(!f.owner.saw("evade") && f.owner.credits==0 && f.eris.getHealth()==before,
+                    "Contact during the demonstration cannot leak into practice");
         });
-        h.runAfterDelay(49, () -> h.assertTrue(f.eris.swinging && f.eris.swingTime > 0
-                && f.eris.swingTime < f.eris.getCurrentSwingDuration(), "Swing advances on native actor ticks: " + f.eris.swingTime));
-        h.runAfterDelay(65, () -> h.assertTrue(!f.eris.swinging && f.eris.swingTime == 0 && f.eris.demonstrating(),
-                "The swing ends while Eris still holds her practice sword"));
-        h.runAfterDelay(67, () -> {
-            h.assertTrue(f.owner.saw("again"), "Eris invites the second contact after the retreat");
-            f.owner.moveTo(f.eris.position().add(0,0,2));
-            for (int i = 0; i < 25; i++) f.owner.doTick();
-            f.owner.setOnGround(true);
-            f.owner.attack(f.eris);
-            f.expectReleased();
-            h.assertTrue(RoaStory.lessons(f.owner) == SPARRING && f.eris.getHealth() == before && !busy(f.teacher),
-                    "Only the second recovered contact awards sparring and neither actor takes damage");
-            f.done();
+        f.afterCue("touch", age -> {
+            f.expectPractice(f.eris);
+            if (age==0) {
+                h.assertTrue(f.eris.getZ()>home.z+.35,"Eris really approaches before giving the cue");
+                approach[0]=f.eris.getZ();
+                h.assertTrue(f.owner.shortCue("touch") && !f.owner.withdrawn("touch"),
+                        "First approach supplies a short action prompt with a separate spoken line");
+            } else if (age==12) {
+                for (int i=0; i<25; i++) f.owner.doTick();
+                f.owner.setOnGround(true);
+                f.owner.attack(f.eris);
+                h.assertTrue(f.eris.swinging && f.eris.swingingArm == InteractionHand.MAIN_HAND
+                        && f.eris.demonstrating() && !f.teacher.demonstrating(),"First touch starts Eris's main-hand swing");
+                f.owner.attack(f.eris);
+                h.assertTrue(f.owner.saw("evade") && f.owner.credits==0,"Two taps do not replace dodging");
+                var touch = f.owner.line("touch");
+                var evade = f.owner.line("evade");
+                h.assertTrue(f.owner.shortCue("evade") && touch.sessionId().equals(evade.sessionId())
+                        && evade.revision() > touch.revision() && evade.npcUuid().equals(f.eris.getUUID()),
+                        "Dodge supersedes the tap immediately and keeps Eris as the speaker");
+                f.owner.moveTo(f.eris.position().add(0,0,3.2));
+                f.owner.setOnGround(true);
+            } else if (age==15) {
+                h.assertTrue(f.eris.swinging && f.eris.swingTime>0 && f.eris.swingTime<f.eris.getCurrentSwingDuration(),
+                        "The real swing clock advances once per actor tick");
+            } else if (age==31) {
+                h.assertTrue(!f.eris.swinging && f.eris.swingTime==0 && f.eris.demonstrating(),
+                        "The swing ends while Eris still holds her practice sword");
+                f.owner.attack(f.eris);
+                h.assertTrue(f.owner.credits==0 && f.owner.withdrawn("evade"),
+                        "After the dodge there is no more retreat cue or extra credit");
+            }
+            if (age<=12) return;
+            farthest[0]=Math.max(farthest[0],approach[0]-f.eris.getZ());
+            if (invited[0]<0 && f.owner.saw("again")) {
+                h.assertTrue(farthest[0]>.8 && f.eris.getZ()>approach[0]+.5,
+                        "Eris pulls away and physically closes the distance again");
+                var again = f.owner.line("again");
+                var evade = f.owner.line("evade");
+                h.assertTrue(f.owner.shortCue("again") && again.sessionId().equals(evade.sessionId())
+                        && again.revision() > evade.revision() && !f.owner.withdrawn("again"),
+                        "The return cue is the only live direction");
+                invited[0]=age;
+            }
+            if (invited[0]>=0 && age-invited[0]>=10) {
+                f.owner.moveTo(f.eris.position().add(0,0,2));
+                for (int i=0; i<25; i++) f.owner.doTick();
+                f.owner.setOnGround(true);
+                f.owner.attack(f.eris);
+                f.expectReleased();
+                h.assertTrue(f.owner.credits==1 && RoaStory.lessons(f.owner)==SPARRING && f.eris.getHealth()==before
+                        && f.owner.getHealth()==tutor && f.owner.getMainHandItem().getDamageValue()==0,
+                        "Only the second recovered contact awards sparring, with no real injury or wear");
+                var stream = f.owner.line("again").sessionId();
+                h.assertTrue(f.owner.withdrawn("again") && !f.owner.line("done").sessionId().equals(stream)
+                        && !f.owner.line("court.demo").sessionId().equals(stream)
+                        && !f.owner.line("court.follow").sessionId().equals(stream)
+                        && f.guest.messages.stream().noneMatch(m -> m.sessionId().equals(stream)),
+                        "The last cue is withdrawn without dropping the grade, demos or exposing private notices");
+                f.done();
+            }
         });
     }
 
-    @GameTest(template="empty", batch="roa_court_exit", timeoutTicks=60)
+    @GameTest(template="empty", batch="roa_court_exit", timeoutTicks=390)
     public static void walkingOutOfPracticeImmediatelyPutsAwayBothSwords(GameTestHelper h) {
         var f = new Fixture(h, LessonRoom.COURT);
         f.owner.setItemInHand(InteractionHand.MAIN_HAND, ModContent.PRACTICE_WOODEN_SWORD.get().getDefaultInstance());
         f.begin(f.owner, SPARRING);
-        h.runAfterDelay(8, () -> {
-            h.assertTrue(f.owner.saw("touch") && f.eris.demonstrating() && !f.teacher.demonstrating(), "Sparring started");
-            f.owner.moveTo(f.eris.position().add(0, 0, 9));
+        f.afterCue("touch", age -> {
+            if (age==0) {
+                f.expectPractice(f.eris);
+                f.owner.moveTo(f.eris.position().add(0,0,9));
+            } else if (age==1) {
+                f.expectReleased();
+                h.assertTrue(f.owner.withdrawn("touch") && f.owner.saw("interrupted")
+                        && !f.owner.line("interrupted").sessionId().equals(f.owner.line("touch").sessionId())
+                        && f.owner.credits==0 && RoaStory.lessons(f.owner)==0,
+                        "Walking out before contact ends practice without a receipt");
+                f.done();
+            }
         });
-        h.runAfterDelay(9, () -> {
+    }
+
+    @GameTest(template="empty", batch="roa_court_demo_exit", timeoutTicks=70)
+    public static void leavingDuringTheDemonstrationStopsBothActors(GameTestHelper h) {
+        var f=new Fixture(h,LessonRoom.COURT);
+        f.owner.setItemInHand(InteractionHand.MAIN_HAND,ModContent.PRACTICE_WOODEN_SWORD.get().getDefaultInstance());
+        f.begin(f.owner,SPARRING);
+        h.runAfterDelay(40, () -> {
+            h.assertTrue(f.owner.saw("court.demo") && !f.owner.saw("touch"),"Only the demonstration has started");
+            f.owner.moveTo(f.eris.position().add(0,0,9));
+        });
+        h.runAfterDelay(43, () -> {
             f.expectReleased();
-            h.assertTrue(f.owner.saw("interrupted") && f.owner.credits == 0 && RoaStory.lessons(f.owner) == 0,
-                    "Walking out before contact ends practice without a receipt");
+            h.assertTrue(f.owner.credits==0 && f.eris.getNavigation().isDone() && f.teacher.getNavigation().isDone(),
+                    "Neither movement nor credit survives cancellation");
             f.done();
         });
     }
@@ -327,6 +451,25 @@ public final class RoaLessonGameTests {
                 && f.eris.position().equals(Vec3.atBottomCenterOf(mark)), "The original can recover once the whole mark clears");
         h.assertTrue(f.owner.credits == 0 && f.guest.credits == 0, "Arriving alone never completes a lesson");
         f.done();
+    }
+
+    @GameTest(template="empty", batch="roa_court_recover", timeoutTicks=190)
+    public static void recoveredWalkDoesNotAnnounceEachResidentsCoordinates(GameTestHelper h) {
+        var f = new Fixture(h, LessonRoom.COURT);
+        var target = f.eris.position();
+        f.eris.setNoAi(true);
+        f.eris.moveTo(target.add(2, 0, 0));
+        f.eris.setOnGround(true);
+        f.owner.setItemInHand(InteractionHand.MAIN_HAND,ModContent.PRACTICE_WOODEN_SWORD.get().getDefaultInstance());
+        f.begin(f.owner,SPARRING);
+        h.runAfterDelay(90, () -> h.assertTrue(!f.owner.saw("court.demo")
+                && f.eris.position().distanceToSqr(target)>1, "A delayed arrival really holds the lesson"));
+        h.runAfterDelay(145, () -> {
+            h.assertTrue(f.eris.position().distanceToSqr(target)<.01 && f.owner.saw("court.demo")
+                    && !f.owner.saw("arrived") && !f.guest.saw("arrived") && f.owner.credits==0,
+                    "Recovery is silent and admission still waits for both actors");
+            f.done();
+        });
     }
 
     @GameTest(template="empty", batch="roa_lesson_turns")

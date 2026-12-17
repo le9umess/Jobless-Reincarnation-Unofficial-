@@ -1,0 +1,11 @@
+{
+  "rules": [
+    {
+      "leave_to_minecraft": {
+        "items": [
+          "jobless_reincarnation:aqua_heartia"
+        ]
+      }
+    }
+  ]
+}

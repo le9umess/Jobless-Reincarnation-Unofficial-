@@ -3,13 +3,13 @@ package dev.joblessreincarnation.client;
 import dev.joblessreincarnation.client.graduation.GraduationStudentClient;
 import dev.joblessreincarnation.magic.CastingData;
 import dev.joblessreincarnation.magic.GraduationStormCasting;
+import dev.joblessreincarnation.magic.SpellCasting;
 import dev.joblessreincarnation.magic.SpellCatalog;
 import dev.joblessreincarnation.network.GraduationRecallPayload;
 import dev.joblessreincarnation.network.GraduationRecallSlots;
 import dev.joblessreincarnation.network.GraduationStudentPayload;
 import dev.joblessreincarnation.network.RecallSpellPayload;
 import dev.joblessreincarnation.registry.ModAttachments;
-import dev.joblessreincarnation.registry.ModContent;
 import java.util.Objects;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
@@ -90,7 +90,7 @@ public final class RecallSelectionRequests {
     private static boolean send(LocalPlayer player, int slot) {
         if (pending() || Minecraft.getInstance().player != player || !player.isAlive() || player.isRemoved()
                 || player.isSpectator() || !player.hasData(ModAttachments.CASTING)
-                || !player.getMainHandItem().is(ModContent.TRAINING_STAFF.get())) return false;
+                || !SpellCasting.canUseWand(player, player.getMainHandItem())) return false;
         CastingData data = player.getData(ModAttachments.CASTING);
         var trial = student(player);
         ResourceLocation target;

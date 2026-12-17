@@ -147,6 +147,54 @@ public final class RoaCityGameTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty", batch = "roaCityRevision")
+    public static void savedTemplateRevisionSeparatesCacheAndChunkReceipts(GameTestHelper h) {
+        var next = new RoaEnvironment(ENV.layoutVersion(), ENV.worldSeed(), ENV.villageId(),
+                ENV.villageOriginX(), ENV.villageOriginZ(), ENV.villageLayoutVersion(),
+                ENV.villageLayoutHash(), ENV.landmarks(), RoaEnvironment.WEST_GATE);
+        var positions = new int[][]{{21,4,93}, {36,16,124}, {133,7,65}};
+        var blocks = new Block[]{Blocks.DARK_OAK_FENCE_GATE, Blocks.POLISHED_TUFF, Blocks.BIRCH_WALL_SIGN};
+        // Interleave the same seed, chunks and resource manager for two different save histories.
+        for (var env : new RoaEnvironment[]{next, ENV, next, ENV}) {
+            for (int i = 0; i < positions.length; i++) {
+                int[] p = positions[i];
+                var where = ORIGIN.offset(p[0], p[1], p[2]);
+                var chunk = fresh(h, new ChunkPos(where));
+                RoaCity.place(h.getLevel(), chunk, env);
+                var other = env == next ? ENV : next;
+                h.assertTrue(RoaCity.assembled(chunk, env) && !RoaCity.assembled(chunk, other),
+                        "A receipt cannot cross a template revision");
+                h.assertTrue(env == next ? chunk.getBlockState(where).is(blocks[i]) : chunk.getBlockState(where).isAir(),
+                        "Expected the bound template at " + where);
+                RoaCity.markSlot(chunk, env, "reserved");
+                var receipt = chunk.getData(ModAttachments.ROA_CHUNK).copy();
+                if (env == ENV) receipt.remove("city_template_revision");
+                chunk.setData(ModAttachments.ROA_CHUNK, receipt);
+                h.assertTrue(RoaCity.slotDone(chunk, env, "reserved") && !RoaCity.slotDone(chunk, other, "reserved"),
+                        "A missing field is the original receipt");
+                chunk.setBlockState(where, Blocks.GOLD_BLOCK.defaultBlockState(), false);
+                RoaCity.place(h.getLevel(), chunk, other);
+                RoaCity.place(h.getLevel(), chunk, env);
+                h.assertTrue(chunk.getBlockState(where).is(Blocks.GOLD_BLOCK), "No existing blocks replaced");
+                for (int fault : new int[]{0, 1, 2}) {
+                    var broken = receipt.copy();
+                    if (fault == 0) broken.putString("city_template_revision", "2");
+                    else if (fault == 1) broken.putByte("city_template_revision", (byte)env.cityTemplateRevision());
+                    else broken.putInt("city_template_revision", 7);
+                    chunk.setData(ModAttachments.ROA_CHUNK, broken);
+                    RoaCity.markSlot(chunk, env, "must_not_write");
+                    RoaCity.place(h.getLevel(), chunk, env);
+                    h.assertTrue(!RoaCity.assembled(chunk, env) && !RoaCity.assembled(chunk, other)
+                            && chunk.getData(ModAttachments.ROA_CHUNK).equals(broken)
+                            && !broken.getCompound("slots").contains("must_not_write")
+                            && chunk.getBlockState(where).is(Blocks.GOLD_BLOCK),
+                            "Unknown and wrong-type revision numbers may not trigger a repair");
+                }
+            }
+        }
+        h.succeed();
+    }
+
     private static ProtoChunk fresh(GameTestHelper h, ChunkPos at) {
         var level = h.getLevel();
         return new ProtoChunk(at, UpgradeData.EMPTY, level, level.registryAccess().registryOrThrow(Registries.BIOME), null);

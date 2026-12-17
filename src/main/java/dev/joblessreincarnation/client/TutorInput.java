@@ -108,6 +108,7 @@ public final class TutorInput {
             && (hit.getEntity() instanceof RoxyTutorEntity || hit.getEntity() instanceof FamilyResidentEntity
                 || hit.getEntity() instanceof SylphietteEntity || hit.getEntity() instanceof PracticeDummyEntity
                 || hit.getEntity() instanceof dev.joblessreincarnation.roa.RoaActor
+                || hit.getEntity() instanceof dev.joblessreincarnation.roa.BoreasHost
                 || hit.getEntity() instanceof dev.joblessreincarnation.npc.TownsfolkEntity town && town.roaResident());
         boolean measuring = minecraft.player != null && ManaReaderItem.inMainHand(minecraft.player);
         if (USE.interact(tutor || measuring, event.getHand() == InteractionHand.MAIN_HAND, inputContext(minecraft))) {

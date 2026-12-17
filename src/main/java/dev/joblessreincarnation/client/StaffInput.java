@@ -1,6 +1,7 @@
 package dev.joblessreincarnation.client;
 
 import dev.joblessreincarnation.magic.SpellCasting;
+import dev.joblessreincarnation.magic.TrainingStaffItem;
 import dev.joblessreincarnation.registry.ModContent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -60,7 +61,7 @@ public final class StaffInput {
         boolean eligible = eligible(minecraft, player);
         DismissInputState.beforeTick(SpellRecall.beforeTick(minecraft, player, eligible));
         boolean usingStaff = player.isUsingItem() && player.getUsedItemHand() == InteractionHand.MAIN_HAND
-                && player.getUseItem().is(ModContent.TRAINING_STAFF.get());
+                && TrainingStaffItem.isWand(player.getUseItem());
         boolean crouchingNow = minecraft.options.keyShift.isDown();
         // Vanilla releases later in this tick: crouch first, then the whole look, then vanilla's own release. In the combat
         // view the look travels in this tick's movement packet and vanilla's release is held until right after it.
@@ -77,7 +78,7 @@ public final class StaffInput {
     static boolean eligible(Minecraft minecraft, LocalPlayer player) {
         return player.isAlive() && !player.isSpectator() && !minecraft.isPaused() && minecraft.isWindowActive()
                 && minecraft.screen == null && minecraft.getOverlay() == null
-                && player.getMainHandItem().is(ModContent.TRAINING_STAFF.get());
+                && SpellCasting.canUseWand(player, player.getMainHandItem());
     }
     public static void afterClientTick(ClientTickEvent.Post event) {
         DismissInputState.afterTick();
@@ -90,14 +91,21 @@ public final class StaffInput {
     }
     public static void onInteraction(InputEvent.InteractionKeyMappingTriggered event) {
         Minecraft minecraft = Minecraft.getInstance();
+        if (event.isUseItem() && minecraft.player != null
+                && dev.joblessreincarnation.client.omen.OmenGestureClient.isActive(minecraft.player)) {
+            // Never predict an ordinary release while the private staff prop is still raised.
+            event.setCanceled(true);
+            event.setSwingHand(false);
+            return;
+        }
         if (event.isUseItem()) trackTrialUse(minecraft.player);
         if (event.isUseItem() && minecraft.player != null
                 && ((JournalInput.waitingForFreshUse() && SpellCasting.isMagicUse(minecraft.player.getMainHandItem()))
                 || ((awaitUseRelease || DismissInputState.blocksUse())
-                && minecraft.player.getMainHandItem().is(ModContent.TRAINING_STAFF.get())))) {
+                && TrainingStaffItem.isWand(minecraft.player.getMainHandItem())))) {
             event.setCanceled(true);
             event.setSwingHand(false);
-        } else if (event.isUseItem() && minecraft.player != null && minecraft.player.getMainHandItem().is(ModContent.TRAINING_STAFF.get())
+        } else if (event.isUseItem() && minecraft.player != null && TrainingStaffItem.isWand(minecraft.player.getMainHandItem())
                 && SpellRecall.holdsBackUse(minecraft.player)) {
             event.setCanceled(true);
             event.setSwingHand(false);

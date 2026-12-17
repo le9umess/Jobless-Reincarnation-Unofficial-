@@ -1,6 +1,7 @@
 package dev.joblessreincarnation.npc;
 
 import dev.joblessreincarnation.magic.SpellCatalog;
+import dev.joblessreincarnation.magic.TrainingStaffItem;
 import dev.joblessreincarnation.registry.ModAttachments;
 import dev.joblessreincarnation.registry.ModContent;
 import dev.joblessreincarnation.training.FireTrainingTrials;
@@ -13,12 +14,12 @@ import org.jetbrains.annotations.Nullable;
 
 /** Main-hand lesson selection is read-only and never normalizes the player's stored spell. */
 public final class TutorLessons {
-    /** Whether the main hand holds something that asks about a course: one of the tomes, or the training staff. */
+    /** Whether the main hand holds something that asks about a course: one of the tomes or either wand. */
     public static boolean asksAboutCourse(Player player) {
         ItemStack held = player.getMainHandItem();
         return held.is(ModContent.WATER_TOME.get()) || held.is(ModContent.WATER_SHIELD_TOME.get()) || held.is(ModContent.MIRE_TOME.get())
             || held.is(ModContent.STONE_CANNON_TOME.get()) || held.is(ModContent.FIRE_TOME.get()) || held.is(ModContent.EARTH_TOME.get())
-            || held.is(ModContent.AIR_TOME.get()) || held.is(ModContent.HEALING_TOME.get()) || held.is(ModContent.TRAINING_STAFF.get());
+            || held.is(ModContent.AIR_TOME.get()) || held.is(ModContent.HEALING_TOME.get()) || TrainingStaffItem.isWand(held);
     }
 
     public static SpellCatalog lesson(Player player) {
@@ -31,7 +32,7 @@ public final class TutorLessons {
         if (held.is(ModContent.EARTH_TOME.get())) return SpellCatalog.EARTH_WALL;
         if (held.is(ModContent.AIR_TOME.get())) return SpellCatalog.AIR_BURST;
         if (held.is(ModContent.HEALING_TOME.get())) return SpellCatalog.HEALING;
-        if (held.is(ModContent.TRAINING_STAFF.get()) && player.hasData(ModAttachments.CASTING)) {
+        if (TrainingStaffItem.isWand(held) && player.hasData(ModAttachments.CASTING)) {
             SpellCatalog selected = SpellCatalog.byId(player.getData(ModAttachments.CASTING).selectedSpell());
             if (selected != null) return selected;
         }

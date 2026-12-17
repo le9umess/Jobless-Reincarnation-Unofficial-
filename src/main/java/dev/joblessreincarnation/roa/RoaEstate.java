@@ -9,16 +9,15 @@ import dev.joblessreincarnation.roa.RoaProgress.Stage;
 import dev.joblessreincarnation.roa.lesson.RoaLessons;
 import dev.joblessreincarnation.roa.market.RoaMarket;
 import java.nio.charset.StandardCharsets;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -32,6 +31,48 @@ public final class RoaEstate {
     private static final List<BlockPos> WALK = List.of(new BlockPos(91,4,68),
             new BlockPos(81,4,64), new BlockPos(64,4,64), new BlockPos(63,4,56));
     private static final Map<ServerLevel, Walk> LEADING = new WeakHashMap<>();
+    // A recovered guide no longer reserves the classroom. Only the displaced visitor needs the route.
+    private static final Map<ServerPlayer, ClassroomRoute> RECOVERIES = new IdentityHashMap<>();
+
+    private record ClassroomRoute(ServerLevel level, BlockPos city, RoaGuidance guidance, long since) {}
+
+    static void guideAfterRecovery(ServerPlayer p, BlockPos city) {
+        if (RECOVERIES.containsKey(p) || SceneSite.STUDY.near(city, p.position(), 3)) return;
+        var route = new ClassroomRoute(p.serverLevel(), city.immutable(), RoaGuidance.forPlayer(p, city),
+                p.serverLevel().getGameTime());
+        RECOVERIES.put(p, route);
+        NpcDialogues.travelNotice(p, Component.empty(), Component.translatable(MSG + "ghislaine.stuck_teleport"));
+        updateRecovery(p);
+    }
+
+    static void updateRecovery(ServerPlayer p) {
+        var route = RECOVERIES.get(p);
+        if (route == null) return;
+        long now = route.level.getGameTime();
+        if (p.serverLevel() != route.level || !RoaStory.eligible(p) || p.hasDisconnected()
+                || RoaStory.read(p).stage() != Stage.ADMITTED || p.isPassenger()
+                || !p.blockPosition().closerThan(route.city.offset(78, 4, 62), 58)
+                || now < route.since || now - route.since >= 3600
+                || SceneSite.STUDY.near(route.city, p.position(), 3) && p.onGround()) {
+            clearRecovery(p);
+        } else if (NpcDialogues.reading(p)) {
+            route.guidance.hide();
+        } else {
+            route.guidance.route(SceneSite.STUDY.destination(route.city),
+                    Component.translatable("dialogue.jobless_reincarnation.roa.lesson.meet_study"), now);
+        }
+    }
+
+    static void clearRecovery(ServerPlayer p) {
+        var route = RECOVERIES.remove(p);
+        if (route != null) route.guidance.hide();
+    }
+
+    static void forget(net.minecraft.server.MinecraftServer server) {
+        RECOVERIES.values().removeIf(route -> route.level.getServer() == server);
+        LEADING.keySet().removeIf(level -> level.getServer() == server);
+    }
+
     private static final class Walk {
         final UUID player;
         int step;
@@ -45,16 +86,10 @@ public final class RoaEstate {
         return UUID.nameUUIDFromBytes(("jobless_reincarnation:estate/" + w.getSeed() + "/" + (eris ? "student" : "guide"))
                 .getBytes(StandardCharsets.UTF_8));
     }
-    private static @Nullable RoaActor actor(ServerLevel w, boolean eris) {
-        return w.getEntity(id(w, eris)) instanceof RoaActor a && a.isAlive() && !a.inCoach() && a.isEris() == eris ? a : null;
-    }
+    public static boolean leading(ServerLevel world) { return LEADING.containsKey(world); }
 
-    private static boolean clear(ServerLevel w, RoaActor a, BlockPos at) {
-        var box = a.getDimensions(a.getPose()).makeBoundingBox(Vec3.atBottomCenterOf(at));
-        return NpcLoadedChunks.ready(w, box) && w.isPositionEntityTicking(at)
-                && w.getWorldBorder().isWithinBounds(box) && w.noCollision(a, box) && !w.containsAnyLiquid(box)
-                && w.getBlockState(at.below()).isFaceSturdy(w, at.below(), Direction.UP)
-                && w.getEntities(a, box, e -> e.isAlive() && !e.isSpectator() && e instanceof LivingEntity).isEmpty();
+    static @Nullable RoaActor actor(ServerLevel w, boolean eris) {
+        return w.getEntity(id(w, eris)) instanceof RoaActor a && a.isAlive() && !a.inCoach() && a.isEris() == eris ? a : null;
     }
 
     private static @Nullable RoaActor ensure(ServerLevel w, boolean eris, BlockPos at) {
@@ -63,13 +98,31 @@ public final class RoaEstate {
         if (!w.isPositionEntityTicking(at)) return null;
         var a = (eris ? ModContent.ROA_ERIS : ModContent.ROA_GHISLAINE).get().create(w);
         if (a == null) return null;
+        // A remodeled study may still fit the shorter child under an upper slab.
+        if (eris && RoaEra.after(w.getServer())) a.grow();
         for (var candidate : BlockPos.withinManhattan(at, 2, 0, 2)) {
-            if (!clear(w, a, candidate)) continue;
+            if (!SceneSite.clear(w, a, candidate)) continue;
             a.setUUID(id(w, eris));
             a.moveTo(candidate.getX() + .5, candidate.getY(), candidate.getZ() + .5, eris ? -55 : 45, 0);
             return w.addFreshEntity(a) ? a : null;
         }
         return null;
+    }
+
+    /** Preserve the resident and UUID whenever a legal position is available. Never clear a player's ceiling. */
+    static void growSafely(ServerLevel world, RoaActor actor) {
+        if (!actor.isEris() || actor.olderEris()) return;
+        actor.grow();
+        var body = actor.getBoundingBox();
+        if (NpcLoadedChunks.ready(world, body)
+                && world.noCollision(actor, body) && !world.containsAnyLiquid(body)) return;
+        var spot = SceneSite.safeSpot(world, actor, actor.blockPosition(), 3);
+        if (spot == null) {
+            // As with a canceled outing, the non-persistent estate actor can be reclaimed at a clear study.
+            actor.discard();
+            return;
+        }
+        SceneSite.place(actor, spot);
     }
 
     static boolean canAskDirections(RoaProgress progress) {
@@ -105,6 +158,10 @@ public final class RoaEstate {
             if (admitted == old) return;
             RoaStory.save(p, admitted);
             BlockPos c = env.landmarks().at("city_origin");
+            if (RoaEvent.reserved(world)) {
+                NpcDialogues.travelNotice(p, GUIDE, roomDirections(c));
+                return;
+            }
             var guide = ensure(world, false, c.offset(92,4,71));
             if (guide != null && !RoaLessons.busy(guide) && !LEADING.containsKey(world)
                     && guide.distanceToSqr(p) < 100) {
@@ -120,6 +177,7 @@ public final class RoaEstate {
 
     static void tick(ServerPlayer p, BlockPos c) {
         var w = p.serverLevel();
+        if (RoaEvent.reserved(w)) return;
         var walk = LEADING.get(w);
         if (walk != null) {
             var owner = w.getServer().getPlayerList().getPlayer(walk.player);
@@ -131,8 +189,9 @@ public final class RoaEstate {
         }
         if (RoaStory.read(p).stage() == Stage.AT_ESTATE || !p.blockPosition().closerThan(c.offset(78,4,62), 53)) return;
         var eris = ensure(w, true, c.offset(60,4,56));
+        if (eris != null && !eris.olderEris() && RoaEra.after(w.getServer())) growSafely(w, eris);
         var guide = ensure(w, false, c.offset(63,4,56));
-        if (guide == null || eris == null || RoaLessons.busy(guide) || RoaLessons.busy(eris)) return;
+        if (guide == null || eris == null || eris.isRemoved() || RoaLessons.busy(guide) || RoaLessons.busy(eris)) return;
         // The previous guide can have stopped at the gate if a different visitor left mid-walk.
         // Reunite the pair when a new arrival reaches the classroom. Never take an occupied actor.
         if (walk == null) {
@@ -166,14 +225,13 @@ public final class RoaEstate {
             if (w.isPositionEntityTicking(point)) guide.getNavigation().moveTo(dest.x, dest.y, dest.z, 1.05);
         } else {
             var room = c.offset(63,4,56);
-            if (!clear(w, guide, room)) return;
+            if (!SceneSite.clear(w, guide, room)) return;
             guide.getNavigation().stop();
             guide.moveTo(Vec3.atBottomCenterOf(room));
             guide.setDeltaMovement(Vec3.ZERO);
             guide.resetFallDistance();
             LEADING.remove(w);
-            NpcDialogues.travelNotice(p, GUIDE, Component.translatable(MSG + "ghislaine.stuck_teleport",
-                    room.getX(), room.getY(), room.getZ()));
+            guideAfterRecovery(p, c);
         }
     }
 
@@ -181,13 +239,11 @@ public final class RoaEstate {
         if (a.blockPosition().closerThan(target, 3)) return;
         var w = p.serverLevel();
         for (var pos : BlockPos.withinManhattan(target,2,0,2)) {
-            if (!clear(w,a,pos)) continue;
+            if (!SceneSite.clear(w,a,pos)) continue;
             a.getNavigation().stop();
             a.moveTo(Vec3.atBottomCenterOf(pos));
             a.setDeltaMovement(Vec3.ZERO);
             a.resetFallDistance();
-            NpcDialogues.travelNotice(p,a.getName(), Component.translatable(MSG + "regroup",
-                    pos.getX(),pos.getY(),pos.getZ()));
             return;
         }
     }
@@ -200,6 +256,7 @@ public final class RoaEstate {
 
     static void interact(ServerPlayer p, RoaActor a) {
         if (a.inCoach() || actor(p.serverLevel(), a.isEris()) != a || RoaStory.world(p.serverLevel()) == null) return;
+        if (RoaEvent.interact(p, a)) return;
         var state = RoaStory.read(p);
         if (state.departed() && !state.letter() && !a.isEris()) RoaTravel.giveLetter(p);
         if (state.tutor()) {

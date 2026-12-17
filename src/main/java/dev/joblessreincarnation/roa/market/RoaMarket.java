@@ -50,9 +50,24 @@ public final class RoaMarket {
     }
 
     private static void sections(ServerPlayer player, TownsfolkEntity seller, List<Component> lines) {
-        NpcDialogues.show(player, seller, lines,
-                new Option(Component.translatable(SHOP + "books"), () -> catalog(player, seller, true)),
-                new Option(Component.translatable(SHOP + "supplies"), () -> catalog(player, seller, false)));
+        var choices = new ArrayList<Option>();
+        choices.add(new Option(Component.translatable(SHOP + "books"), () -> catalog(player, seller, true)));
+        choices.add(new Option(Component.translatable(SHOP + "supplies"), () -> catalog(player, seller, false)));
+        if (dev.joblessreincarnation.roa.RoaStudy.read(player).wroteLedger())
+            choices.add(new Option(Component.translatable("dialogue.jobless_reincarnation.roa_event.read_ledger"),
+                    () -> read(player, seller, "eris_ledger")));
+        choices.add(new Option(Component.translatable("dialogue.jobless_reincarnation.roa_event.languages"),
+                () -> read(player, seller, "languages")));
+        NpcDialogues.show(player, seller, lines, choices.toArray(Option[]::new));
+    }
+
+    private static void read(ServerPlayer player, TownsfolkEntity seller, String id) {
+        if (!BOOKSELLER.equals(seller.slot()) || !canTalk(player, seller)) return;
+        var prefix = BOOK + id + ".";
+        NpcDialogues.show(player, seller, List.of(Component.translatable(prefix + "title"),
+                Component.translatable(prefix + "1"), Component.translatable(prefix + "2")),
+                new Option(Component.translatable(SHOP + "back"),
+                        () -> sections(player, seller, List.of(Component.translatable(SHOP + "offer")))));
     }
 
     private static void catalog(ServerPlayer player, TownsfolkEntity seller, boolean books) {

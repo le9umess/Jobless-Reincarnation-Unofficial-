@@ -186,13 +186,39 @@ public final class RoaEnvironmentGameTests {
                     "Another seed or village cannot adopt or replace this city");
             assertUnchangedAfterSave(h,restarted,file,first,"Read, mismatch and repeated creation do not rewrite the record");
 
+            h.assertTrue(expected.westGateUpgrade() && expected.save().getInt("city_template_revision") == 2,
+                    "Only a fresh reservation opts in to the west gate");
+            // 0.5.0 and earlier 0.6.0 trials may have saved anchors but never visited the city.
+            for (boolean explicit : List.of(false, true)) {
+                var old = expected.save();
+                if (explicit) old.putInt("city_template_revision", 1);
+                else old.remove("city_template_revision");
+                old.putString("unrelated_field", "must survive");
+                var holder = new CompoundTag();
+                holder.put("data", old);
+                NbtIo.writeCompressed(holder, file);
+                byte[] previous = markOriginal(file);
+                var oldStore = open.get();
+                var legacy = RoaEnvironmentData.resolve(oldStore, dir, 42, plan, level, false);
+                h.assertTrue(legacy != null && !legacy.westGateUpgrade()
+                        && legacy.landmarks().equals(expected.landmarks()) && legacy.layoutVersion() == 1,
+                        "Do not upgrade a saved reservation or move the road");
+                h.assertValueEqual(RoaEnvironmentData.resolve(oldStore, dir, 42, plan, level, true), legacy,
+                        "A repeated spawn callback cannot upgrade a saved city");
+                assertUnchangedAfterSave(h, oldStore, file, previous, "Keep the original environment bytes");
+            }
+
             for (String fault : List.of("future_format","future_layout","malformed_seed","different_gate","old_internal_record",
+                    "future_template", "template_zero", "template_wrong_type",
                     "wrong_origin","wrong_village_version","wrong_village_hash","missing_anchor","wrong_type","build_ceiling","roof_above_ceiling","outside_corridor")) {
                 var payload=expected.save();
                 var points=payload.getCompound("landmarks").getCompound("points");
                 switch (fault) {
                     case "future_format" -> payload.putInt("format",8);
                     case "future_layout" -> payload.putInt("roa_layout_version",72);
+                    case "future_template" -> payload.putInt("city_template_revision",3);
+                    case "template_zero" -> payload.putInt("city_template_revision",0);
+                    case "template_wrong_type" -> payload.putByte("city_template_revision",(byte)2);
                     case "malformed_seed" -> payload.putString("world_seed","unknown");
                     case "different_gate" -> points.putLong("city_origin",expected.landmarks().at("city_origin").east().asLong());
                     case "old_internal_record" -> {

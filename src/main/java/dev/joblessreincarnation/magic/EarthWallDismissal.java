@@ -87,7 +87,7 @@ public final class EarthWallDismissal {
                 && !player.isUsingItem() && SpellCatalog.active(player) == null
                 && player.containerMenu == player.inventoryMenu && player.gameMode.getGameModeForPlayer() != GameType.ADVENTURE
                 && player.getAbilities().mayBuild && player.getAbilities().instabuild == creative
-                && player.getMainHandItem() == originalWand && originalWand.is(ModContent.TRAINING_STAFF.get())
+                && player.getMainHandItem() == originalWand && SpellCasting.canUseWand(player, originalWand)
                 && EarthWallSpell.isLearned(player) && SpellCatalog.EARTH_WALL.id().equals(GraduationStormCasting.effectiveSelection(player))
                 && !player.getCooldowns().isOnCooldown(ModContent.TRAINING_STAFF.get())
                 && player.getData(ModAttachments.MANA).canCast(MagicConfig.EARTH_DISMISS_COST.getAsInt(), creative);
@@ -164,7 +164,7 @@ public final class EarthWallDismissal {
             if (!committed) rollback(level, removed);
         }
         player.syncData(ModAttachments.MANA);
-        player.getCooldowns().addCooldown(ModContent.TRAINING_STAFF.get(), MagicConfig.EARTH_DISMISS_COOLDOWN.getAsInt());
+        TrainingStaffItem.cooldown(player, MagicConfig.EARTH_DISMISS_COOLDOWN.getAsInt());
         BlockState wall = ModContent.EARTH_WALL.get().defaultBlockState();
         for (BlockSnapshot snapshot : snapshots) {
             BlockPos pos = snapshot.getPos();

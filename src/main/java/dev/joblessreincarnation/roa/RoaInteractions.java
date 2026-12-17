@@ -25,12 +25,12 @@ public final class RoaInteractions {
     public static void general(PlayerInteractEvent.EntityInteract e) { use(e, e.getTarget()); }
 
     private static void use(PlayerInteractEvent e, Entity target) {
-        if (!(target instanceof RoaActor || target instanceof TownsfolkEntity)
+        if (!(target instanceof RoaActor || target instanceof BoreasHost || target instanceof TownsfolkEntity)
                 || ManaReaderItem.inMainHand(e.getEntity())) return;
         if (target instanceof TownsfolkEntity town && !e.getLevel().isClientSide
                 && !"roa".equals(town.settlement())) return;
         if (e.getLevel().isClientSide) {
-            if (target instanceof RoaActor || target instanceof TownsfolkEntity town && town.roaResident()) consume(e);
+            if (target instanceof RoaActor || target instanceof BoreasHost || target instanceof TownsfolkEntity town && town.roaResident()) consume(e);
             return;
         }
         if (!(e.getEntity() instanceof ServerPlayer p) || e.getHand() != InteractionHand.MAIN_HAND
@@ -43,6 +43,8 @@ public final class RoaInteractions {
                 else if (town.slot().endsWith("/coach_01")) RoaTravel.tickets(p, town);
                 else RoaMarket.talk(p, town, RoaStory.read(p).tutor());
             }
+        } else if (target instanceof BoreasHost host) {
+            host.greet(p);
         } else if (target instanceof RoaActor actor) {
             if (!NpcDialogues.reading(p)) RoaEstate.interact(p, actor);
         }

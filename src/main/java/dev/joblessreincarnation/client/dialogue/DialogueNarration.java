@@ -1,7 +1,9 @@
 package dev.joblessreincarnation.client.dialogue;
 
+import dev.joblessreincarnation.client.omen.RoaYearsClient;
 import dev.joblessreincarnation.network.NpcDialoguePayload;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
@@ -9,12 +11,13 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.locale.Language;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.Nullable;
 
-/** Displays unsolicited NPC speech in the recipient's HUD, one line after another. */
+/** Displays unsolicited NPC speech and pure narration in the recipient's HUD, one page after another. */
 final class DialogueNarration {
     private static final int MAX_PENDING = 8;
     /** A line is dropped once it could not be shown for this long; waiting behind other lines never counts. */
@@ -22,6 +25,8 @@ final class DialogueNarration {
     /** Every page stays at least two and a half seconds, longer for more text. */
     private static final int PAGE_BASE = 30, MIN_PAGE = 50, MAX_PAGE = 180;
     private static final int NEARBY_SQUARED = 64 * 64;
+
+    private record StripPage(List<FormattedCharSequence> lines, boolean plain) {}
 
     private static final class Notice {
         private final NpcDialoguePayload message;
@@ -43,21 +48,34 @@ final class DialogueNarration {
     private final ArrayDeque<Notice> pending = new ArrayDeque<>();
     private final LinkedHashMap<UUID, Long> seen = new LinkedHashMap<>();
     @Nullable private Notice current;
-    private List<List<FormattedCharSequence>> pages = List.of();
+    private List<StripPage> pages = List.of();
     @Nullable private Language language;
     private int page, duration;
     /** Ticks the current page has actually been on screen. */
     private int shown;
     private long lastTick = Long.MIN_VALUE;
 
-    void offer(Minecraft mc, NpcDialoguePayload message, long now) {
-        if (message.pages().isEmpty()) return;
+    private boolean replaceOlder(NpcDialoguePayload message) {
         Long previous = seen.get(message.sessionId());
-        if (previous != null && previous >= message.revision()) return;
+        if (previous != null && previous >= message.revision()) return false;
         seen.put(message.sessionId(), message.revision());
         if (seen.size() > 128) seen.pollFirstEntry();
         pending.removeIf(n -> n.message().sessionId().equals(message.sessionId()));
-        if (current != null && current.message().sessionId().equals(message.sessionId())) current = null;
+        if (current != null && current.message().sessionId().equals(message.sessionId())) {
+            current = null;
+            pages = List.of();
+            page = shown = duration = 0;
+        }
+        return true;
+    }
+
+    void withdraw(NpcDialoguePayload message) {
+        if (message.mode() == NpcDialoguePayload.Mode.CLOSE && message.npcId() == -1) replaceOlder(message);
+    }
+
+    void offer(Minecraft mc, NpcDialoguePayload message, long now) {
+        if (message.pages().isEmpty() || !replaceOlder(message)) return;
+        if (RoaVoteText.supersedesWaiting(message)) finishVote();
         if (pending.size() >= MAX_PENDING) pending.removeFirst();
         var source = NpcDialogueClient.speakerEntity(message);
         boolean nearby = source != null && mc.player.distanceToSqr(source) <= NEARBY_SQUARED;
@@ -78,6 +96,8 @@ final class DialogueNarration {
         // A client tick counts only if the world moved: none while a single-player game is paused.
         int step = lastTick != Long.MIN_VALUE && now != lastTick ? 1 : 0;
         lastTick = now;
+        // Keep other notices queued while the chapter is visible. Its duration is not hidden time.
+        if (RoaYearsClient.active()) return;
         boolean visible = hudVisible(mc);
         if (visible) {
             if (current != null) shown += step;
@@ -101,8 +121,15 @@ final class DialogueNarration {
 
     private void layout(Minecraft mc) {
         language = Language.getInstance();
-        pages = current.message().pages().stream()
-                .flatMap(line -> DialogueVisuals.narrationPages(mc.font, line).stream()).toList();
+        NpcDialoguePayload payload = current.message();
+        List<StripPage> built = new ArrayList<>();
+        for (Component sourceLine : payload.pages()) {
+            boolean plain = NarrationPages.isNarration(payload, sourceLine);
+            for (List<FormattedCharSequence> wrapped : DialogueVisuals.narrationPages(mc.font, sourceLine, plain)) {
+                built.add(new StripPage(wrapped, plain));
+            }
+        }
+        pages = List.copyOf(built);
         if (pages.isEmpty()) {
             current = null;
             return;
@@ -112,7 +139,7 @@ final class DialogueNarration {
     }
 
     private void startPage() {
-        duration = pageTicks(pages.get(page));
+        duration = pageTicks(pages.get(page).lines());
         shown = 0;
     }
 
@@ -135,15 +162,17 @@ final class DialogueNarration {
     }
 
     private static boolean hudVisible(Minecraft mc) {
-        return mc.level != null && mc.player != null && mc.screen == null && mc.getOverlay() == null && !mc.options.hideGui;
+        return mc.level != null && mc.player != null && mc.screen == null && mc.getOverlay() == null
+                && !mc.options.hideGui && !RoaYearsClient.active();
     }
 
     void render(GuiGraphics g, DeltaTracker delta) {
         var mc = Minecraft.getInstance();
-        if (current == null || !hudVisible(mc)) return;
+        if (current == null || !hudVisible(mc) || page < 0 || page >= pages.size()) return;
+        StripPage active = pages.get(page);
         float age = shown + delta.getGameTimeDeltaPartialTick(false);
         float opacity = Mth.clamp(Math.min((age + 1) / 5f, (duration - age) / 7f), 0f, 1f);
-        DialogueVisuals.renderNarration(g, current.message(), pages.get(page), opacity);
+        DialogueVisuals.renderNarration(g, current.message(), active.lines(), opacity, active.plain());
     }
 
     /**
@@ -151,8 +180,18 @@ final class DialogueNarration {
      * readout, which gets this through NpcDialogueClient, keeps its lowest line clear of it.
      */
     int chantLift(GuiGraphics g) {
-        if (current == null || !hudVisible(Minecraft.getInstance())) return 0;
-        return g.guiHeight() - DialogueVisuals.narrationTop(g, pages.get(page).size());
+        if (current == null || !hudVisible(Minecraft.getInstance()) || page < 0 || page >= pages.size()) return 0;
+        StripPage active = pages.get(page);
+        return g.guiHeight() - DialogueVisuals.narrationTop(g, active.lines().size(), active.plain());
+    }
+
+    void finishVote() {
+        pending.removeIf(n -> RoaVoteText.waiting(n.message()));
+        if (current != null && RoaVoteText.waiting(current.message())) {
+            current = null;
+            pages = List.of();
+            page = shown = duration = 0;
+        }
     }
 
     void clear() {

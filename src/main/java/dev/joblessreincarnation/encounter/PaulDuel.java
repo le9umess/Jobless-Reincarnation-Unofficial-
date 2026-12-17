@@ -132,7 +132,7 @@ public final class PaulDuel {
         if(!owner)return false;
         var stack=player.getItemInHand(hand);
         var use=stack.getUseAnimation();
-        return SchoolForm.isSword(stack)||stack.is(ModContent.TRAINING_STAFF.get())||stack.is(net.minecraft.world.item.Items.SHIELD)
+        return SchoolForm.isSword(stack)||dev.joblessreincarnation.magic.TrainingStaffItem.isWand(stack)||stack.is(net.minecraft.world.item.Items.SHIELD)
                 ||use==net.minecraft.world.item.UseAnim.EAT||use==net.minecraft.world.item.UseAnim.DRINK;
     }
     /** Bound the NPC's physical drift at the training edge; never constrain the player or teleport either actor. */

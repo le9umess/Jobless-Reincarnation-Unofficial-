@@ -8,7 +8,8 @@ public final class WaterFocusEffects {
     public static void onUseTick(ServerPlayer caster, int usedTicks) {
         if (usedTicks < 0 || !SpellCasting.validActive(caster) || caster.isShiftKeyDown()
                 || SpellCatalog.active(caster) != SpellCatalog.WATER_BOLT) return;
-        int chant = WaterMagic.chantTicks(caster);
+        int chant = SpellCasting.chantTicks(caster, SpellCatalog.WATER_BOLT, caster.getUseItem(),
+                caster.getData(ModAttachments.CASTING).overcasting());
         int completed = usedTicks + 1;
         if (completed != chant && usedTicks % 2 != 0) return;
         var focus = FireFocusEffects.visibleFocus(caster);

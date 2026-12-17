@@ -1,0 +1,29 @@
+{
+  "parent": "jobless_reincarnation:story/roa_tutor",
+  "display": {
+    "icon": {
+      "id": "jobless_reincarnation:aqua_heartia"
+    },
+    "title": {
+      "translate": "advancements.jobless_reincarnation.story.aqua_heartia.title"
+    },
+    "description": {
+      "translate": "advancements.jobless_reincarnation.story.aqua_heartia.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "completed": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "completed"
+    ]
+  ],
+  "sends_telemetry_event": false
+}

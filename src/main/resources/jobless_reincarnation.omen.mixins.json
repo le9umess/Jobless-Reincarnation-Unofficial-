@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.joblessreincarnation.mixin.omen",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "TurningPointCloudMixin",
+    "OmenGestureFirstPersonMixin",
+    "OmenGestureHeldLayerMixin",
+    "OmenGesturePlayerPoseMixin"
+  ],
+  "injectors": {"defaultRequire": 1}
+}

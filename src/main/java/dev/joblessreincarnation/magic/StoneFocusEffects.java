@@ -14,7 +14,8 @@ public final class StoneFocusEffects {
     public static void onUseTick(ServerPlayer caster, int usedTicks) {
         if (usedTicks < 0 || !SpellCasting.validActive(caster) || caster.isShiftKeyDown()
                 || SpellCatalog.active(caster) != SpellCatalog.STONE_CANNON || !StoneCannonSpell.isLearned(caster)) return;
-        int chant = StoneCannonSpell.chantTicks(caster);
+        int chant = SpellCasting.chantTicks(caster, SpellCatalog.STONE_CANNON, caster.getUseItem(),
+                caster.getData(ModAttachments.CASTING).overcasting());
         // Vanilla decrements remaining use time after this callback. Match the ready state at the end of this tick.
         int completedTicks = usedTicks + 1;
         if (completedTicks != chant && usedTicks % INTERVAL_TICKS != 0) return;

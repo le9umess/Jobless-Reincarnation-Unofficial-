@@ -19,6 +19,8 @@ public final class EpicNpcRemodel {
             event.registerEntityPatch(ModContent.SYLPHIETTE.get(), entity -> new FriendlyNpcEpicPatch<>(entity));
             event.registerEntityPatch(ModContent.ROA_ERIS.get(), entity -> new FriendlyNpcEpicPatch<>(entity));
             event.registerEntityPatch(ModContent.ROA_GHISLAINE.get(), entity -> new FriendlyNpcEpicPatch<>(entity));
+            event.registerEntityPatch(ModContent.PHILIP_BOREAS.get(), entity -> new FriendlyNpcEpicPatch<>(entity));
+            event.registerEntityPatch(ModContent.SAUROS_BOREAS.get(), entity -> new FriendlyNpcEpicPatch<>(entity));
             event.registerEntityPatch(ModContent.TOWNSFOLK.get(), TownsfolkEpicPatch::new);
         });
         bus.addListener(EpicNpcRemodel::setup);
@@ -34,13 +36,16 @@ public final class EpicNpcRemodel {
             Armatures.registerEntityTypeArmature(ModContent.SYLPHIETTE.get(), Armatures.BIPED);
             Armatures.registerEntityTypeArmature(ModContent.ROA_ERIS.get(), Armatures.BIPED);
             Armatures.registerEntityTypeArmature(ModContent.ROA_GHISLAINE.get(), Armatures.BIPED);
+            Armatures.registerEntityTypeArmature(ModContent.PHILIP_BOREAS.get(), Armatures.BIPED);
+            Armatures.registerEntityTypeArmature(ModContent.SAUROS_BOREAS.get(), Armatures.BIPED);
             Armatures.registerEntityTypeArmature(ModContent.TOWNSFOLK.get(), Armatures.BIPED);
         });
     }
     private static void attributes(EntityAttributeModificationEvent event) {
         event.add(ModContent.PAUL_GREYRAT.get(), net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE, 4.0);
         for (var type : List.of(ModContent.PAUL_GREYRAT.get(), ModContent.ZENITH_GREYRAT.get(),
-                ModContent.LILIA_GREYRAT.get(), ModContent.SYLPHIETTE.get(), ModContent.ROA_ERIS.get(), ModContent.ROA_GHISLAINE.get(), ModContent.TOWNSFOLK.get())) {
+                ModContent.LILIA_GREYRAT.get(), ModContent.SYLPHIETTE.get(), ModContent.ROA_ERIS.get(), ModContent.ROA_GHISLAINE.get(),
+                ModContent.PHILIP_BOREAS.get(), ModContent.SAUROS_BOREAS.get(), ModContent.TOWNSFOLK.get())) {
             event.add(type, EpicFightAttributes.WEIGHT);
             event.add(type, EpicFightAttributes.ARMOR_NEGATION);
             event.add(type, EpicFightAttributes.IMPACT);

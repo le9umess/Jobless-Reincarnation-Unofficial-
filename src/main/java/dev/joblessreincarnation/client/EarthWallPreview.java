@@ -2,6 +2,7 @@ package dev.joblessreincarnation.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.joblessreincarnation.magic.EarthWallSpell;
+import dev.joblessreincarnation.magic.SpellCasting;
 import dev.joblessreincarnation.magic.SpellCatalog;
 import dev.joblessreincarnation.registry.ModContent;
 import net.minecraft.client.Minecraft;
@@ -17,7 +18,7 @@ public final class EarthWallPreview {
         Minecraft minecraft = Minecraft.getInstance();
         var player = minecraft.player;
         if (player == null || !player.isAlive() || player.isSpectator() || minecraft.screen != null
-                || minecraft.getOverlay() != null || !player.getMainHandItem().is(ModContent.TRAINING_STAFF.get())) return null;
+                || minecraft.getOverlay() != null || !SpellCasting.canUseWand(player, player.getMainHandItem())) return null;
         SpellCatalog active = player.isUsingItem() ? SpellCatalog.active(player) : null;
         if ((active == null ? SpellCatalog.selected(player) : active) != SpellCatalog.EARTH_WALL
                 || !SpellCatalog.EARTH_WALL.knows(player)) return null;

@@ -7,6 +7,7 @@ import dev.joblessreincarnation.magic.CastingData;
 import dev.joblessreincarnation.magic.MagicKnowledge;
 import dev.joblessreincarnation.magic.ManaData;
 import dev.joblessreincarnation.magic.ManaGrowthData;
+import dev.joblessreincarnation.roa.RoaStudy;
 import dev.joblessreincarnation.training.TrainingProgress;
 import dev.joblessreincarnation.training.AuraVisual;
 import dev.joblessreincarnation.training.SchoolCombatState;
@@ -29,6 +30,9 @@ public final class ModAttachments {
     public static final Supplier<AttachmentType<dev.joblessreincarnation.roa.RoaProgress>> ROA = TYPES.register("roa_progress", () ->
             AttachmentType.builder(() -> dev.joblessreincarnation.roa.RoaProgress.EMPTY)
                     .serialize(dev.joblessreincarnation.roa.RoaProgress.CODEC).copyOnDeath().build());
+
+    public static final Supplier<AttachmentType<RoaStudy>> ROA_STUDY = TYPES.register("roa_study", () ->
+            AttachmentType.builder(() -> RoaStudy.EMPTY).serialize(RoaStudy.SERIALIZER).copyOnDeath().build());
 
     // Recomputed from the Overworld on login/respawn; only the owner needs the journal banner.
     public static final Supplier<AttachmentType<Byte>> NO_VILLAGE = TYPES.register("buena_journal_notice", () ->
