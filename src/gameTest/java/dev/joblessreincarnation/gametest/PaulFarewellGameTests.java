@@ -3,6 +3,7 @@ package dev.joblessreincarnation.gametest;
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.encounter.PaulDuel;
 import dev.joblessreincarnation.encounter.PaulDuelProgress;
+import dev.joblessreincarnation.encounter.StoneTreantParty;
 import dev.joblessreincarnation.gametest.SwordLessonGameTests.Actor;
 import dev.joblessreincarnation.gametest.SwordLessonGameTests.Fixture;
 import dev.joblessreincarnation.magic.EarthWallDismantling;
@@ -14,20 +15,35 @@ import dev.joblessreincarnation.magic.MireSpell;
 import dev.joblessreincarnation.magic.MireTargets;
 import dev.joblessreincarnation.magic.SpellCasting;
 import dev.joblessreincarnation.magic.SpellCatalog;
+import dev.joblessreincarnation.music.MusicRegion;
+import dev.joblessreincarnation.music.MusicRegions;
+import dev.joblessreincarnation.network.NpcDialoguePayload;
 import dev.joblessreincarnation.npc.FamilyResidentEntity;
 import dev.joblessreincarnation.registry.ModAttachments;
 import dev.joblessreincarnation.registry.ModContent;
 import dev.joblessreincarnation.roa.farewell.PaulFarewell;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.PacketSendListener;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.game.ServerboundInteractPacket;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.network.payload.SyncAttachmentsPayload;
+import org.jetbrains.annotations.Nullable;
 
 /** Test the real private Paul encounter. Story eligibility (which worlds have Roa) is tested separately. */
 @GameTestHolder(JoblessReincarnation.MOD_ID)
@@ -94,10 +110,18 @@ public final class PaulFarewellGameTests {
     @GameTest(template = "p01_arena", batch = "roaFarewell", timeoutTicks = 300)
     public static void farewellKeepsBothActorsAliveAndHandsOffOnlyOnce(GameTestHelper h) {
         Scene s = setup(h);
+        s.player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
+        h.assertTrue(s.paul.blocksDuelMagic(s.player)
+                && !PaulDuel.combatUse(s.player, s.paul, InteractionHand.OFF_HAND),
+                "No guard bypass on approach to an unscored farewell");
         s.after(5, () -> {
             var b = PaulDuel.bout(s.paul);
             h.assertTrue(b != null && b.farewell() && b.active() && b.phase == 1, "Open directly in spell-enabled practice");
             h.assertTrue(PaulFarewell.active(s.player) && !PaulFarewell.active(s.peer), "Ownership is private");
+            h.assertTrue(s.paul.duelOwner(s.player) && !s.paul.blocksDuelMagic(s.player)
+                    && PaulDuel.combatUse(s.player, s.paul, InteractionHand.MAIN_HAND)
+                    && PaulDuel.combatUse(s.player, s.paul, InteractionHand.OFF_HAND),
+                    "The farewell exchange permits the owner's guard without a score bar");
             s.player.sword();
             float hp = s.player.getHealth();
             s.player.invulnerableTime = 0;
@@ -113,6 +137,8 @@ public final class PaulFarewellGameTests {
                         && !PaulDuel.occupied(s.paul), "Fade releases Paul and commits exactly once" + s.diagnostic());
                 h.assertTrue(s.player.isAlive() && s.player.getHealth() == hp && s.paul.isAlive(), "No lethal finish");
                 h.assertTrue(s.player.getData(ModAttachments.PAUL_DUEL_PROGRESS).won(), "Prior sparring receipt survives");
+                h.assertFalse(s.paul.duelOwner(s.player) || PaulDuel.combatUse(s.player, s.paul, InteractionHand.OFF_HAND),
+                        "No stale shield permission after the farewell");
                 h.assertTrue(s.player.getMainHandItem().is(ModContent.PRACTICE_WOODEN_SWORD.get()), "No equipment removed");
                 s.finish();
             });
@@ -187,12 +213,111 @@ public final class PaulFarewellGameTests {
                         var normal = PaulDuel.bout(s.paul);
                         h.assertTrue(normal != null && !normal.farewell() && normal.active() && normal.phase == 0
                                 && !PaulDuel.canCast(p), "An ordinary rematch must still begin in the sword-only round" + s.diagnostic());
+                        h.assertFalse(PaulFarewell.fighting(p), "An ordinary rematch keeps the practice theme");
                         h.assertTrue(s.departures.get() == 0, "An interrupted handoff never fires later");
                         s.finish();
                     });
                 });
             });
         });
+    }
+
+    @GameTest(template = "p01_arena", batch = "roaFarewellMusic")
+    public static void onlyTheFarewellOwnerGetsTheBattleBitFromSurpriseToKnockout(GameTestHelper h)
+            throws ReflectiveOperationException {
+        music(h, false);
+    }
+
+    @GameTest(template = "p01_arena", batch = "roaFarewellMusic")
+    public static void leavingTheExchangeClearsTheBattleBitWithoutAKnockout(GameTestHelper h)
+            throws ReflectiveOperationException {
+        music(h, true);
+    }
+
+    // The usual lesson actors intentionally have no open player-list connection. For a
+    // same-tick attachment proof, use the indexed GameTest seats and the original arena.
+    private static void music(GameTestHelper h, boolean interrupt) throws ReflectiveOperationException {
+        try (var party = new StoneTreantParty(h); var f = new Fixture(h)) {
+            var owner = party.add(h.absoluteVec(CENTRE.add(0, 0, -1.5)));
+            var peer = party.add(h.absoluteVec(CENTRE.add(1.5, 0, 0)));
+            var paul = f.paul(CENTRE);
+            paul.setNoAi(false);
+            paul.setNoGravity(false);
+            paul.setOnGround(true);
+            owner.setData(ModAttachments.PAUL_DUEL_PROGRESS, new PaulDuelProgress(true));
+            MusicRegions.opened(owner);
+            MusicRegions.opened(peer);
+            var mine = watch(owner);
+            var theirs = watch(peer);
+            var departures = new AtomicInteger();
+            h.assertTrue(PaulFarewell.start(owner, paul, departures::incrementAndGet)
+                    && PaulFarewell.active(owner) && !PaulFarewell.fighting(owner)
+                    && !battle(owner) && mine.isEmpty(), "Approach is not the exchange");
+
+            PaulDuel.tick(paul);
+            var bout = PaulDuel.bout(paul);
+            h.assertTrue(bout != null && bout.active() && PaulFarewell.fighting(owner) && battle(owner)
+                    && !PaulFarewell.fighting(peer) && !battle(peer) && theirs.isEmpty()
+                    && mine.equals(List.of("surprise", "on")), "Immediate private surprise and cue " + mine);
+            if (interrupt) {
+                owner.setPos(h.absoluteVec(CENTRE.add(21, 0, 0)));
+                PaulDuel.tick(paul);
+                h.assertTrue(!PaulDuel.occupied(paul) && !PaulFarewell.fighting(owner)
+                        && !battle(owner) && mine.equals(List.of("surprise", "on", "off")),
+                        "Abort without a knockout or a stale hint " + mine);
+            } else {
+                // Advance only this scene's own clock. Do not alter the world, score or animation timer.
+                var field = PaulDuel.Bout.class.getDeclaredField("farewell");
+                field.setAccessible(true);
+                var scene = (PaulFarewell) field.get(bout);
+                long start = bout.phaseStarted;
+                h.assertTrue(scene.advance(bout, start + 179) == PaulFarewell.Step.SPAR
+                        && scene.advance(bout, start + 180) == PaulFarewell.Step.SPAR
+                        && scene.advance(bout, start + 188) == PaulFarewell.Step.SPAR
+                        && battle(owner), "Stay in battle through the close-range windup");
+                h.assertTrue(scene.advance(bout, start + 189) == PaulFarewell.Step.FADE
+                        && bout.stageUntil == start + 189 + 28 && PaulFarewell.active(owner)
+                        && !PaulFarewell.fighting(owner) && !battle(owner)
+                        && mine.equals(List.of("surprise", "on", "knockout", "off")),
+                        "Knockout and cue removal share the same transition " + mine);
+                MusicRegions.opened(owner);
+                h.assertFalse(battle(owner), "A forced region refresh cannot restart the cue during blackout");
+            }
+            h.assertTrue(theirs.isEmpty() && !battle(peer) && departures.get() == 0,
+                    "Nothing leaked to the bystander or advanced the journey");
+        }
+        h.succeed();
+    }
+
+    private static boolean battle(ServerPlayer p) {
+        return MusicRegion.battle(p.getData(ModAttachments.MUSIC_REGION));
+    }
+
+    private static List<String> watch(ServerPlayer p) {
+        var events = new ArrayList<String>();
+        p.connection = new ServerGamePacketListenerImpl(p.serverLevel().getServer(), p.connection.getConnection(), p,
+                CommonListenerCookie.createInitial(p.getGameProfile(), false)) {
+            @Override public void send(Packet<?> packet) { observe(packet); }
+            @Override public void send(Packet<?> packet, @Nullable PacketSendListener listener) { observe(packet); }
+
+            private void observe(Packet<?> packet) {
+                if (!(packet instanceof ClientboundCustomPayloadPacket custom)) return;
+                if (custom.payload() instanceof NpcDialoguePayload dialog
+                        && dialog.mode() == NpcDialoguePayload.Mode.NARRATION) {
+                    for (String key : List.of("surprise", "knockout"))
+                        if (DialogueChannelChecks.hasPage(dialog, "roa.jobless_reincarnation.farewell." + key))
+                            events.add(key);
+                }
+                if (custom.payload() instanceof SyncAttachmentsPayload sync
+                        && sync.types().contains(ModAttachments.MUSIC_REGION.get())) {
+                    var data = sync.syncPayload();
+                    if (sync.types().size() != 1 || data.length != 2 || data[0] != 1)
+                        throw new AssertionError("Expected a single private music byte");
+                    events.add(MusicRegion.battle(data[1]) ? "on" : "off");
+                }
+            }
+        };
+        return events;
     }
 
     private PaulFarewellGameTests() {}

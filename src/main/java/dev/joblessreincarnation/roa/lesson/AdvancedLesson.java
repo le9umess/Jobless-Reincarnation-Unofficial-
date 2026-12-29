@@ -39,7 +39,7 @@ final class AdvancedLesson {
         };
     }
 
-    String key(String suffix) { return prefix + suffix; }
+    String key(String suffix) { return lesson.line(prefix + suffix); }
     String opening() { return key(flashback ? "flashback" : "start"); }
 
     private void enter(Part next) {
@@ -97,6 +97,15 @@ final class AdvancedLesson {
     }
 
     private void offer(RoaActor actor, List<Component> pages, Option... choices) {
+        if (lesson.camp != null) {
+            var prompt = Component.empty();
+            for (var page : pages) {
+                if (!prompt.getSiblings().isEmpty()) prompt.append("\n");
+                prompt.append(page);
+            }
+            lesson.ask(actor, prompt, choices);
+            return;
+        }
         Part expected = part;
         NpcDialogues.scene(lesson.player, actor,
                 () -> part == expected && current(lesson) && lesson.includes(actor), pages, choices);
@@ -106,7 +115,7 @@ final class AdvancedLesson {
         Part expected = part;
         return choice(key(suffix), () -> {
             if (!current(lesson) || part != expected) return;
-            if (!lesson.ready() || !NpcDialogues.validSpeaker(lesson.player, speaker)) {
+            if (!lesson.ready() || lesson.camp == null && !NpcDialogues.validSpeaker(lesson.player, speaker)) {
                 stop(lesson);
                 return;
             }
@@ -184,7 +193,7 @@ final class AdvancedLesson {
             }
         }
         if (age < FIRE_TICKS) return;
-        if (!NpcDialogues.validSpeaker(lesson.player, speaker)) {
+        if (lesson.camp == null && !NpcDialogues.validSpeaker(lesson.player, speaker)) {
             RoaActor other = speaker == lesson.eris ? lesson.ghislaine : lesson.eris;
             if (!NpcDialogues.validSpeaker(lesson.player, other)) {
                 if (!waiting) lesson.tell(lesson.eris, "talk_here");
@@ -208,7 +217,7 @@ final class AdvancedLesson {
         boolean reading = NpcDialogues.reading(lesson.player);
         switch (part) {
             case READING_NOTICE, BORROW, STEADY, CURTAIN, RETRY -> {
-                if (!reading) stop(lesson);
+                if (!lesson.readingQuestion()) stop(lesson);
                 else if (part == Part.CURTAIN && age >= REACTION_TICKS) wrong("step2_wrong", Part.CURTAIN);
             }
             case FLAME -> { if (!reading) flame(age); }
@@ -222,6 +231,19 @@ final class AdvancedLesson {
     }
 
     private void feedback(long age) {
+        if (lesson.camp != null) {
+            if (!first && age >= 1) {
+                first = true;
+                if (court == null) lesson.eris.swing(InteractionHand.MAIN_HAND);
+                String reply = switch (lesson.course) {
+                    case MAGIC -> "curtain_safe";
+                    case SPARRING -> "close";
+                    default -> "eris";
+                };
+                lesson.tell(lesson.eris, key(reply));
+            } else if (first && age >= 76) lesson.finish(null);
+            return;
+        }
         if (!first && age >= 1) {
             first = true;
             boolean step = lesson.course == FOOTWORK;

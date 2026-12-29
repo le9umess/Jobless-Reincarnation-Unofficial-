@@ -3,9 +3,17 @@ package dev.joblessreincarnation.registry;
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.diary.DiaryItem;
 import dev.joblessreincarnation.roa.BoreasHost;
+import dev.joblessreincarnation.roa.MigurdActor;
+import dev.joblessreincarnation.roa.RikarisuGuard;
 import dev.joblessreincarnation.roa.RoaActor;
+import dev.joblessreincarnation.roa.RuijerdActor;
 import dev.joblessreincarnation.roa.coach.RoaCoachEntity;
 import dev.joblessreincarnation.encounter.RastaBearEntity;
+import dev.joblessreincarnation.encounter.StoneTreantEntity;
+import dev.joblessreincarnation.encounter.SpiralCarabidEntity;
+import dev.joblessreincarnation.encounter.coyote.PaxCoyoteEntity;
+import dev.joblessreincarnation.encounter.acid.AcidWolfEntity;
+import dev.joblessreincarnation.encounter.tortoise.GreatTortoiseEntity;
 import dev.joblessreincarnation.npc.FamilyResidentEntity;
 import dev.joblessreincarnation.npc.MigurdAmuletItem;
 import dev.joblessreincarnation.npc.SylphietteEntity;
@@ -58,6 +66,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.item.Tiers;
 import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.world.item.component.Unbreakable;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.level.block.SoundType;
@@ -126,6 +135,10 @@ public final class ModContent {
     public static final DeferredItem<Item> DRIED_VATIRUS_BUNDLE = reward("dried_vatirus_bundle", false);
     public static final DeferredItem<Item> ASURAN_FLOUR_SACK = reward("asuran_flour_sack", false);
     public static final DeferredItem<Item> PLAIN_LINEN_HANDKERCHIEF = reward("plain_linen_handkerchief", false);
+    public static final DeferredItem<SwordItem> ROWIN_CURVED_BLADE = ITEMS.register("rowin_curved_blade",
+            () -> new SwordItem(Tiers.IRON, rewardProperties("rowin_curved_blade", false)
+                    .attributes(SwordItem.createAttributes(Tiers.IRON, 3, -2.4F))
+                    .component(DataComponents.UNBREAKABLE, new Unbreakable(true))));
     public static final DeferredItem<SwordItem> PAULS_GIFT_SWORD = ITEMS.register("pauls_gift_sword",
             () -> new SwordItem(Tiers.IRON, rewardProperties("pauls_gift_sword", false)
                     .attributes(SwordItem.createAttributes(Tiers.IRON, 3, -2.4F))));
@@ -173,6 +186,22 @@ public final class ModContent {
     public static final DeferredItem<MigurdAmuletItem> MIGURD_AMULET = ITEMS.register("migurd_amulet", MigurdAmuletItem::new);
 
     public static final DeferredItem<TearPouchItem> TEAR_POUCH = ITEMS.register("tear_pouch", TearPouchItem::new);
+    public static final DeferredHolder<EntityType<?>, EntityType<GreatTortoiseEntity>> GREAT_TORTOISE = ENTITIES.register("great_tortoise", () ->
+            EntityType.Builder.of(GreatTortoiseEntity::new,
+                    MobCategory.valueOf("JOBLESS_REINCARNATION_GREAT_TORTOISE")).sized(4F, 2.7F).eyeHeight(1.1F)
+                    .clientTrackingRange(8).updateInterval(1).build(JoblessReincarnation.MOD_ID + ":great_tortoise"));
+    public static final DeferredHolder<EntityType<?>, EntityType<AcidWolfEntity>> ACID_WOLF = ENTITIES.register("acid_wolf", () ->
+            EntityType.Builder.of(AcidWolfEntity::new, MobCategory.MONSTER).sized(1.6F,1.5F).eyeHeight(1.22F)
+                    .clientTrackingRange(8).updateInterval(1).build(JoblessReincarnation.MOD_ID + ":acid_wolf"));
+    public static final DeferredHolder<EntityType<?>, EntityType<PaxCoyoteEntity>> PAX_COYOTE = ENTITIES.register("pax_coyote", () ->
+            EntityType.Builder.of(PaxCoyoteEntity::new, MobCategory.MONSTER).sized(.98F, 1.35F).eyeHeight(1.08F)
+                    .clientTrackingRange(8).updateInterval(1).build(JoblessReincarnation.MOD_ID + ":pax_coyote"));
+    public static final DeferredHolder<EntityType<?>, EntityType<SpiralCarabidEntity>> SPIRAL_CARABID = ENTITIES.register("spiral_carabid", () ->
+            EntityType.Builder.of(SpiralCarabidEntity::new, MobCategory.AMBIENT).sized(.70F, .40F)
+                    .clientTrackingRange(6).updateInterval(2).build(JoblessReincarnation.MOD_ID + ":spiral_carabid"));
+    public static final DeferredHolder<EntityType<?>, EntityType<StoneTreantEntity>> STONE_TREANT = ENTITIES.register("stone_treant", () ->
+            EntityType.Builder.of(StoneTreantEntity::new, MobCategory.MONSTER).sized(1.35F, 1.1F)
+                    .clientTrackingRange(8).updateInterval(1).build(JoblessReincarnation.MOD_ID + ":stone_treant"));
     public static final DeferredHolder<EntityType<?>, EntityType<RastaBearEntity>> RASTA_BEAR = ENTITIES.register("rasta_bear", () ->
             EntityType.Builder.of(RastaBearEntity::new, MobCategory.MONSTER).sized(1.4F, 1.8F)
                     .clientTrackingRange(10).updateInterval(1).build(JoblessReincarnation.MOD_ID + ":rasta_bear"));
@@ -212,7 +241,7 @@ public final class ModContent {
             EntityType.Builder.<WaterShieldEntity>of(WaterShieldEntity::new, MobCategory.MISC).sized(3.0F, 2.25F).clientTrackingRange(10).updateInterval(1).noSave().build(JoblessReincarnation.MOD_ID + ":water_shield"));
 
     public static final DeferredHolder<EntityType<?>, EntityType<WaterBolt>> WATER_BOLT = ENTITIES.register("water_bolt", () ->
-            EntityType.Builder.<WaterBolt>of(WaterBolt::new, MobCategory.MISC)
+            EntityType.Builder.<WaterBolt>of(WaterBolt::new, MobCategory.MISC).fireImmune()
                     .sized(0.25F, 0.25F).clientTrackingRange(8).updateInterval(1).noSave()
                     .build(JoblessReincarnation.MOD_ID + ":water_bolt"));
 
@@ -278,6 +307,35 @@ public final class ModContent {
             EntityType.Builder.<BoreasHost>of(BoreasHost::new, MobCategory.CREATURE)
                     .sized(.71F, 1.96F).eyeHeight(1.79F).clientTrackingRange(10).updateInterval(2)
                     .build(JoblessReincarnation.MOD_ID + ":sauros_boreas"));
+    // R2 heights from the standing models. Iris centre: (31 - 9.5/2) * .79 / 16.
+    // The hit boxes are in blocks. No scale attribute or equipment is added here.
+    public static final DeferredHolder<EntityType<?>, EntityType<MigurdActor>> ROWIN_MIGURDIA =
+            migurd("rowin_migurdia", .60F, 1.610F);
+    public static final DeferredHolder<EntityType<?>, EntityType<MigurdActor>> ROKUS_MIGURDIA =
+            migurd("rokus_migurdia", .62F, 1.582F);
+    public static final DeferredHolder<EntityType<?>, EntityType<MigurdActor>> ROKARI_MIGURDIA =
+            migurd("rokari_migurdia", .59F, 1.568F);
+    public static final DeferredHolder<EntityType<?>, EntityType<MigurdActor>> MIGURD_VILLAGER_GIRL =
+            migurd("migurd_villager_girl", .55F, 1.568F);
+
+    private static DeferredHolder<EntityType<?>, EntityType<MigurdActor>> migurd(String id, float width, float height) {
+        return ENTITIES.register(id, () -> EntityType.Builder.<MigurdActor>of(MigurdActor::new, MobCategory.CREATURE)
+                .sized(width, height).eyeHeight(1.296094F).clientTrackingRange(10).updateInterval(1).noSave()
+                .build(JoblessReincarnation.MOD_ID + ":" + id));
+    }
+
+    public static final DeferredHolder<EntityType<?>, EntityType<RikarisuGuard>> RIKARISU_GUARD_SNAKE =
+            ENTITIES.register("rikarisu_guard_snake", () -> EntityType.Builder.<RikarisuGuard>of(RikarisuGuard::new, MobCategory.CREATURE)
+                    .sized(.84F, 2.06F).eyeHeight(1.895195F).clientTrackingRange(10).updateInterval(2).noSave()
+                    .build(JoblessReincarnation.MOD_ID + ":rikarisu_guard_snake"));
+    public static final DeferredHolder<EntityType<?>, EntityType<RikarisuGuard>> RIKARISU_GUARD_BOAR =
+            ENTITIES.register("rikarisu_guard_boar", () -> EntityType.Builder.<RikarisuGuard>of(RikarisuGuard::new, MobCategory.CREATURE)
+                    .sized(.84F, 2.282F).eyeHeight(1.861741F).clientTrackingRange(10).updateInterval(2).noSave()
+                    .build(JoblessReincarnation.MOD_ID + ":rikarisu_guard_boar"));
+    public static final DeferredHolder<EntityType<?>, EntityType<RuijerdActor>> RUIJERD = ENTITIES.register("ruijerd_superdia", () ->
+            EntityType.Builder.<RuijerdActor>of(RuijerdActor::new, MobCategory.CREATURE)
+                    .sized(.72F, 1.96F).eyeHeight(1.79F).clientTrackingRange(10).updateInterval(2)
+                    .build(JoblessReincarnation.MOD_ID + ":ruijerd_superdia"));
     public static final DeferredHolder<EntityType<?>, EntityType<RoaActor>> ROA_ERIS = ENTITIES.register("eris_boreas", () ->
             EntityType.Builder.<RoaActor>of(RoaActor::new, MobCategory.CREATURE)
                     .sized(.56F, 1.43F).eyeHeight(1.23F).clientTrackingRange(10).updateInterval(2)
@@ -322,6 +380,7 @@ public final class ModContent {
                         output.accept(ASURAN_FLOUR_SACK.get());
                         output.accept(PLAIN_LINEN_HANDKERCHIEF.get());
                         output.accept(PAULS_GIFT_SWORD.get());
+                        output.accept(ROWIN_CURVED_BLADE.get());
                         output.accept(SCORCHED_PRACTICE_BOARD.get());
                         output.accept(GREYRAT_MAP_SCROLL.get());
                         for (SchoolForm form : SchoolForm.values()) output.accept(form.note());
@@ -332,6 +391,12 @@ public final class ModContent {
                         output.accept(ZENITH_GREYRAT_SPAWN_EGG.get());
                         output.accept(LILIA_GREYRAT_SPAWN_EGG.get());
                         output.accept(SYLPHIETTE_SPAWN_EGG.get());
+                        dev.joblessreincarnation.worldgen.demon.block.DemonBlocks.display(output);
+                        dev.joblessreincarnation.worldgen.demon.wood.DemonWood.display(output);
+                        dev.joblessreincarnation.worldgen.demon.supply.DemonSupplies.display(output);
+                        dev.joblessreincarnation.worldgen.demon.craft.RuinTools.accept(output);
+                        dev.joblessreincarnation.worldgen.demon.gear.WastelandGear.accept(output);
+                        dev.joblessreincarnation.worldgen.demon.keepsake.Keepsakes.display(output);
                     }).build());
 
     public static void register(IEventBus bus) {
@@ -343,6 +408,16 @@ public final class ModContent {
         MENUS.register(bus);
         ENTITIES.register(bus);
         TABS.register(bus);
+        dev.joblessreincarnation.worldgen.demon.block.DemonBlocks.register(bus);
+        dev.joblessreincarnation.worldgen.demon.block.CampHearthEntity.register(bus);
+        dev.joblessreincarnation.worldgen.demon.wood.DemonWood.register(bus);
+        dev.joblessreincarnation.worldgen.demon.reward.DemonChests.register(bus);
+        dev.joblessreincarnation.worldgen.demon.supply.DemonSupplies.register(bus);
+        dev.joblessreincarnation.worldgen.demon.craft.RuinTools.register(bus);
+        dev.joblessreincarnation.worldgen.demon.gear.WastelandGear.register(bus);
+        dev.joblessreincarnation.worldgen.demon.gear.LadderRefillRecipe.register(bus);
+        dev.joblessreincarnation.worldgen.demon.keepsake.Keepsakes.register(bus);
+        dev.joblessreincarnation.worldgen.demon.craft.RuinRecipe.register(bus);
     }
 
     private ModContent() {}

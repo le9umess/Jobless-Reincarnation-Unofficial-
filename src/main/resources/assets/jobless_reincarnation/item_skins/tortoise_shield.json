@@ -1,0 +1,43 @@
+{
+  "force_vanilla_first_person": true,
+  "transforms": {
+    "mainhand": {
+      "Tool_R": {
+        "translation": [
+          0.0,
+          -0.1,
+          -0.13
+        ],
+        "rotation": [
+          -90.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "offhand": {
+      "Tool_L": {
+        "translation": [
+          0.0,
+          -0.1,
+          -0.13
+        ],
+        "rotation": [
+          -90.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    }
+  }
+}

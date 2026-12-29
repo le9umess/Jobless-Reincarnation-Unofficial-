@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "jobless_reincarnation:block/charrock_brick_slab"
+    },
+    "type=top": {
+      "model": "jobless_reincarnation:block/charrock_brick_slab_top"
+    },
+    "type=double": {
+      "model": "jobless_reincarnation:block/charrock_bricks"
+    }
+  }
+}

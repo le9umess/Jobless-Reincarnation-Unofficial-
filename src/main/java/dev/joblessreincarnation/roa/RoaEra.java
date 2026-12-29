@@ -193,8 +193,11 @@ public final class RoaEra extends SavedData {
 
     static Receipt recordStaff(ServerPlayer player) {
         var server = player.serverLevel().getServer();
+        if (!server.isSameThread() || !RoaStory.eligible(player) || player.connection == null
+                || player.connection.player != player || player.hasDisconnected() || !player.connection.isAcceptingMessages()
+                || server.getPlayerList().getPlayer(player.getUUID()) != player) return Receipt.UNAVAILABLE;
         var era = read(server);
-        if (era == null || server.getPlayerList().getPlayer(player.getUUID()) != player) return Receipt.UNAVAILABLE;
+        if (era == null) return Receipt.UNAVAILABLE;
         return era.recordStaff(player.getUUID(), era.storage(server));
     }
 
@@ -248,15 +251,15 @@ public final class RoaEra extends SavedData {
         var era = read(server);
         if (era == null || !era.later()) return;
         if (!RoaStudy.read(p).afterJump()) align(p, false);
-        var study = RoaStudy.read(p);
-        if (!study.usable(RoaStory.read(p))) return;
-        if (study.claimed() && !era.hasStaff(p.getUUID())) {
-            // An earlier development save has the personal receipt only. Never grant another item.
-            era.recordStaff(p.getUUID(), era.storage(server));
-        } else if (Birthday.recover(p, era)) {
-            NpcDialogues.travelNotice(p, Component.translatable("item.jobless_reincarnation.diary"),
-                    RoaEvent.msg("bday10.staff_logged"));
-        }
+        era.rememberStaff(p, era.storage(server));
+    }
+
+    /** Backfill a legacy world index only from an already claimed personal receipt.
+     * A pending birthday stays pending until the owner collects at the estate or camp. */
+    void rememberStaff(ServerPlayer player, Checkpoint storage) {
+        var study = RoaStudy.read(player);
+        if (study.claimed() && study.usable(RoaStory.read(player)) && !hasStaff(player.getUUID()))
+            recordStaff(player.getUUID(), storage);
     }
 
     /** An integrated save can transfer Data.Player to a new host, while advancements are keyed by account. */

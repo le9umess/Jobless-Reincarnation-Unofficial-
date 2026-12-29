@@ -1,0 +1,31 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "jobless_reincarnation:ochre_iron_ladder"
+    },
+    {
+      "item": "jobless_reincarnation:ochre_iron_ladder"
+    },
+    {
+      "item": "jobless_reincarnation:ochre_iron_ladder"
+    },
+    {
+      "item": "jobless_reincarnation:ochre_iron_ladder"
+    },
+    {
+      "item": "jobless_reincarnation:ochre_iron_ladder"
+    },
+    {
+      "item": "jobless_reincarnation:ochre_iron_ladder"
+    },
+    {
+      "item": "jobless_reincarnation:travel_knot"
+    }
+  ],
+  "result": {
+    "id": "jobless_reincarnation:folding_ladder",
+    "count": 1
+  }
+}

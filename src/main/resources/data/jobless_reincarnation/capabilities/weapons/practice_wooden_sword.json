@@ -1,0 +1,12 @@
+{
+  "type": "jobless_reincarnation:practice_wooden_sword",
+  "attributes": {
+    "common": {
+      "armor_negation": 0.0,
+      "impact": 1.0,
+      "max_strikes": 1
+    }
+  },
+  "hit_sound": "epicfight:entity.hit.blunt",
+  "hit_particle": "epicfight:hit_blade"
+}

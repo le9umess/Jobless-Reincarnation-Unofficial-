@@ -34,12 +34,13 @@ public final class BoreasHost extends PathfinderMob {
 
     public boolean philip() { return getType() == ModContent.PHILIP_BOREAS.get(); }
 
-    private static UUID id(ServerLevel w, boolean philip) {
+    static UUID id(ServerLevel w, boolean philip) {
         return UUID.nameUUIDFromBytes(("jobless_reincarnation:estate/" + w.getSeed()
                 + (philip ? "/philip" : "/sauros")).getBytes(StandardCharsets.UTF_8));
     }
 
     static @Nullable BoreasHost find(ServerLevel w, boolean philip) {
+        if (VoyageEstate.departed(w)) return null;
         return w.getEntity(id(w, philip)) instanceof BoreasHost host && host.isAlive()
                 && host.philip() == philip ? host : null;
     }
@@ -50,6 +51,7 @@ public final class BoreasHost extends PathfinderMob {
     }
 
     static boolean meet(ServerLevel w, BlockPos city, SceneSite site) {
+        if (VoyageEstate.departed(w)) return false;
         if (site != SceneSite.COURTYARD && site != SceneSite.HALL) return false;
         var first = find(w, true);
         var second = find(w, false);
@@ -80,7 +82,7 @@ public final class BoreasHost extends PathfinderMob {
     }
 
     static void rest(ServerLevel w, BlockPos city) {
-        if (!w.isPositionEntityTicking(city.offset(78, 4, 32))) return;
+        if (VoyageEstate.departed(w) || !w.isPositionEntityTicking(city.offset(78, 4, 32))) return;
         BoreasHost first = find(w, true);
         BoreasHost second = find(w, false);
         if (first != null && second != null && first.blockPosition().closerThan(mark(city, SceneSite.HALL, true), 4)

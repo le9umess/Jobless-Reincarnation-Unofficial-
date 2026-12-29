@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {"type": "minecraft:item", "name": "jobless_reincarnation:packed_rations", "weight": 4},
+        {"type": "minecraft:item", "name": "jobless_reincarnation:cooked_coyote_meat", "weight": 3},
+        {"type": "minecraft:item", "name": "jobless_reincarnation:treant_dry_wood", "weight": 2, "functions": [{"function": "minecraft:set_count", "count": 4}]},
+        {"type": "minecraft:item", "name": "jobless_reincarnation:salt_whisker", "weight": 1, "functions": [{"function": "minecraft:set_count", "count": 2}]}
+      ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        {"type": "minecraft:item", "name": "jobless_reincarnation:coarse_salt"},
+        {"type": "minecraft:item", "name": "jobless_reincarnation:salt_gray_feather"}
+      ]
+    }
+  ]
+}

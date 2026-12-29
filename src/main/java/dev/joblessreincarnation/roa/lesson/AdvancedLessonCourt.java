@@ -25,7 +25,7 @@ final class AdvancedLessonCourt {
     AdvancedLessonCourt(Lesson lesson, AdvancedLesson advanced) {
         this.lesson = lesson;
         this.advanced = advanced;
-        partner = lesson.ghislaine;
+        partner = lesson.stepPartner();
     }
 
     void begin() {
@@ -165,7 +165,8 @@ final class AdvancedLessonCourt {
         var p = lesson.player;
         var world = lesson.world;
         var body = p.getDimensions(Pose.STANDING).makeBoundingBox(target);
-        return target.distanceToSqr(lesson.eris.position()) <= 64 && NpcLoadedChunks.ready(world, body)
+        return (lesson.camp == null || CampStudy.inside(lesson.city(), target))
+                && target.distanceToSqr(lesson.eris.position()) <= 64 && NpcLoadedChunks.ready(world, body)
                 && world.isPositionEntityTicking(BlockPos.containing(target)) && world.getWorldBorder().isWithinBounds(body)
                 && world.noCollision(p, body) && !world.containsAnyLiquid(body)
                 && world.getBlockCollisions(p, body.move(0, -.1, 0)).iterator().hasNext()

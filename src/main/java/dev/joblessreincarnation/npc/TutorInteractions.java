@@ -71,6 +71,7 @@ public final class TutorInteractions {
             return;
         }
         if (!demonstrating) tutor.beginConversation(player);
+        if (!demonstrating && MigurdNews.offer(player, tutor)) return;
         // Completing the ice course on this click can unlock the first invitation immediately.
         String ice = IcicleLesson.progress(player).complete() ? null : IcicleLesson.interactionLine(player, tutor);
         if (!GraduationExam.reply(player, tutor, ice == null ? null : IcicleLesson.line(ice))) {

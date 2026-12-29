@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "jobless_reincarnation:coarse_salt_ore"
+    }
+  ],
+  "result": {
+    "id": "jobless_reincarnation:coarse_salt",
+    "count": 2
+  }
+}

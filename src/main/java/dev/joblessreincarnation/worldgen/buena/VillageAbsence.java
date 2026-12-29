@@ -45,6 +45,7 @@ public final class VillageAbsence {
     }
 
     private static @Nullable Reason reason(MinecraftServer server) {
+        if (dev.joblessreincarnation.worldgen.demon.DemonWorlds.noVillageSite(server.overworld())) return Reason.NO_SITE;
         return Reason.find(BuenaVillageData.get(server.overworld()), server.getWorldData().worldGenOptions().generateStructures());
     }
 

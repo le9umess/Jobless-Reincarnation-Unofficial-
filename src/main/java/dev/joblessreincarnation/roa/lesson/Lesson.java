@@ -26,6 +26,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
+import org.jetbrains.annotations.Nullable;
 import yesman.epicfight.world.capabilities.EpicFightCapabilities;
 import yesman.epicfight.world.capabilities.entitypatch.player.ServerPlayerPatch;
 
@@ -36,7 +37,9 @@ final class Lesson {
     private static final int COURT_PHASE_LIMIT = 20 * 180, COURT_LIMIT = 20 * 300;
     final ServerPlayer player;
     final ServerLevel world;
-    final RoaActor eris, ghislaine;
+    final RoaActor eris;
+    @Nullable final RoaActor ghislaine;
+    @Nullable final CampStudy.Seat camp;
     final int course;
     private final AdvancedLesson advanced;
     private final boolean review;
@@ -66,6 +69,16 @@ final class Lesson {
 
     Lesson(ServerPlayer player, RoaActor eris, RoaActor ghislaine, BlockPos origin, int course, IntPredicate credit,
             boolean advanced, boolean review, boolean flashback) {
+        this(player, eris, ghislaine, origin, course, credit, advanced, review, flashback, null);
+    }
+
+    Lesson(ServerPlayer player, RoaActor eris, CampStudy.Seat camp, int course, IntPredicate credit, boolean advanced) {
+        this(player, eris, null, camp.centre(), course, credit, advanced, false, false, camp);
+    }
+
+    private Lesson(ServerPlayer player, RoaActor eris, @Nullable RoaActor ghislaine, BlockPos origin, int course,
+                   IntPredicate credit, boolean advanced, boolean review, boolean flashback, @Nullable CampStudy.Seat camp) {
+        this.camp = camp;
         this.player = player;
         this.world = player.serverLevel();
         this.eris = eris;
@@ -78,15 +91,30 @@ final class Lesson {
         // Mark open floor facing the pair, not a spot that an actor must occupy.
         meeting = room == LessonRoom.COURT ? origin.offset(94, 4, 57) : origin.offset(62, 4, 58);
         started = since = world.getGameTime();
-        erisWalk = new LessonWalk(eris, origin, room, started);
-        teacherWalk = new LessonWalk(ghislaine, origin, room, started);
+        erisWalk = camp == null ? new LessonWalk(eris, origin, room, started) : null;
+        teacherWalk = camp == null ? new LessonWalk(ghislaine, origin, room, started) : null;
         this.review = review;
         this.advanced = advanced ? new AdvancedLesson(this, flashback) : null;
     }
 
     BlockPos city() { return origin; }
 
-    boolean includes(RoaActor actor) { return actor == eris || actor == ghislaine; }
+    boolean includes(RoaActor actor) { return actor == eris || ghislaine != null && actor == ghislaine; }
+
+    RoaActor stepPartner() { return camp == null ? ghislaine : eris; }
+
+    String line(String key) {
+        if (camp == null) return key;
+        return switch (key) {
+            case "cast", "read_question", "count_question", "count_eris", "step", "timeout", "interrupted",
+                    "adv_reading.start", "adv_arithmetic.start", "adv_magic.start", "adv_footwork.start", "adv_sparring.start",
+                    "adv_magic.step2_question", "adv_magic.step2_opt_stop", "adv_magic.step2_opt_praise",
+                    "adv_magic.step2_wrong", "adv_magic.curtain_safe", "adv_magic.done", "adv_reading.done",
+                    "adv_footwork.align", "adv_footwork.right", "adv_footwork.left", "adv_footwork.settle", "adv_footwork.done",
+                    "adv_sparring.done" -> "camp." + key;
+            default -> key;
+        };
+    }
 
     private void phase(Stage next) {
         stage = next;
@@ -95,8 +123,18 @@ final class Lesson {
 
     void advancedPhase() { phase(Stage.ADVANCED); }
 
-    void tell(RoaActor speaker, String key, Object... args) {
-        NpcDialogues.narrate(player, speaker, List.of(text(key, args)));
+    void tell(@Nullable RoaActor speaker, String key, Object... args) {
+        if (camp == null) NpcDialogues.narrate(player, speaker, List.of(text(key, args)));
+        else NpcDialogues.travelNotice(player, speaker == eris ? eris.getName() : CampStudy.DIARY, text(line(key), args));
+    }
+
+    void ask(RoaActor speaker, Component prompt, NpcDialogues.Option... choices) {
+        if (camp == null) NpcDialogues.say(player, speaker, prompt, choices);
+        else if (!camp.diary().ask(prompt, choices)) stop(this);
+    }
+
+    boolean readingQuestion() {
+        return camp == null ? NpcDialogues.reading(player) : camp.diary().reading();
     }
 
     // Only live directions share a revision stream. The introduction, demonstrations,
@@ -126,10 +164,13 @@ final class Lesson {
 
     private boolean valid() {
         return current(this) && player.serverLevel() == world && world.getEntity(player.getUUID()) == player
-                && eligible(player) && available(eris) && available(ghislaine);
+                && eligible(player) && available(eris)
+                && (camp == null ? available(ghislaine) : camp.held().getAsBoolean());
     }
 
     private boolean together() {
+        if (camp != null) return CampStudy.inside(origin, player) && CampStudy.inside(origin, eris)
+                && player.distanceToSqr(eris) <= 64 && player.hasLineOfSight(eris);
         return room.contains(origin, player) && room.contains(origin, eris) && room.contains(origin, ghislaine)
                 && player.distanceToSqr(eris) <= 64 && player.distanceToSqr(ghislaine) <= 64
                 && player.hasLineOfSight(eris) && player.hasLineOfSight(ghislaine);
@@ -137,8 +178,16 @@ final class Lesson {
 
     void welcome(RoaActor speaker) {
         if (advanced == null && course == MAGIC && Arrays.stream(SpellCatalog.values()).noneMatch(spell -> spell.knows(player))) {
-            NpcDialogues.say(player, speaker, text("learn_magic"));
+            if (camp == null) NpcDialogues.say(player, speaker, text("learn_magic"));
+            else tell(null, "learn_magic");
             stop(this);
+            return;
+        }
+        if (camp != null) {
+            if (!ready()) {
+                tell(null, "camp.near");
+                stop(this);
+            } else if (room == LessonRoom.STUDY) startClass(eris);
             return;
         }
         if (room == LessonRoom.STUDY && together()) {
@@ -151,6 +200,10 @@ final class Lesson {
     boolean ready() { return valid() && together() && !settling; }
 
     void remind(RoaActor actor) {
+        if (camp != null) {
+            if (ready() && !readingQuestion()) ask(eris, text("continue"), choice("resume", () -> {}), choice("stop", () -> stop(this)));
+            return;
+        }
         if (advanced != null && stage == Stage.ADVANCED) {
             advanced.remind(actor);
             return;
@@ -197,7 +250,7 @@ final class Lesson {
         }
         if (course == SPARRING && advanced == null) {
             if (!canPractise(now)) return;
-            face(ghislaine);
+            if (camp == null) face(ghislaine);
             var towards = player.position().subtract(eris.position());
             float yaw = (float) Math.toDegrees(Math.atan2(-towards.x, towards.z));
             eris.setYRot(Mth.approachDegrees(eris.getYRot(), yaw, 24));
@@ -207,10 +260,10 @@ final class Lesson {
             return;
         }
         face(eris);
-        face(ghislaine);
+        if (camp == null) face(ghislaine);
         switch (stage) {
             case QUESTION -> {
-                if (!NpcDialogues.reading(player)) stop(this);
+                if (!readingQuestion()) stop(this);
             }
             case STEP -> {
                 if (canPractise(now)) step(now);
@@ -225,9 +278,9 @@ final class Lesson {
     private boolean canPractise(long now) {
         boolean reading = NpcDialogues.reading(player);
         if (reading || !woodenSword()) {
-            if (!reading) needSword(ghislaine, now);
+            if (!reading) needSword(stepPartner(), now);
             eris.getNavigation().stop();
-            ghislaine.getNavigation().stop();
+            if (camp == null) ghislaine.getNavigation().stop();
             return false;
         }
         if ("equip".equals(hint)) clearHint();
@@ -247,12 +300,19 @@ final class Lesson {
     }
 
     private void gather(long now) {
-        directToRoom(now);
-        boolean first = guide(eris, erisWalk, now);
-        boolean second = guide(ghislaine, teacherWalk, now);
-        if (!first || !second || !together() || NpcDialogues.reading(player)) return;
+        if (camp == null) {
+            directToRoom(now);
+            boolean first = guide(eris, erisWalk, now);
+            boolean second = guide(ghislaine, teacherWalk, now);
+            if (!first || !second) return;
+        } else {
+            if (!together()) { interrupt(); return; }
+            face(eris);
+        }
+        if (!together() || NpcDialogues.reading(player)) return;
         guidance.hide();
         if (room == LessonRoom.STUDY) {
+            if (camp != null) { startClass(eris); return; }
             if (NpcDialogues.validSpeaker(player, eris)) startClass(eris);
             else if (NpcDialogues.validSpeaker(player, ghislaine)) startClass(ghislaine);
             else if (!reminded) {
@@ -262,10 +322,16 @@ final class Lesson {
             return;
         }
         if (!woodenSword()) {
-            needSword(ghislaine, now);
+            needSword(stepPartner(), now);
             return;
         }
         clearHint();
+        if (camp != null) {
+            // No second demonstrator at camp. Keep the estate's live drills and scoring.
+            if (advanced != null && course == FOOTWORK) tell(null, advanced.opening());
+            beginPractice();
+            return;
+        }
         phase(Stage.COURT_DEMO);
         // Announce this lesson once before either actor moves. The live instruction session
         // may replace a stale step, but must not erase the intro on the very next tick.
@@ -289,8 +355,9 @@ final class Lesson {
         if (course == FOOTWORK) {
             start = player.position();
             phase(Stage.STEP);
-            ghislaine.setDemonstrating(true);
-            coach(ghislaine, knowsArmStrike(player) ? "step_review" : "step", "step");
+            var partner = stepPartner();
+            partner.setDemonstrating(true);
+            coach(partner, camp == null && knowsArmStrike(player) ? "step_review" : line("step"), line("step"));
         } else {
             phase(Stage.APPROACH);
             eris.setDemonstrating(true);
@@ -339,7 +406,7 @@ final class Lesson {
 
     void askForRoom(long now) {
         if (room == LessonRoom.COURT) {
-            if (!askedSpace) coach(ghislaine, "room", "room");
+            if (!askedSpace) coach(stepPartner(), "room", "room");
             askedSpace = true;
             hint(now, "", "room");
             return;
@@ -353,7 +420,7 @@ final class Lesson {
         guidance.hide();
         if (!valid() || !together()) { stop(this); return; }
         face(eris);
-        face(ghislaine);
+        if (camp == null) face(ghislaine);
         if (advanced != null) {
             advanced.startStudy(actor);
             return;
@@ -368,10 +435,10 @@ final class Lesson {
         var right = choice(reading ? "book" : "six", this::answer);
         var wrong = choice(reading ? "horse" : "five", () -> {
             if (!valid() || !together()) { stop(this); return; }
-            NpcDialogues.say(player, actor, text(reading ? "read_again" : "count_again"),
+            ask(actor, text(reading ? "read_again" : "count_again"),
                     choice("retry", () -> startClass(actor)), choice("stop", () -> stop(this)));
         });
-        NpcDialogues.say(player, actor, text(reading ? "read_question" : "count_question"),
+        ask(actor, text(line(reading ? "read_question" : "count_question")),
                 reading ? right : wrong, reading ? wrong : right, choice("stop", () -> stop(this)));
     }
 
@@ -398,6 +465,7 @@ final class Lesson {
             tell(eris, course == MAGIC && eris.olderEris() ? "magic_eris.later" : topic + "_eris");
         } else if (age >= 42 && !secondResponse) {
             secondResponse = true;
+            if (camp != null) return;
             ghislaine.swing(InteractionHand.MAIN_HAND);
             tell(ghislaine, topic + "_ghislaine");
             if (course == MAGIC) {
@@ -506,8 +574,9 @@ final class Lesson {
 
     private void step(long now) {
         if (!player.onGround() || now - since < 8) return;
-        if (!LessonRoom.clearLane(player, ghislaine)) { askForRoom(now); return; }
-        Vec3 facing = ghislaine.position().subtract(start).multiply(1, 0, 1).normalize();
+        var actor = stepPartner();
+        if (!LessonRoom.clearLane(player, actor)) { askForRoom(now); return; }
+        Vec3 facing = actor.position().subtract(start).multiply(1, 0, 1).normalize();
         if (facing.lengthSqr() < .01) {
             start = player.position();
             return;
@@ -515,15 +584,15 @@ final class Lesson {
         Vec3 moved = player.position().subtract(start);
         if (Math.abs(moved.x * facing.z - moved.z * facing.x) < 1.0) {
             // Re-arm only the action bar if the player leaves the mark or changes equipment.
-            if (!"step".equals(coachingHint)) hint(now, "", "step");
+            if (!line("step").equals(coachingHint)) hint(now, "", line("step"));
             return;
         }
-        var toTeacher = ghislaine.position().subtract(player.position()).multiply(1, 0, 1).normalize();
+        var toTeacher = actor.position().subtract(player.position()).multiply(1, 0, 1).normalize();
         if (player.isShiftKeyDown() && player.getLookAngle().dot(toTeacher) > .5) finish(ghislaine);
-        else hint(now, "◎ ", "adv_footwork.settle");
+        else hint(now, "◎ ", line("adv_footwork.settle"));
     }
 
-    void finish(RoaActor speaker) {
+    void finish(@Nullable RoaActor speaker) {
         if (settling) return;
         if (!ready()) { stop(this); return; }
         // The original five bits describe basic lessons only. Advanced credit is a separate transaction.
@@ -548,6 +617,12 @@ final class Lesson {
         releaseDemo();
         if (advanced != null) advanced.release();
         clearHint();
+        if (camp != null) {
+            camp.diary().dismiss();
+            if (!eris.isRemoved() && eris.level() == world) eris.setDemonstrating(false);
+            camp.release().run();
+            return;
+        }
         for (var actor : List.of(eris, ghislaine)) {
             if (!actor.isRemoved() && actor.level() == world) {
                 actor.getNavigation().stop();

@@ -4,6 +4,7 @@ import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.advancement.StoryAdvancements;
 import dev.joblessreincarnation.compat.epic.PaulDuelCombat;
 import dev.joblessreincarnation.magic.*;
+import dev.joblessreincarnation.music.MusicRegions;
 import dev.joblessreincarnation.network.BossBarPayload;
 import dev.joblessreincarnation.network.RemoveBossBarPayload;
 import dev.joblessreincarnation.npc.FamilyResidentEntity;
@@ -13,6 +14,7 @@ import dev.joblessreincarnation.registry.ModContent;
 import dev.joblessreincarnation.roa.farewell.PaulFarewell;
 import dev.joblessreincarnation.training.SchoolForm;
 import java.util.*;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -20,16 +22,21 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.ItemAbilities;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
@@ -47,6 +54,7 @@ public final class PaulDuel {
     private static final String PREFIX="duel.jobless_reincarnation.paul.";
     /** Ticks a player may stay outside the ring before it counts as giving up; Paul waits meanwhile. */
     public static final int LEAVE_GRACE=100;
+    public static final int VIEW_RANGE=16, VIEW_HEIGHT=8;
     public enum Stage { APPROACH, INTRO, ACTIVE, INTERMISSION, RESULT }
     public enum Move {
         READY("ready",1.2F), STEP("step_cut",1.6F), SWEEP("double_sweep",110/60F),
@@ -126,15 +134,42 @@ public final class PaulDuel {
     public static float score(LivingEntity target){return target instanceof FamilyResidentEntity p&&bout(p)!=null?bout(p).remaining:-1;}
     public static @Nullable ServerPlayer opponent(FamilyResidentEntity paul){Bout b=bout(paul);return b==null?null:b.player;}
 
-    /** Real combat item use must reach the item/guard path, not Paul's ordinary conversation branch. */
-    public static boolean combatUse(net.minecraft.world.entity.player.Player player, FamilyResidentEntity paul, net.minecraft.world.InteractionHand hand) {
-        boolean owner=player.level().isClientSide ? paul.duelOwner(player) : bout(paul)!=null && bout(paul).player==player && bout(paul).active();
-        if(!owner)return false;
-        var stack=player.getItemInHand(hand);
-        var use=stack.getUseAnimation();
-        return SchoolForm.isSword(stack)||dev.joblessreincarnation.magic.TrainingStaffItem.isWand(stack)||stack.is(net.minecraft.world.item.Items.SHIELD)
-                ||use==net.minecraft.world.item.UseAnim.EAT||use==net.minecraft.world.item.UseAnim.DRINK;
+    // No client types here. Dedicated servers and the logical server in single-player only consult the bout.
+    private static volatile Predicate<Player> clientRound = player -> false;
+
+    public static void installClientRoundCheck(Predicate<Player> activeRound) {
+        clientRound = Objects.requireNonNull(activeRound);
     }
+
+    static boolean clientCanFight(Player player, FamilyResidentEntity paul, Predicate<Player> activeRound) {
+        // Ownership starts on approach. The sword round needs the owner's active bar.
+        // The spell round and the barless farewell allow magic only during the exchange.
+        return paul.duelOwner(player) && (!paul.blocksDuelMagic(player) || activeRound.test(player));
+    }
+
+    /** Shared by the input latch and both entity hooks. Only the server owns the live bout. */
+    public static boolean combatUse(Player player, FamilyResidentEntity paul, InteractionHand hand) {
+        if (paul.member() != FamilyResidentEntity.Member.PAUL || paul.level() != player.level()) return false;
+        if (player.level().isClientSide) {
+            if (!clientCanFight(player, paul, clientRound)) return false;
+        } else {
+            var active = bout(paul);
+            if (active == null || active.player != player || !active.active()) return false;
+        }
+        var stack = player.getItemInHand(hand);
+        // An empty main hand is tried before the offhand. Only pass it through when
+        // there is an actual combat item to try next, never on a bare-handed talk.
+        if (hand == InteractionHand.MAIN_HAND && stack.isEmpty()) stack = player.getOffhandItem();
+        return combatItem(stack);
+    }
+
+    private static boolean combatItem(ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        var use = stack.getUseAnimation();
+        return SchoolForm.isSword(stack) || dev.joblessreincarnation.magic.TrainingStaffItem.isWand(stack)
+                || stack.canPerformAction(ItemAbilities.SHIELD_BLOCK) || use == UseAnim.EAT || use == UseAnim.DRINK;
+    }
+
     /** Bound the NPC's physical drift at the training edge; never constrain the player or teleport either actor. */
     public static void constrainMovement(FamilyResidentEntity paul) {
         Bout b=bout(paul);if(b==null||b.stage==Stage.APPROACH||b.stage==Stage.RESULT||!b.arena.contains(paul.position()))return;
@@ -476,6 +511,8 @@ public final class PaulDuel {
     }
     private static void clear(Bout b){
         if(BOUTS.remove(b.paul)!=b)return;
+        // An abort during the exchange never reaches the knockout cue.
+        if(b.farewell!=null && b.active())MusicRegions.battleChanged(b.player);
         clearProjectiles(b);clearFields(b);
         if(b.farewell!=null){SpellCasting.cancel(b.player);IcicleWet.dry(b.paul);}
         for(UUID id:b.viewers){ServerPlayer p=viewer(b,id);if(p!=null)PacketDistributor.sendToPlayer(p,new RemoveBossBarPayload(b.id));}
@@ -511,7 +548,9 @@ public final class PaulDuel {
         if(b.stage==Stage.APPROACH)return;
         long now=b.level.getGameTime();Set<UUID> here=new HashSet<>();
         for(ServerPlayer p:b.level.players()){
-            if(p.isRemoved()||!b.arena.near(p.position(),16,8))continue;
+            // Keep this bout's identity for its owner during the countdown. Remote spectators still leave normally.
+            boolean keepOwner=p==b.player && b.outside>=0 && b.stage!=Stage.RESULT && now-b.outside<LEAVE_GRACE;
+            if(p.isRemoved()||(!keepOwner&&!b.arena.near(p.position(),VIEW_RANGE,VIEW_HEIGHT)))continue;
             here.add(p.getUUID());if(b.dirty||!b.viewers.contains(p.getUUID())){
                 int stage=switch(b.stage){case INTRO->0;case ACTIVE->1;case INTERMISSION->2;case RESULT->3;default->throw new IllegalStateException();};
                 int ticks=b.stage==Stage.INTRO||b.stage==Stage.INTERMISSION?(int)Math.max(0,b.stageUntil-now):0;

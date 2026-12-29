@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    {
+      "item": "jobless_reincarnation:stonebark_planks"
+    },
+    {
+      "item": "jobless_reincarnation:stonebark_planks"
+    },
+    {
+      "item": "jobless_reincarnation:travel_knot"
+    },
+    {
+      "item": "jobless_reincarnation:spiral_fragment"
+    }
+  ],
+  "result": {
+    "id": "jobless_reincarnation:stonebark_spear",
+    "count": 1
+  }
+}

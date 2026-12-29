@@ -1,1 +1,8 @@
-{"replace": false, "values": ["jobless_reincarnation:pauls_gift_sword"]}
+{
+  "replace": false,
+  "values": [
+    "jobless_reincarnation:pauls_gift_sword",
+    "jobless_reincarnation:rowin_curved_blade",
+    "jobless_reincarnation:ochre_sabre"
+  ]
+}

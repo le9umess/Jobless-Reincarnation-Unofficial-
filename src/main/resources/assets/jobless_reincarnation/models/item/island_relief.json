@@ -1,0 +1,43 @@
+{
+  "parent": "jobless_reincarnation:block/island_relief",
+  "display": {
+    "gui": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.65,
+        0.65,
+        0.65
+      ]
+    }
+  },
+  "textures": {
+    "frame": "jobless_reincarnation:item/island_relief"
+  },
+  "gui_light": "front"
+}

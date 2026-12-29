@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/template_trapdoor_bottom",
+  "textures": {
+    "texture": "jobless_reincarnation:block/windbent_trapdoor"
+  },
+  "render_type": "minecraft:cutout"
+}

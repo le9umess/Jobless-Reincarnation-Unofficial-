@@ -32,13 +32,14 @@ import net.neoforged.neoforge.network.registration.PayloadRegistration;
 @GameTestHolder(JoblessReincarnation.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class GraduationProtocolGameTests {
-    private static final String CURRENT_PROTOCOL = "44";
+    private static final String CURRENT_PROTOCOL = "50";
     private static final Set<ResourceLocation> REQUIRED_PLAY_CHANNELS = Set.of(GraduationAnswerPayload.TYPE.id(),
             OpenGraduationInvitePayload.TYPE.id(), CourseRecordsResponsePayload.TYPE.id(),
             GraduationScenePayload.TYPE.id(), GraduationSkyPayload.TYPE.id(),
             GraduationStudentPayload.TYPE.id(), GraduationWetPayload.TYPE.id(),
             NpcDialoguePayload.TYPE.id(), NpcDialogueChoicePayload.TYPE.id(), CoachUsePayload.TYPE.id(),
-            TurningPointOmenPayload.TYPE.id(), RoaWaypointPayload.TYPE.id());
+            TurningPointOmenPayload.TYPE.id(), RoaWaypointPayload.TYPE.id(),
+            TurningPointPayload.TYPE.id(), TurningPointActionPayload.TYPE.id(), TurningPointCountdownPayload.TYPE.id());
 
     @GameTest(template = "empty")
     public static void registeredPlayChannelsNegotiateCurrentVersionAndRejectOlderPeers(GameTestHelper h) {
@@ -46,7 +47,8 @@ public final class GraduationProtocolGameTests {
         h.assertValueEqual(server.size(), REQUIRED_PLAY_CHANNELS.size(),
                 "All graduation, dialogue, coach and omen channels appear in the actual PLAY advertisement");
         var coachUse = CoachUsePayload.TYPE.id();
-        var inputs = Set.of(GraduationAnswerPayload.TYPE.id(), NpcDialogueChoicePayload.TYPE.id(), coachUse);
+        var inputs = Set.of(GraduationAnswerPayload.TYPE.id(), NpcDialogueChoicePayload.TYPE.id(), coachUse,
+                TurningPointActionPayload.TYPE.id());
         for (var channel : server) {
             var flow = inputs.contains(channel.id()) ? PacketFlow.SERVERBOUND : PacketFlow.CLIENTBOUND;
             h.assertTrue(channel.flow().equals(Optional.of(flow)) && !channel.optional(), "Required direction of " + channel.id());
@@ -77,12 +79,20 @@ public final class GraduationProtocolGameTests {
         h.assertFalse(NetworkComponentNegotiator.negotiate(server, advertisingVersion(dev1, "43")).success(),
                 "Dev1 does not have the private waypoint protocol");
 
-        for (String version : List.of("32", "33", "34", "35", "36", "37", "38", "39", "40", "41", "42", "43")) {
+        for (String version : List.of("32", "33", "34", "35", "36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48", "49")) {
             var old = NetworkComponentNegotiator.negotiate(server, advertisingVersion(server, version));
             h.assertTrue(!old.success() && old.components().isEmpty() && old.failureReasons().keySet().equals(REQUIRED_PLAY_CHANNELS),
                     "The same channel IDs advertised by a protocol " + version + " peer are rejected");
         }
-        var added = Set.of(GraduationStudentPayload.TYPE.id(), GraduationWetPayload.TYPE.id(), coachUse, omen, waypoint);
+        var cues = Set.of(TurningPointPayload.TYPE.id(), TurningPointActionPayload.TYPE.id(), TurningPointCountdownPayload.TYPE.id());
+        var dev3 = server.stream().filter(channel -> !cues.contains(channel.id())).toList();
+        var missingScene = NetworkComponentNegotiator.negotiate(server, dev3);
+        h.assertTrue(!missingScene.success() && missingScene.failureReasons().keySet().equals(cues),
+                "A peer missing either scene direction cannot follow a transition");
+        h.assertFalse(NetworkComponentNegotiator.negotiate(server, advertisingVersion(dev3, "45")).success(),
+                "A protocol 45 peer cannot enter a protocol 50 world");
+        var added = Set.of(GraduationStudentPayload.TYPE.id(), GraduationWetPayload.TYPE.id(), coachUse, omen, waypoint,
+                TurningPointPayload.TYPE.id(), TurningPointActionPayload.TYPE.id(), TurningPointCountdownPayload.TYPE.id());
         var previousIds = server.stream().filter(channel -> !added.contains(channel.id())).toList();
         var actual39 = NetworkComponentNegotiator.negotiate(server, advertisingVersion(previousIds, "39"));
         h.assertTrue(!actual39.success() && actual39.failureReasons().keySet().containsAll(added),

@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.client.graduation.GraduationChantHud;
+import dev.joblessreincarnation.client.shader.ShaderPacks;
 import dev.joblessreincarnation.magic.FieldStorm;
 import dev.joblessreincarnation.magic.SpellCasting;
 import dev.joblessreincarnation.magic.SpellCatalog;
@@ -39,21 +40,32 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 
 /**
  * Local-only staff-tip focus while the caster chants standalone Cumulonimbus outdoors (80 ticks).
  * Condenses cool moisture into a miniature swirling storm core with subtle micro-lightning arcs at the tip.
  * Purely client cosmetic: zero packets, zero world weather changes, and silent during the graduation exam.
+ *
+ * <p>Shader hygiene: preserves the original untextured {@code POSITION_COLOR} arc path when no shader pack is active
+ * (keeping vanilla unshaded alpha and zero fog unchanged), switches to textured {@code PARTICLE} format under active
+ * Iris shader packs so filaments remain visible, and restores {@link RenderSystem#defaultBlendFunc()} immediately in
+ * {@code AFTER_PARTICLES} so additive blending never leaks into subsequent vanilla weather rendering.
  */
 @EventBusSubscriber(modid = JoblessReincarnation.MOD_ID, value = Dist.CLIENT)
 public final class CumulonimbusFocus {
+    private static final ResourceLocation WHITE = ResourceLocation.withDefaultNamespace("textures/misc/white.png");
+    private static boolean usedAdditiveBlend;
+
     private static final ParticleRenderType ARC_LAYER = new ParticleRenderType() {
         @Override public BufferBuilder begin(Tesselator tesselator, TextureManager textures) {
+            usedAdditiveBlend = true;
             RenderSystem.depthMask(false);
             RenderSystem.setShader(GameRenderer::getPositionColorShader);
             RenderSystem.enableBlend();
@@ -63,7 +75,28 @@ public final class CumulonimbusFocus {
         @Override public String toString() { return "JOBLESS_STORM_FOCUS_ARC"; }
     };
 
+    private static final ParticleRenderType ARC_LAYER_SHADED = new ParticleRenderType() {
+        @Override public BufferBuilder begin(Tesselator tesselator, TextureManager textures) {
+            usedAdditiveBlend = true;
+            RenderSystem.depthMask(false);
+            RenderSystem.setShader(GameRenderer::getParticleShader);
+            RenderSystem.setShaderTexture(0, WHITE);
+            RenderSystem.enableBlend();
+            RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
+            return tesselator.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.PARTICLE);
+        }
+        @Override public String toString() { return "JOBLESS_STORM_FOCUS_ARC_SHADED"; }
+    };
+
     private static boolean readyCuePlayed;
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    private static void restoreBlendAfterParticles(RenderLevelStageEvent event) {
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES && usedAdditiveBlend) {
+            usedAdditiveBlend = false;
+            RenderSystem.defaultBlendFunc();
+        }
+    }
 
     @SubscribeEvent
     private static void tick(ClientTickEvent.Post event) {
@@ -93,18 +126,10 @@ public final class CumulonimbusFocus {
         RandomSource random = level.random;
 
         float coreSize = (0.022F + 0.048F * smooth) * Mth.sqrt(near);
-        client.particleEngine.add(new StormCore(level, centre.x, centre.y, centre.z, axis, coreSize, smooth, ready, calm));
+        client.particleEngine.add(new StormCore(level, centre.x, centre.y, centre.z, axis, coreSize, smooth, completed, ready, calm));
 
         if (!minimal) {
-            int arms = progress < 0.35F ? 2 : 3;
-            float phase = level.getGameTime() * (0.65F + 0.45F * smooth);
-            for (int arm = 0; arm < arms; arm++) {
-                float angle = phase + arm * Mth.TWO_PI / arms;
-                float radius = (0.46F - 0.14F * smooth + random.nextFloat() * 0.06F) * near;
-                SpellSpriteParticle.spiral(
-                        new SpellSpriteOptions(SpellSpriteOptions.FOCUS_DROP, (0.028F + random.nextFloat() * 0.024F) * near, 8 + random.nextInt(3)),
-                        centre, axis, radius, 0.14F + random.nextFloat() * 0.1F, angle, 6.2F + 2.4F * smooth);
-            }
+            windIn(level, centre, axis, progress < 0.35F ? 2 : 3, completed, smooth, near);
             if (used % 4 == 0) {
                 level.addParticle(new SpellSpriteOptions(SpellSpriteOptions.MIST, (0.08F + 0.09F * smooth) * near, 9 + random.nextInt(5)),
                         centre.x + (random.nextDouble() - 0.5) * 0.08 * near,
@@ -135,6 +160,30 @@ public final class CumulonimbusFocus {
                     SoundSource.PLAYERS, 0.12F, 1.65F, false);
             level.playLocalSound(centre.x, centre.y, centre.z, SoundEvents.AMETHYST_BLOCK_CHIME,
                     SoundSource.PLAYERS, 0.16F, 1.35F, false);
+        }
+    }
+
+    /**
+     * How far something has turned after {@code chanted} ticks when it starts at {@code slow} radians a tick and gains up to
+     * {@code more} as the storm gathers: that speed, {@code slow + more * smooth}, added up over the chant. A changing speed times
+     * the world's clock would throw every new batch to an angle of its own.
+     */
+    static float turned(double slow, double more, int chanted) {
+        double chant = FieldStorm.CHANT_TICKS, p = Math.min(1.0, chanted / chant);
+        double gained = chant * (p * p * p - p * p * p * p / 2.0) + Math.max(0.0, chanted - chant);
+        return ClockAngle.withinTurn(slow * chanted + more * gained);
+    }
+
+    /** One drop on each of the {@code arms} that wind in to the core. */
+    static void windIn(ClientLevel level, Vec3 centre, Vec3 axis, int arms, int chanted, float smooth, float near) {
+        RandomSource random = level.random;
+        float phase = turned(0.65, 0.45, chanted);
+        for (int arm = 0; arm < arms; arm++) {
+            float angle = phase + arm * Mth.TWO_PI / arms;
+            float radius = (0.46F - 0.14F * smooth + random.nextFloat() * 0.06F) * near;
+            SpellSpriteParticle.spiral(
+                    new SpellSpriteOptions(SpellSpriteOptions.FOCUS_DROP, (0.028F + random.nextFloat() * 0.024F) * near, 8 + random.nextInt(3)),
+                    centre, axis, radius, 0.14F + random.nextFloat() * 0.1F, angle, 6.2F + 2.4F * smooth);
         }
     }
 
@@ -170,19 +219,23 @@ public final class CumulonimbusFocus {
         return fluid.getShape(level, pos).toAabbs().stream().anyMatch(box -> box.contains(local));
     }
 
-    @SubscribeEvent private static void logout(ClientPlayerNetworkEvent.LoggingOut event) { readyCuePlayed = false; }
+    @SubscribeEvent private static void logout(ClientPlayerNetworkEvent.LoggingOut event) { readyCuePlayed = false; usedAdditiveBlend = false; }
     @SubscribeEvent private static void respawn(ClientPlayerNetworkEvent.Clone event) { readyCuePlayed = false; }
-    @SubscribeEvent private static void unload(LevelEvent.Unload event) { readyCuePlayed = false; }
+    @SubscribeEvent private static void unload(LevelEvent.Unload event) {
+        if (!event.getLevel().isClientSide()) return;
+        readyCuePlayed = false;
+        usedAdditiveBlend = false;
+    }
 
     /** Compact swirling thunderhead core at the staff tip, brightening with internal electric veins as it charges. */
     private static final class StormCore extends Particle {
         private static final ResourceLocation CLOUD_TEX = ResourceLocation.withDefaultNamespace("block/powder_snow");
         private static final int SEGMENTS = 10, BANDS = 6;
         private final Vec3 axis, side, up;
-        private final float size, charge;
+        private final float size, charge, start;
         private final boolean ready, calm;
 
-        StormCore(ClientLevel level, double x, double y, double z, Vec3 axis, float size, float charge, boolean ready, boolean calm) {
+        StormCore(ClientLevel level, double x, double y, double z, Vec3 axis, float size, float charge, int chanted, boolean ready, boolean calm) {
             super(level, x, y, z);
             lifetime = 2;
             hasPhysics = false;
@@ -192,6 +245,7 @@ public final class CumulonimbusFocus {
             up = axis.cross(side).normalize();
             this.size = size;
             this.charge = charge;
+            start = turned(0.35, 0.55, chanted);
             this.ready = ready;
             this.calm = calm;
         }
@@ -203,22 +257,24 @@ public final class CumulonimbusFocus {
         }
 
         @Override public void render(VertexConsumer buffer, Camera camera, float partialTick) {
-            if (size <= 0.002F) return;
+            if (ShaderPacks.shadowPass() || size <= 0.002F) return;
             TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(CLOUD_TEX);
             Vec3 eye = camera.getPosition();
             Vec3 centre = new Vec3(x - eye.x, y - eye.y, z - eye.z);
-            float time = level.getGameTime() + partialTick;
-            float spin = time * (0.35F + 0.55F * charge);
-            float pulse = calm ? 0.5F : 0.5F + 0.5F * Mth.sin(time * (ready ? 0.9F : 0.45F));
+            // On from where it was made, at the speed of that moment: the next core takes over at the same angle.
+            float spin = start + (0.35F + 0.55F * charge) * (age + partialTick);
+            float pulse = calm ? 0.5F : 0.5F + 0.5F * Mth.sin(ClockAngle.ofWorld(level, partialTick, ready ? 0.9 : 0.45));
+            float veins = ClockAngle.ofWorld(level, partialTick, 0.55);
+            float billowA = ClockAngle.ofWorld(level, partialTick, 0.6), billowB = ClockAngle.ofWorld(level, partialTick, 0.4);
             int light = LightTexture.FULL_BRIGHT;
             for (int band = 0; band < BANDS; band++) {
                 float lower = -Mth.HALF_PI + band * Mth.PI / BANDS, upper = lower + Mth.PI / BANDS;
                 for (int segment = 0; segment < SEGMENTS; segment++) {
                     float left = spin + segment * Mth.TWO_PI / SEGMENTS, right = left + Mth.TWO_PI / SEGMENTS;
-                    Vec3 a = point(centre, lower, left, time), b = point(centre, upper, left, time);
-                    Vec3 c = point(centre, upper, right, time), d = point(centre, lower, right, time);
+                    Vec3 a = point(centre, lower, left, billowA, billowB), b = point(centre, upper, left, billowA, billowB);
+                    Vec3 c = point(centre, upper, right, billowA, billowB), d = point(centre, lower, right, billowA, billowB);
                     float latitude = (lower + upper) * 0.5F, longitude = (left + right) * 0.5F - spin;
-                    float vein = Mth.sin(3.0F * longitude + 2.4F * latitude + time * 0.55F);
+                    float vein = Mth.sin(3.0F * longitude + 2.4F * latitude + veins);
                     boolean electric = charge > 0.35F && vein > (ready ? 0.45F : 0.65F);
                     float glow = electric ? (0.45F + 0.55F * pulse) * charge : 0.0F;
                     float shade = 0.55F + 0.35F * (0.5F + 0.5F * Mth.sin(latitude));
@@ -236,8 +292,8 @@ public final class CumulonimbusFocus {
             }
         }
 
-        private Vec3 point(Vec3 centre, float latitude, float longitude, float time) {
-            float billow = 1.0F + 0.16F * Mth.sin(3.0F * longitude + time * 0.6F) * Mth.cos(2.0F * latitude - time * 0.4F);
+        private Vec3 point(Vec3 centre, float latitude, float longitude, float billowA, float billowB) {
+            float billow = 1.0F + 0.16F * Mth.sin(3.0F * longitude + billowA) * Mth.cos(2.0F * latitude - billowB);
             float r = size * billow;
             return centre.add(axis.scale(Mth.sin(latitude) * r * 0.92F))
                     .add(side.scale(Mth.cos(latitude) * Mth.cos(longitude) * r * 1.08F))
@@ -255,6 +311,7 @@ public final class CumulonimbusFocus {
         private final Vec3[] points = new Vec3[JOINTS];
         private final float width;
         private final float strength;
+        private final boolean shadedMode;
 
         StormArc(ClientLevel level, Vec3 centre, float near, float charge, boolean ready, boolean calm, RandomSource random) {
             super(level, centre.x, centre.y, centre.z);
@@ -262,6 +319,8 @@ public final class CumulonimbusFocus {
             hasPhysics = false;
             width = (0.008F + 0.007F * charge) * near;
             strength = (calm ? 0.42F : 1.0F) * (0.65F + 0.35F * charge);
+            // Lock particle render type at spawn so ParticleEngine's queue key stays consistent for this particle's life.
+            shadedMode = ShaderPacks.active();
 
             Vec3 dir = randomUnit(random);
             Vec3 orthA = dir.cross(new Vec3(0, 1, 0));
@@ -284,13 +343,14 @@ public final class CumulonimbusFocus {
             }
         }
 
-        @Override public ParticleRenderType getRenderType() { return ARC_LAYER; }
+        @Override public ParticleRenderType getRenderType() { return shadedMode ? ARC_LAYER_SHADED : ARC_LAYER; }
         @Override public void tick() {
             xo = x; yo = y; zo = z;
             if (age++ >= lifetime) remove();
         }
 
         @Override public void render(VertexConsumer buffer, Camera camera, float partialTick) {
+            if (ShaderPacks.shadowPass()) return;
             float t = Mth.clamp((age + partialTick) / lifetime, 0.0F, 1.0F);
             float env = Mth.sin(t * Mth.PI) * strength;
             if (env <= 0.01F) return;
@@ -300,6 +360,11 @@ public final class CumulonimbusFocus {
         }
 
         private void drawRibbon(VertexConsumer buffer, Vec3 eye, float halfWidth, float r, float g, float b, float a) {
+            // Under particle shaderpacks (alpha-test < 0.1), premultiply RGB by alpha and pass alpha=1 so soft additive glow never clips.
+            float outR = shadedMode ? r * a : r;
+            float outG = shadedMode ? g * a : g;
+            float outB = shadedMode ? b * a : b;
+            float outA = shadedMode ? 1.0F : a;
             for (int i = 0; i + 1 < JOINTS; i++) {
                 Vec3 p0 = points[i].subtract(eye);
                 Vec3 p1 = points[i + 1].subtract(eye);
@@ -311,16 +376,23 @@ public final class CumulonimbusFocus {
                 Vec3 a0 = p0.subtract(side), b0 = p0.add(side);
                 Vec3 a1 = p1.subtract(side), b1 = p1.add(side);
                 // Emit both windings so camera orientation never culls a thin filament.
-                quad(buffer, a0, b0, b1, a1, r, g, b, a);
-                quad(buffer, a1, b1, b0, a0, r, g, b, a);
+                quad(buffer, a0, b0, b1, a1, outR, outG, outB, outA);
+                quad(buffer, a1, b1, b0, a0, outR, outG, outB, outA);
             }
         }
 
-        private static void quad(VertexConsumer buffer, Vec3 v0, Vec3 v1, Vec3 v2, Vec3 v3, float r, float g, float b, float a) {
-            buffer.addVertex((float) v0.x, (float) v0.y, (float) v0.z).setColor(r, g, b, a);
-            buffer.addVertex((float) v1.x, (float) v1.y, (float) v1.z).setColor(r, g, b, a);
-            buffer.addVertex((float) v2.x, (float) v2.y, (float) v2.z).setColor(r, g, b, a);
-            buffer.addVertex((float) v3.x, (float) v3.y, (float) v3.z).setColor(r, g, b, a);
+        private void quad(VertexConsumer buffer, Vec3 v0, Vec3 v1, Vec3 v2, Vec3 v3, float r, float g, float b, float a) {
+            if (shadedMode) {
+                buffer.addVertex((float) v0.x, (float) v0.y, (float) v0.z).setUv(0.5F, 0.5F).setColor(r, g, b, a).setLight(LightTexture.FULL_BRIGHT);
+                buffer.addVertex((float) v1.x, (float) v1.y, (float) v1.z).setUv(0.5F, 0.5F).setColor(r, g, b, a).setLight(LightTexture.FULL_BRIGHT);
+                buffer.addVertex((float) v2.x, (float) v2.y, (float) v2.z).setUv(0.5F, 0.5F).setColor(r, g, b, a).setLight(LightTexture.FULL_BRIGHT);
+                buffer.addVertex((float) v3.x, (float) v3.y, (float) v3.z).setUv(0.5F, 0.5F).setColor(r, g, b, a).setLight(LightTexture.FULL_BRIGHT);
+            } else {
+                buffer.addVertex((float) v0.x, (float) v0.y, (float) v0.z).setColor(r, g, b, a);
+                buffer.addVertex((float) v1.x, (float) v1.y, (float) v1.z).setColor(r, g, b, a);
+                buffer.addVertex((float) v2.x, (float) v2.y, (float) v2.z).setColor(r, g, b, a);
+                buffer.addVertex((float) v3.x, (float) v3.y, (float) v3.z).setColor(r, g, b, a);
+            }
         }
 
         private static Vec3 randomUnit(RandomSource random) {

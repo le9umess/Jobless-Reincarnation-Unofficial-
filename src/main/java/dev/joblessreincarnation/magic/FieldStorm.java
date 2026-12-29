@@ -77,9 +77,13 @@ public final class FieldStorm {
         return player.connection != null && player.connection.getConnection().isConnected();
     }
 
-    static boolean canOpen(ServerPlayer player) {
+    public static boolean active(ServerPlayer player) {
         var storms = STORMS.get(player.serverLevel().getServer());
-        return (storms == null || !storms.containsKey(player.getUUID())) && present(player, player.serverLevel())
+        return storms != null && storms.containsKey(player.getUUID());
+    }
+
+    static boolean canOpen(ServerPlayer player) {
+        return !active(player) && present(player, player.serverLevel())
                 && !GraduationStormCasting.active(player) && !PaulFarewell.active(player);
     }
 

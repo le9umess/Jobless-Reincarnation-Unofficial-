@@ -163,6 +163,10 @@ public final class StoneCannonProjectile extends Projectile implements GeoEntity
                 ||!target.isAlive()||target.isRemoved()||target.isSpectator()||target.level()!=level()||target==caster)return false;
         if(target instanceof RoxyTutorEntity||target instanceof SylphietteEntity||target instanceof dev.joblessreincarnation.npc.CaravaggioEntity)return false;
         if(!dev.joblessreincarnation.encounter.PaulDuel.mayAffect(caster,target))return false;
+        if(!ControlSpellTargets.permitted(caster,target)) {
+            dev.joblessreincarnation.encounter.coyote.DenBattles.denied(caster,target);
+            return false;
+        }
         if(target instanceof FamilyResidentEntity&&!dev.joblessreincarnation.encounter.PaulDuel.spellTarget(caster,target))return false;
         if(caster instanceof Player attacker&&target instanceof Player victim){
             if(!attacker.canHarmPlayer(victim))return false; // Respect the team friendly-fire setting for player duels.
@@ -174,9 +178,12 @@ public final class StoneCannonProjectile extends Projectile implements GeoEntity
         boolean loss=accepted&&(target.getHealth()<health||target.getAbsorptionAmount()<absorption
                 ||practiceScore>=0&&dev.joblessreincarnation.encounter.PaulDuel.score(target)<practiceScore);
         Vec3 direction=getDeltaMovement();double flat=direction.x*direction.x+direction.z*direction.z;
-        if(loss&&extraKnockback>0&&target.isAlive()&&!target.isRemoved()&&target.level()==level()&&flat>=1.0E-5){
+        if(loss&&extraKnockback>0&&target.isAlive()&&!target.isRemoved()&&target.level()==level()&&flat>=1.0E-5
+                &&ControlSpellTargets.permitted(caster,target)){
             // hurt already supplies vanilla knockback. This is an additional, resisted/event-aware impulse.
+            Vec3 before=target.getDeltaMovement();
             target.knockback(extraKnockback,-direction.x,-direction.z);
+            ControlSpellTargets.pushed(caster,target,before);
         }
         return loss;
     }

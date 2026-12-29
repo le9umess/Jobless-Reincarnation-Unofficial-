@@ -1,0 +1,39 @@
+{
+  "parent": "jobless_reincarnation:block/camp_stone_hearth_lit",
+  "display": {
+    "gui": {
+      "rotation": [
+        31,
+        210,
+        0
+      ],
+      "translation": [
+        0,
+        2.3,
+        0
+      ],
+      "scale": [
+        0.74,
+        0.74,
+        0.74
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.65,
+        0.65,
+        0.65
+      ]
+    }
+  }
+}

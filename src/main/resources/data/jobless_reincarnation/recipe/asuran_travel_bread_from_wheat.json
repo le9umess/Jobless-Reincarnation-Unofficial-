@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "minecraft:wheat"
+    },
+    {
+      "item": "minecraft:wheat"
+    },
+    {
+      "item": "jobless_reincarnation:coarse_salt"
+    },
+    {
+      "item": "jobless_reincarnation:salt_dried_meat"
+    }
+  ],
+  "result": {
+    "id": "jobless_reincarnation:asuran_travel_bread",
+    "count": 2
+  },
+  "group": "asuran_travel_bread"
+}

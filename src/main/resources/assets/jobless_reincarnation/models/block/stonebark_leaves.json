@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/leaves",
+  "textures": {
+    "all": "jobless_reincarnation:block/stonebark_leaves"
+  },
+  "render_type": "minecraft:cutout_mipped"
+}

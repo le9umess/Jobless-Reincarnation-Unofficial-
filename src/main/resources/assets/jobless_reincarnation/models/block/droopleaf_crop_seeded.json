@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cross",
+  "textures": {
+    "cross": "jobless_reincarnation:block/droopleaf_crop_seeded"
+  },
+  "render_type": "minecraft:cutout"
+}

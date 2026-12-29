@@ -1,0 +1,149 @@
+{
+  "loader": "neoforge:separate_transforms",
+  "gui_light": "front",
+  "textures": {
+    "particle": "jobless_reincarnation:item/tortoise_shield"
+  },
+  "base": {
+    "parent": "jobless_reincarnation:item/tortoise_shield_held"
+  },
+  "perspectives": {
+    "gui": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "jobless_reincarnation:item/tortoise_shield"
+      },
+      "loader": "neoforge:item_layers",
+      "gui_light": "front"
+    }
+  },
+  "display": {
+    "firstperson_righthand": {
+      "rotation": [
+        -14,
+        -20,
+        1
+      ],
+      "translation": [
+        2.72,
+        0.1,
+        -1.97
+      ],
+      "scale": [
+        0.724,
+        0.724,
+        0.724
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        -14,
+        -20,
+        1
+      ],
+      "translation": [
+        2.72,
+        0.1,
+        -1.97
+      ],
+      "scale": [
+        0.724,
+        0.724,
+        0.724
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "translation": [
+        -0.44,
+        -1.75,
+        2.15
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "translation": [
+        -0.37,
+        -1.75,
+        2.15
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        -8
+      ],
+      "translation": [
+        0,
+        -2,
+        0
+      ],
+      "scale": [
+        0.55,
+        0.55,
+        0.55
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        5,
+        0
+      ],
+      "scale": [
+        0.34,
+        0.34,
+        0.34
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        5,
+        0
+      ],
+      "scale": [
+        0.42,
+        0.42,
+        0.42
+      ]
+    }
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "minecraft:blocking": 1.0
+      },
+      "model": "jobless_reincarnation:item/tortoise_shield_blocking"
+    }
+  ]
+}

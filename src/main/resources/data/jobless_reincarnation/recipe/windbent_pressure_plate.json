@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "group": "wooden_pressure_plate",
+  "pattern": [
+    "WW"
+  ],
+  "key": {
+    "W": {
+      "item": "jobless_reincarnation:windbent_planks"
+    }
+  },
+  "result": {
+    "id": "jobless_reincarnation:windbent_pressure_plate",
+    "count": 1
+  }
+}

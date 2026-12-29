@@ -9,6 +9,8 @@ import dev.joblessreincarnation.client.npc.RoxyRendering;
 import dev.joblessreincarnation.npc.FamilyResidentEntity;
 import dev.joblessreincarnation.npc.RoxyTutorEntity;
 import dev.joblessreincarnation.npc.SylphietteEntity;
+import dev.joblessreincarnation.roa.MigurdActor;
+import dev.joblessreincarnation.roa.RikarisuGuard;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.model.PlayerModel;
@@ -35,6 +37,10 @@ public final class DialoguePortraits {
     private EntityRenderer<?> lastPlayerRenderer;
     private PlayerModel<AbstractClientPlayer> playerModel;
     private boolean slim;
+    private LivingEntity lastAnchor;
+    private DialogueSpeaker lastRole;
+    private LivingEntity localSpeaker;
+    private long lookupTick;
 
     @SubscribeEvent
     public static void register(RegisterGuiLayersEvent event) {
@@ -44,11 +50,28 @@ public final class DialoguePortraits {
         });
     }
 
-    void draw(GuiGraphics g, @Nullable LivingEntity actor, @Nullable DialogueSpeaker speaker, DialogueVisuals.Panel panel,
+    /** Scope relayed portraits to this screen and at most one loaded-actor query per game tick. */
+    private @Nullable LivingEntity portrait(@Nullable LivingEntity anchor, @Nullable DialogueSpeaker role) {
+        if (anchor == null || role == null) return null;
+        if (role.matches(anchor)) return anchor;
+        if (!role.relaysFrom(anchor)) return null;
+        long tick = anchor.level().getGameTime();
+        if (lastAnchor != anchor || lastRole != role || lookupTick != tick) {
+            lastAnchor = anchor;
+            lastRole = role;
+            lookupTick = tick;
+            localSpeaker = role.portraitActor(anchor);
+        }
+        return localSpeaker != null && localSpeaker.isAlive() && !localSpeaker.isRemoved()
+                && localSpeaker.level() == anchor.level() && role.matches(localSpeaker) ? localSpeaker : null;
+    }
+
+    void draw(GuiGraphics g, @Nullable LivingEntity anchor, @Nullable DialogueSpeaker speaker, DialogueVisuals.Panel panel,
               float playerVoice, float opacity) {
         int width = g.guiWidth();
         if (speaker == DialogueSpeaker.COMMON || width < 340 || opacity <= 0) return;
-        boolean hasActor = actor != null && speaker != null && speaker.matches(actor);
+        LivingEntity actor = portrait(anchor, speaker);
+        boolean hasActor = actor != null && speaker != null;
         int npcX = Math.max(panel.x() - 45, 40);
         int playerX = Math.min(panel.right() + 45, width - 40);
         int arcTop = panel.bottom() - DialogueLayout.BASE_HEIGHT - 45;
@@ -109,12 +132,18 @@ public final class DialoguePortraits {
     }
 
     private static void drawActor(GuiGraphics g, LivingEntity actor, boolean heldProp) {
-        if (actor instanceof RoxyTutorEntity tutor) {
+        if (actor instanceof MigurdActor villager) {
+            V02NpcRenderer.drawMigurdPortrait(villager, g.pose(), g.bufferSource());
+        } else if (actor instanceof RikarisuGuard guard) {
+            V02NpcRenderer.drawGuardPortrait(guard, g.pose(), g.bufferSource());
+        } else if (actor instanceof RoxyTutorEntity tutor) {
             RoxyRendering.drawPortrait(tutor, g.pose(), g.bufferSource(), heldProp);
         } else if (actor instanceof FamilyResidentEntity resident) {
             V02NpcRenderer.drawFamilyPortrait(resident, g.pose(), g.bufferSource(), heldProp);
         } else if (actor instanceof dev.joblessreincarnation.roa.RoaActor cast) {
             V02NpcRenderer.drawRoaPortrait(cast, g.pose(), g.bufferSource());
+        } else if (actor instanceof dev.joblessreincarnation.roa.RuijerdActor traveler) {
+            V02NpcRenderer.drawRuijerdPortrait(traveler, g.pose(), g.bufferSource());
         } else if (actor instanceof dev.joblessreincarnation.roa.BoreasHost host) {
             V02NpcRenderer.drawHostPortrait(host, g.pose(), g.bufferSource());
         } else if (actor instanceof SylphietteEntity child) {

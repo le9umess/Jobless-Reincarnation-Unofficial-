@@ -22,6 +22,9 @@ final class DiaryToast implements Toast {
     private final Component title = Component.translatable("toast.jobless_reincarnation.diary.title");
     private final Component hint = Component.translatable("toast.jobless_reincarnation.diary.hint",
             SpellKeys.JOURNAL.getTranslatedKeyMessage());
+    // ToastComponent may place this below a vanilla advancement. The first frame
+    // slides in from fully offscreen, so the HUD can use its slot from the last draw.
+    private int top = -1;
     private final ItemStack icon = ModContent.DIARY.get().getDefaultInstance();
 
     /** Only one waits or shows at a time, however many pages arrive together. */
@@ -31,12 +34,27 @@ final class DiaryToast implements Toast {
 
     @Override
     public Visibility render(GuiGraphics graphics, ToastComponent toasts, long visibleMillis) {
+        top = Math.round(graphics.pose().last().pose().m31());
         graphics.blitSprite(PLATE, 0, 0, width(), height());
         graphics.renderFakeItem(icon, 7, 6);
         var font = toasts.getMinecraft().font;
         graphics.drawString(font, title, TEXT_X, 5, 0xD2A459, true);
         graphics.drawString(font, hint, TEXT_X, 15, 0xC9C0A9, true);
         return visibleMillis >= SHOWN_MILLIS * toasts.getNotificationDisplayTimeMultiplier() ? Visibility.HIDE : Visibility.SHOW;
+    }
+
+    static int avoid(Minecraft client, int guiWidth, int right, int y, int height) {
+        DiaryToast page = client.getToasts().getToast(DiaryToast.class, NO_TOKEN);
+        if (page == null || page.top < 0 || right + 2 <= guiWidth - page.width()
+                || y + height + 2 <= page.top || y >= page.top + HEIGHT + 4) return y;
+        return page.top + HEIGHT + 4;
+    }
+
+    /** Occupied box ({left, top, right, bottom}, right/bottom exclusive) while visible, or null when hidden. */
+    static int[] occupied(Minecraft client, int guiWidth) {
+        DiaryToast page = client.getToasts().getToast(DiaryToast.class, NO_TOKEN);
+        if (page == null || page.top < 0) return null;
+        return new int[] {guiWidth - page.width(), page.top, guiWidth, page.top + HEIGHT};
     }
 
     @Override

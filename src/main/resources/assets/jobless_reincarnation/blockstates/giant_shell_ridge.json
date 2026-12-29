@@ -1,0 +1,11 @@
+{
+  "variants": {
+    "axis=z": {
+      "model": "jobless_reincarnation:block/giant_shell_ridge"
+    },
+    "axis=x": {
+      "model": "jobless_reincarnation:block/giant_shell_ridge",
+      "y": 90
+    }
+  }
+}

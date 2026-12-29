@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "jobless_reincarnation:block/island_relief"
+    },
+    "facing=east": {
+      "model": "jobless_reincarnation:block/island_relief",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "jobless_reincarnation:block/island_relief",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "jobless_reincarnation:block/island_relief",
+      "y": 270
+    }
+  }
+}

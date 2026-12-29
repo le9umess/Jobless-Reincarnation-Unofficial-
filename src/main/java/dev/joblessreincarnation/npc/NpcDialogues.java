@@ -106,6 +106,17 @@ public final class NpcDialogues {
         packet(p, s, Mode.TALK, pages, s.options.stream().map(Option::label).toList());
     }
 
+    /** Keep the real actor and its reach checks while choosing a name known only to this listener. */
+    public static boolean namedScene(ServerPlayer p, Entity speaker, Component name, BooleanSupplier available,
+                                     List<Component> pages, Option... options) {
+        if (!available.getAsBoolean() || !validSpeaker(p, speaker) || reading(p)) return false;
+        begin(p, speaker);
+        var session = OPEN.get(p);
+        session.name = name;
+        present(p, speaker, null, available, pages, options);
+        return OPEN.get(p) == session && session.revision > 0;
+    }
+
     /** A personal question never takes an active turn from another interaction. */
     public static @Nullable PersonalTurn personal(ServerPlayer p, Component name, Component question, Option... options) {
         if (!canAnswerSelf(p) || reading(p)) return null;

@@ -6,6 +6,11 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 
 import dev.joblessreincarnation.JoblessReincarnation;
+import dev.joblessreincarnation.client.shader.EffectBuffers;
+import dev.joblessreincarnation.client.shader.EffectGlow;
+import dev.joblessreincarnation.client.shader.EffectGlow.Blend;
+import dev.joblessreincarnation.client.shader.ShaderPacks;
+import dev.joblessreincarnation.client.shader.ShaderPacks.Profile;
 import dev.joblessreincarnation.network.GraduationScenePayload;
 import dev.joblessreincarnation.network.GraduationScenePayload.Phase;
 import dev.joblessreincarnation.network.GraduationSkyPayload;
@@ -26,8 +31,10 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -55,18 +62,24 @@ public final class GraduationStormRenderer {
     private static List<GraduationSunbeams.Beam> beamChoice = List.of();
 
     enum Layer {
-        SHADOW(null),
-        CLOUD("storm_cloud"),
-        FLASH("storm_flash"),
-        VEIL("rain_veil"),
-        RAIN("rain_streak"),
-        SCORCH("scorch"),
-        BOLT("lightning_bolt"),
-        BEAM(null);
+        SHADOW(null, Blend.COVER, EffectGlow.COVER_BOOST),
+        CLOUD("storm_cloud", Blend.COVER, 1.3f),
+        FLASH("storm_flash", Blend.ADD, 1.3f),
+        VEIL("rain_veil", Blend.COVER, EffectGlow.COVER_BOOST),
+        RAIN("rain_streak", Blend.COVER, 1.25f),
+        SCORCH("scorch", Blend.COVER, 1),
+        BOLT("lightning_bolt", Blend.ADD, 1.3f),
+        BEAM(null, Blend.GLOW, 1);
 
         final ResourceLocation texture;
+        /** Sunbeams brighten by their alpha; the flash and bolt textures are premultiplied. */
+        final Blend blend;
+        /** For Complementary, which shows colours darker than the game does; 1.3 is as far as white goes. */
+        final float boost;
 
-        Layer(String name) {
+        Layer(String name, Blend blend, float boost) {
+            this.blend = blend;
+            this.boost = boost;
             texture =
                     name == null
                             ? null
@@ -80,10 +93,17 @@ public final class GraduationStormRenderer {
                     ? DefaultVertexFormat.POSITION_COLOR
                     : DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP;
         }
+    }
 
-        boolean additive() {
-            return this == FLASH || this == BOLT;
-        }
+    /**
+     * Packs other than Complementary light what they draw, and take full brightness for torchlight, which turns the grey cloud
+     * and rain the colour of sand at night. There these are written in the open sky's light alone.
+     */
+    private static final int OPEN_SKY = LightTexture.pack(0, 15);
+
+    /** The light to write the cloud, its curtain and the rain in. */
+    static int weatherLight() {
+        return ShaderPacks.profile() == Profile.OTHER ? OPEN_SKY : LightTexture.FULL_BRIGHT;
     }
 
     // Kept separate from the mesh so it can also be captured without initializing the GPU.
@@ -91,11 +111,31 @@ public final class GraduationStormRenderer {
         static final RenderType[] TYPES =
                 Arrays.stream(Layer.values()).map(layer -> make(layer, false)).toArray(RenderType[]::new);
         static final RenderType[] FABULOUS_TYPES = TYPES.clone();
+        private static final Map<Profile, RenderType[]> PACK_TYPES = new EnumMap<>(Profile.class);
 
         static {
             // Fabulous sorts the particles and vanilla-cloud targets by pixel depth.
             // Store the storm's depth where its shell is visible, rather than the depth of the sky behind it.
             FABULOUS_TYPES[Layer.CLOUD.ordinal()] = make(Layer.CLOUD, true);
+        }
+
+        /** What each layer is drawn with this frame. */
+        static RenderType[] current(boolean fabulous) {
+            var profile = ShaderPacks.profile();
+            if (profile == Profile.NONE) return fabulous ? FABULOUS_TYPES : TYPES;
+            return PACK_TYPES.computeIfAbsent(profile, StormTypes::inPack);
+        }
+
+        private static RenderType[] inPack(Profile profile) {
+            boolean complementary = profile == Profile.COMPLEMENTARY;
+            var types = TYPES.clone();
+            for (var layer : Layer.values()) {
+                // The burn keeps its lit type there: the unlit program would make it glow at night.
+                if (complementary && layer == Layer.SCORCH) continue;
+                types[layer.ordinal()] = EffectGlow.type(types[layer.ordinal()], layer.texture, true, layer.blend,
+                        false, layer.boost);
+            }
+            return types;
         }
 
         private static RenderType make(Layer layer, boolean depthCloud) {
@@ -105,12 +145,11 @@ public final class GraduationStormRenderer {
                     CompositeState.builder()
                             .setCullState(NO_CULL)
                             .setTransparencyState(
-                                    // Sunbeams brighten by their alpha; the flash and bolt textures are premultiplied.
-                                    layer == Layer.BEAM
-                                            ? LIGHTNING_TRANSPARENCY
-                                            : layer.additive()
-                                                    ? ADDITIVE_TRANSPARENCY
-                                                    : TRANSLUCENT_TRANSPARENCY)
+                                    switch (layer.blend) {
+                                        case COVER -> TRANSLUCENT_TRANSPARENCY;
+                                        case GLOW -> LIGHTNING_TRANSPARENCY;
+                                        case ADD -> ADDITIVE_TRANSPARENCY;
+                                    })
                             .setDepthTestState(LEQUAL_DEPTH_TEST)
                             .setWriteMaskState(depthCloud ? COLOR_DEPTH_WRITE : COLOR_WRITE)
                             .setOutputState(PARTICLES_TARGET);
@@ -190,13 +229,13 @@ public final class GraduationStormRenderer {
         float top = GraduationCloudShape.TOP_HEIGHT + (examLook == null ? 0 : 28 * (examLook.thickness() - 1));
         var bounds = new AABB(c.x - radius, bottom, c.z - radius, c.x + radius, c.y + top, c.z + radius);
         if (!event.getFrustum().isVisible(bounds)) return;
-        var buffers = mc.renderBuffers().bufferSource();
+        var buffers = EffectBuffers.immediate();
         var pose = event.getPoseStack();
         pose.pushPose();
         try {
             pose.translate(c.x - eye.x, c.y - eye.y, c.z - eye.z);
             var matrix = pose.last().pose();
-            var types = fabulous ? StormTypes.FABULOUS_TYPES : StormTypes.TYPES;
+            var types = StormTypes.current(fabulous);
             Function<Layer, VertexConsumer> layers = layer -> buffers.getBuffer(types[layer.ordinal()]);
             if (examCloud != null) {
                 var left = event.getCamera().getLeftVector();
@@ -306,13 +345,13 @@ public final class GraduationStormRenderer {
                 float brightness = envelope(ramp) * place[3] * (i == 0 ? .9f : .7f) * opacity * (float) nearFade;
                 int gain = (int) (255 * brightness);
                 if (gain <= 0) continue;
-                int tint = rgb(211, 190, 255, gain / 255f);
+                int tint = rgb(211, 190, 255, gain / 255f), alpha = flashAlpha(gain);
                 float x = place[0] * width, z = place[1] * width, half = place[2] * width;
                 float cos = Mth.cos(place[5]) * half, sin = Mth.sin(place[5]) * half;
-                tex(texture, m, x - cos + sin, y, z - sin - cos, 0, 0, tint, gain, LightTexture.FULL_BRIGHT);
-                tex(texture, m, x + cos + sin, y, z + sin - cos, 1, 0, tint, gain, LightTexture.FULL_BRIGHT);
-                tex(texture, m, x + cos - sin, y, z + sin + cos, 1, 1, tint, gain, LightTexture.FULL_BRIGHT);
-                tex(texture, m, x - cos - sin, y, z - sin + cos, 0, 1, tint, gain, LightTexture.FULL_BRIGHT);
+                tex(texture, m, x - cos + sin, y, z - sin - cos, 0, 0, tint, alpha, LightTexture.FULL_BRIGHT);
+                tex(texture, m, x + cos + sin, y, z + sin - cos, 1, 0, tint, alpha, LightTexture.FULL_BRIGHT);
+                tex(texture, m, x + cos - sin, y, z + sin + cos, 1, 1, tint, alpha, LightTexture.FULL_BRIGHT);
+                tex(texture, m, x - cos - sin, y, z - sin + cos, 0, 1, tint, alpha, LightTexture.FULL_BRIGHT);
             }
         }
     }
@@ -326,12 +365,12 @@ public final class GraduationStormRenderer {
         radialGlow(glow, m, x, y + .2f, z, half * 2.8f, 0xC8BAF5, .3f * gain / 255f);
         radialGlow(glow, m, x, y + .1f, z, half * 1.4f, 0xD3BEFF, .38f * gain / 255f);
         VertexConsumer flash = layers.apply(Layer.FLASH);
-        int tint = rgb(211, 190, 255, gain / 255f);
+        int tint = rgb(211, 190, 255, gain / 255f), alpha = flashAlpha(gain);
         float cos = Mth.cos(turn) * half, sin = Mth.sin(turn) * half;
-        tex(flash, m, x - cos + sin, y, z - sin - cos, 0, 0, tint, gain, LightTexture.FULL_BRIGHT);
-        tex(flash, m, x + cos + sin, y, z + sin - cos, 1, 0, tint, gain, LightTexture.FULL_BRIGHT);
-        tex(flash, m, x + cos - sin, y, z + sin + cos, 1, 1, tint, gain, LightTexture.FULL_BRIGHT);
-        tex(flash, m, x - cos - sin, y, z - sin + cos, 0, 1, tint, gain, LightTexture.FULL_BRIGHT);
+        tex(flash, m, x - cos + sin, y, z - sin - cos, 0, 0, tint, alpha, LightTexture.FULL_BRIGHT);
+        tex(flash, m, x + cos + sin, y, z + sin - cos, 1, 0, tint, alpha, LightTexture.FULL_BRIGHT);
+        tex(flash, m, x + cos - sin, y, z + sin + cos, 1, 1, tint, alpha, LightTexture.FULL_BRIGHT);
+        tex(flash, m, x - cos - sin, y, z - sin + cos, 0, 1, tint, alpha, LightTexture.FULL_BRIGHT);
     }
 
     private static float envelope(float ramp) {
@@ -450,8 +489,7 @@ public final class GraduationStormRenderer {
     }
 
     private static void glow(VertexConsumer out, Matrix4f m, float x, float y, float z, int tint, float alpha) {
-        out.addVertex(m, x, y, z)
-                .setColor(tint >> 16 & 255, tint >> 8 & 255, tint & 255, (int) (255 * Mth.clamp(alpha, 0, 1)));
+        EffectGlow.glow(out, m, x, y, z, (int) (255 * Mth.clamp(alpha, 0, 1)) << 24 | tint, .5f, .5f);
     }
 
     private static boolean weatherPhase(Phase phase) {
@@ -541,11 +579,11 @@ public final class GraduationStormRenderer {
             float half = 7.6f - i;
             double nearFade = Mth.clamp((y - eyeHeight - .5) / 2, 0, 1);
             int gain = (int) (brightness * nearFade);
-            int tint = rgb(211, 190, 255, gain / 255f);
-            tex(flash, m, x - half, y, z - half, 0, 0, tint, gain, LightTexture.FULL_BRIGHT);
-            tex(flash, m, x + half, y + .4, z - half, 1, 0, tint, gain, LightTexture.FULL_BRIGHT);
-            tex(flash, m, x + half, y + .4, z + half, 1, 1, tint, gain, LightTexture.FULL_BRIGHT);
-            tex(flash, m, x - half, y, z + half, 0, 1, tint, gain, LightTexture.FULL_BRIGHT);
+            int tint = rgb(211, 190, 255, gain / 255f), alpha = flashAlpha(gain);
+            tex(flash, m, x - half, y, z - half, 0, 0, tint, alpha, LightTexture.FULL_BRIGHT);
+            tex(flash, m, x + half, y + .4, z - half, 1, 0, tint, alpha, LightTexture.FULL_BRIGHT);
+            tex(flash, m, x + half, y + .4, z + half, 1, 1, tint, alpha, LightTexture.FULL_BRIGHT);
+            tex(flash, m, x - half, y, z + half, 0, 1, tint, alpha, LightTexture.FULL_BRIGHT);
         }
     }
 
@@ -582,7 +620,7 @@ public final class GraduationStormRenderer {
                 side = along.cross(Math.abs(along.y) < .9 ? new Vec3(0, 1, 0) : new Vec3(0, 0, 1));
         }
         // Texture is premultiplied. ONE, ONE fades with RGB, as well as alpha on offscreen targets.
-        strip(out, m, top, hit, side.normalize().scale(1.85), gain * 0x010101, gain, LightTexture.FULL_BRIGHT);
+        strip(out, m, top, hit, side.normalize().scale(1.85), gain * 0x010101, flashAlpha(gain), LightTexture.FULL_BRIGHT);
     }
 
     private static void scar(
@@ -667,10 +705,16 @@ public final class GraduationStormRenderer {
             int tint,
             int alpha,
             int light) {
-        out.addVertex(m, (float) x, (float) y, (float) z)
-                .setColor(tint >> 16 & 255, tint >> 8 & 255, tint & 255, alpha)
-                .setUv(u, v)
-                .setLight(light);
+        EffectGlow.lit(out, m, (float) x, (float) y, (float) z, alpha << 24 | tint, u, v, light);
+    }
+
+    /**
+     * The alpha to write with a flash or bolt. Their colours already carry the brightness and add up as they are, so it only
+     * counts on offscreen targets; but the program other packs draw with drops what is under a tenth of it, and the end of
+     * every fade with it.
+     */
+    private static int flashAlpha(int gain) {
+        return ShaderPacks.profile() == Profile.OTHER ? 255 : gain;
     }
 
     private static int rgb(int r, int g, int b, float s) {

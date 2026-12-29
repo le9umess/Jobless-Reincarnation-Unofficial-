@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import dev.joblessreincarnation.JoblessReincarnation;
+import dev.joblessreincarnation.client.shader.ShaderPacks;
 import dev.joblessreincarnation.magic.StoneCannonProjectile;
 import java.util.Collections;
 import java.util.Set;
@@ -41,8 +42,9 @@ public final class StoneCannonRenderer extends GeoEntityRenderer<StoneCannonProj
     /** The speed is told by thin air lines trailing behind it: short and dusty off the loose rock, longest behind the drill. */
     @Override public void render(StoneCannonProjectile stone,float yaw,float partial,PoseStack pose,MultiBufferSource buffers,int light){
         int stage=stone.formStage();
-        // The drill hums as it bores through the air, following it. Once per stone, the first time it is seen spinning.
-        if(stage==2&&WHIRRING.add(stone))Minecraft.getInstance().getSoundManager().play(new EntityBoundSoundInstance(SoundEvents.TRIDENT_RIPTIDE_1.value(),SoundSource.PLAYERS,0.4F,1.5F,stone,stone.getId()));
+        // The drill hums as it bores through the air, following it. Once per stone, the first time it is seen spinning: a pack's
+        // shadow pass also draws stones out of sight.
+        if(stage==2&&!ShaderPacks.shadowPass()&&WHIRRING.add(stone))Minecraft.getInstance().getSoundManager().play(new EntityBoundSoundInstance(SoundEvents.TRIDENT_RIPTIDE_1.value(),SoundSource.PLAYERS,0.4F,1.5F,stone,stone.getId()));
         // The stone leaves from the caster's eye: in their own first-person view it would fill the screen for a frame. Everyone else sees it from the start.
         var camera=entityRenderDispatcher.camera;
         if(!camera.isDetached()&&stone.getOwner()==camera.getEntity()&&camera.getPosition().distanceTo(stone.getPosition(partial))<NEAR_OWNER)return;

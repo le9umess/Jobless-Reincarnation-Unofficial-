@@ -1,6 +1,5 @@
 package dev.joblessreincarnation.client;
 
-import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -8,6 +7,7 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.joblessreincarnation.JoblessReincarnation;
+import dev.joblessreincarnation.client.shader.ShaderPacks;
 import dev.joblessreincarnation.magic.SpellSpriteOptions;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -26,6 +26,10 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 /**
  * The air pulse as crescents of thin wind strokes opening forward from the caster over the 60-degree cone the push really
  * uses, then gone. A wall stops the part of a stroke that reaches it, the way it stops the push. Purely visual: no hitbox or knockback.
+ *
+ * <p>Shader and FPS hygiene: skips Iris shadow passes via {@link ShaderPacks#shadowPass()}, preserves standard alpha blend
+ * ({@link RenderSystem#defaultBlendFunc()}), and precomputes the 15 cone ray vectors once on spawn so rendering emits
+ * vertices with zero per-segment trig or {@link Vec3} allocations.
  */
 public final class AirWaveParticle extends Particle {
     private static final ResourceLocation ARC = ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "textures/entity/spell/wind_arc.png");
@@ -50,6 +54,9 @@ public final class AirWaveParticle extends Particle {
     private final Vec3 origin, forward, side, up;
     private final float reach;
     private final float[] clear = new float[SEGMENTS + 1];
+    private final double[] dirX = new double[SEGMENTS + 1];
+    private final double[] dirY = new double[SEGMENTS + 1];
+    private final double[] dirZ = new double[SEGMENTS + 1];
     /** One stroke of wind: height in the sheet (-1 to 1), slant across the arc, where it starts and ends along the arc (0 to 1), strength. */
     private final float[][] strokes = new float[STROKES][];
 
@@ -68,6 +75,9 @@ public final class AirWaveParticle extends Particle {
         up = side.cross(forward).normalize();
         for (int i = 0; i <= SEGMENTS; i++) {
             Vec3 ray = direction(i);
+            dirX[i] = ray.x;
+            dirY[i] = ray.y;
+            dirZ[i] = ray.z;
             var hit = level.clip(new ClipContext(origin, origin.add(ray.scale(reach)), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
             clear[i] = hit.getType() == HitResult.Type.MISS ? reach : (float) hit.getLocation().distanceTo(origin);
         }
@@ -88,19 +98,27 @@ public final class AirWaveParticle extends Particle {
         for (int i = 0; i < 16; i++) {
             int segment = random.nextInt(SEGMENTS + 1);
             float at = 1.2F + random.nextFloat() * Math.max(0.5F, clear[segment] - 1.6F);
-            Vec3 ray = direction(segment);
-            Vec3 from = origin.add(ray.scale(at)).add(up.scale((random.nextFloat() - 0.5F) * (0.4F + at * 0.25F)));
-            Vec3 drift = ray.scale(0.28 + random.nextFloat() * 0.22);
-            level.addParticle(new SpellSpriteOptions(SpellSpriteOptions.FLECK, 0.05F + random.nextFloat() * 0.05F, 6 + random.nextInt(6)), from.x, from.y, from.z, drift.x, drift.y, drift.z);
+            double rx = dirX[segment], ry = dirY[segment], rz = dirZ[segment];
+            double upOff = (random.nextFloat() - 0.5F) * (0.4F + at * 0.25F);
+            double fx = origin.x + rx * at + up.x * upOff;
+            double fy = origin.y + ry * at + up.y * upOff;
+            double fz = origin.z + rz * at + up.z * upOff;
+            double speed = 0.28 + random.nextFloat() * 0.22;
+            level.addParticle(new SpellSpriteOptions(SpellSpriteOptions.FLECK, 0.05F + random.nextFloat() * 0.05F, 6 + random.nextInt(6)),
+                    fx, fy, fz, rx * speed, ry * speed, rz * speed);
         }
         for (int i = 0; i < 9; i++) {
             int segment = random.nextInt(SEGMENTS + 1);
             float at = 2.0F + random.nextFloat() * Math.max(0.5F, clear[segment] - 2.2F);
-            Vec3 ray = direction(segment), from = origin.add(ray.scale(at));
-            int surface = Mth.floor(from.y);
-            while (surface > from.y - 4 && level.getBlockState(net.minecraft.core.BlockPos.containing(from.x, surface, from.z)).isAir()) surface--;
-            if (level.getBlockState(net.minecraft.core.BlockPos.containing(from.x, surface, from.z)).isAir()) continue;
-            level.addParticle(new SpellSpriteOptions(SpellSpriteOptions.DUST, 0.24F + random.nextFloat() * 0.22F, 9 + random.nextInt(7)), from.x, surface + 1.1, from.z, ray.x * 0.14, 0.03 + random.nextFloat() * 0.04, ray.z * 0.14);
+            double rx = dirX[segment], ry = dirY[segment], rz = dirZ[segment];
+            double fx = origin.x + rx * at;
+            double fy = origin.y + ry * at;
+            double fz = origin.z + rz * at;
+            int surface = Mth.floor(fy);
+            while (surface > fy - 4 && level.getBlockState(net.minecraft.core.BlockPos.containing(fx, surface, fz)).isAir()) surface--;
+            if (level.getBlockState(net.minecraft.core.BlockPos.containing(fx, surface, fz)).isAir()) continue;
+            level.addParticle(new SpellSpriteOptions(SpellSpriteOptions.DUST, 0.24F + random.nextFloat() * 0.22F, 9 + random.nextInt(7)),
+                    fx, surface + 1.1, fz, rx * 0.14, 0.03 + random.nextFloat() * 0.04, rz * 0.14);
         }
     }
 
@@ -112,7 +130,10 @@ public final class AirWaveParticle extends Particle {
     }
 
     @Override public void render(VertexConsumer buffer, Camera camera, float partialTick) {
+        if (ShaderPacks.shadowPass()) return;
         Vec3 eye = camera.getPosition();
+        double ox = origin.x - eye.x, oy = origin.y - eye.y, oz = origin.z - eye.z;
+        double ux = up.x, uy = up.y, uz = up.z;
         float now = age + partialTick;
         for (float[] front : FRONTS) {
             float t = (now - front[0]) / (LIFE - FRONTS[2][0]);
@@ -122,29 +143,33 @@ public final class AirWaveParticle extends Particle {
             float alpha = front[1] * (t < 0.15F ? t / 0.15F : (1 - t) / 0.85F) * 0.95F;
             // The strokes spread apart and thicken a little as the crescent opens.
             float spread = 0.2F + radius * 0.17F, half = 0.022F + radius * 0.009F;
+            double hx = ux * half, hy = uy * half, hz = uz * half;
             for (float[] stroke : strokes) {
                 for (int i = 0; i < SEGMENTS; i++) {
                     float s0 = i / (float) SEGMENTS, s1 = (i + 1) / (float) SEGMENTS;
                     if (s1 <= stroke[2] || s0 >= stroke[3] || radius > clear[i] || radius > clear[i + 1]) continue;
-                    Vec3 a = strokePoint(stroke, i, radius, spread), b = strokePoint(stroke, i + 1, radius, spread);
+                    double across0 = s0 * 2.0 - 1.0, across1 = s1 * 2.0 - 1.0;
+                    double up0 = stroke[0] * spread + stroke[1] * across0 * spread;
+                    double up1 = stroke[0] * spread + stroke[1] * across1 * spread;
+                    double ax = ox + dirX[i] * radius + ux * up0;
+                    double ay = oy + dirY[i] * radius + uy * up0;
+                    double az = oz + dirZ[i] * radius + uz * up0;
+                    double bx = ox + dirX[i + 1] * radius + ux * up1;
+                    double by = oy + dirY[i + 1] * radius + uy * up1;
+                    double bz = oz + dirZ[i + 1] * radius + uz * up1;
                     float a0 = alpha * stroke[4] * taper(stroke, s0), a1 = alpha * stroke[4] * taper(stroke, s1);
                     // Both faces: the caster sees it from behind, someone in front sees the other side.
-                    corner(buffer, a.add(up.scale(-half)), eye, s0, 1, a0);
-                    corner(buffer, b.add(up.scale(-half)), eye, s1, 1, a1);
-                    corner(buffer, b.add(up.scale(half)), eye, s1, 0, a1);
-                    corner(buffer, a.add(up.scale(half)), eye, s0, 0, a0);
-                    corner(buffer, a.add(up.scale(half)), eye, s0, 0, a0);
-                    corner(buffer, b.add(up.scale(half)), eye, s1, 0, a1);
-                    corner(buffer, b.add(up.scale(-half)), eye, s1, 1, a1);
-                    corner(buffer, a.add(up.scale(-half)), eye, s0, 1, a0);
+                    corner(buffer, ax - hx, ay - hy, az - hz, s0, 1, a0);
+                    corner(buffer, bx - hx, by - hy, bz - hz, s1, 1, a1);
+                    corner(buffer, bx + hx, by + hy, bz + hz, s1, 0, a1);
+                    corner(buffer, ax + hx, ay + hy, az + hz, s0, 0, a0);
+                    corner(buffer, ax + hx, ay + hy, az + hz, s0, 0, a0);
+                    corner(buffer, bx + hx, by + hy, bz + hz, s1, 0, a1);
+                    corner(buffer, bx - hx, by - hy, bz - hz, s1, 1, a1);
+                    corner(buffer, ax - hx, ay - hy, az - hz, s0, 1, a0);
                 }
             }
         }
-    }
-
-    private Vec3 strokePoint(float[] stroke, int segment, float radius, float spread) {
-        float across = segment / (float) SEGMENTS * 2.0F - 1.0F;
-        return origin.add(direction(segment).scale(radius)).add(up.scale(stroke[0] * spread + stroke[1] * across * spread));
     }
 
     /** Thin at both ends of a stroke, so it reads as a brush mark and not a cut-off bar. */
@@ -153,7 +178,7 @@ public final class AirWaveParticle extends Particle {
         return s <= 0 || s >= 1 ? 0 : Mth.sin(s * Mth.PI);
     }
 
-    private static void corner(VertexConsumer buffer, Vec3 at, Vec3 eye, float u, float v, float alpha) {
-        buffer.addVertex((float) (at.x - eye.x), (float) (at.y - eye.y), (float) (at.z - eye.z)).setUv(u, v).setColor(0.96F, 0.99F, 1.0F, alpha).setLight(LightTexture.FULL_BRIGHT);
+    private static void corner(VertexConsumer buffer, double x, double y, double z, float u, float v, float alpha) {
+        buffer.addVertex((float) x, (float) y, (float) z).setUv(u, v).setColor(0.96F, 0.99F, 1.0F, alpha).setLight(LightTexture.FULL_BRIGHT);
     }
 }

@@ -3,12 +3,12 @@
   "project": "Jobless Reincarnation",
   "sourceMaintainer": "Le9umess",
   "sourceLabel": "Le9umess / JR-0.1.0",
-  "releaseVersion": "0.6.0",
+  "releaseVersion": "0.7.0",
   "scope": "Project-owned source implementation; excludes third-party code and artwork.",
   "recordType": "Editable provenance note, not a digital signature; this file and SOURCE-PROVENANCE.md are not included in the release JAR.",
   "licenseEffect": "No change to existing licenses or third-party notices.",
   "releaseJar": {
-    "filename": "jobless_reincarnation-0.6.0.jar",
-    "sha256": "e91668afe97434a3c974a7d823dc45d258b96f730c6fb577838d48e1747bc17f"
+    "filename": "jobless_reincarnation-0.7.0.jar",
+    "sha256": "47989663ad44e5c02d2170c2187834ee8e6aff07635ac0b5533e8dd508de7397"
   }
 }

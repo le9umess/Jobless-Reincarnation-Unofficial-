@@ -1,9 +1,9 @@
 package dev.joblessreincarnation.client.graduation;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.joblessreincarnation.client.shader.EffectGlow;
 import dev.joblessreincarnation.network.GraduationScenePayload;
 import dev.joblessreincarnation.network.GraduationSkyPayload;
-import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -319,10 +319,7 @@ final class GraduationCloudShape {
 
     private static void emit(Matrix4f matrix, VertexConsumer out, float x, float y, float z,
                              float u, float v, int tint, int alpha) {
-        out.addVertex(matrix, x, y, z)
-                .setColor(tint >> 16 & 255, tint >> 8 & 255, tint & 255, alpha)
-                .setUv(u, v)
-                .setLight(LightTexture.FULL_BRIGHT);
+        EffectGlow.lit(out, matrix, x, y, z, alpha << 24 | tint, u, v, GraduationStormRenderer.weatherLight());
     }
 
     private static float smooth(float t) {

@@ -1,0 +1,39 @@
+{
+  "parent": "jobless_reincarnation:block/spiral_coffer",
+  "display": {
+    "gui": {
+      "rotation": [
+        24,
+        194,
+        0
+      ],
+      "translation": [
+        -0.19,
+        3.432,
+        0
+      ],
+      "scale": [
+        0.8963,
+        0.8963,
+        0.8963
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0,
+        1,
+        0
+      ],
+      "scale": [
+        0.72,
+        0.72,
+        0.72
+      ]
+    }
+  }
+}

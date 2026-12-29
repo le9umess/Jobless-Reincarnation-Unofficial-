@@ -210,6 +210,7 @@ public final class ManaHud {
             ManaRing.draw(graphics,x,y,!dull&&HudConfig.ANIMATE_CRYSTAL_RING.get(),dull);
             graphics.blitSprite(PLATE,x,y,26,26);
             ManaGem.draw(graphics,x+5,y+5,fill,after,shortfall,pallor,flare);
+            dev.joblessreincarnation.client.boss.BossBarHud.idleCorner(x-6,y-6,x+32,y+32);
             RenderSystem.disableBlend();
             return;
         }

@@ -1,0 +1,703 @@
+{
+  "parent": "minecraft:block/block",
+  "render_type": "minecraft:cutout",
+  "ambientocclusion": true,
+  "textures": {
+    "particle": "#body",
+    "body": "jobless_reincarnation:block/tooth_flower_open"
+  },
+  "elements": [
+    {
+      "name": "taproot",
+      "from": [
+        6,
+        0,
+        6
+      ],
+      "to": [
+        10,
+        1.5,
+        10
+      ],
+      "faces": {
+        "north": {
+          "texture": "#body",
+          "uv": [
+            0,
+            8,
+            4,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#body",
+          "uv": [
+            0,
+            8,
+            4,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#body",
+          "uv": [
+            0,
+            8,
+            4,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#body",
+          "uv": [
+            0,
+            8,
+            4,
+            16
+          ]
+        },
+        "up": {
+          "texture": "#body",
+          "uv": [
+            0,
+            8,
+            4,
+            16
+          ]
+        },
+        "down": {
+          "texture": "#body",
+          "uv": [
+            0,
+            8,
+            4,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "name": "neck",
+      "from": [
+        6.75,
+        1.5,
+        6.75
+      ],
+      "to": [
+        9.25,
+        6,
+        9.25
+      ],
+      "faces": {
+        "north": {
+          "texture": "#body",
+          "uv": [
+            0,
+            8,
+            4,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#body",
+          "uv": [
+            0,
+            8,
+            4,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#body",
+          "uv": [
+            0,
+            8,
+            4,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#body",
+          "uv": [
+            0,
+            8,
+            4,
+            16
+          ]
+        },
+        "up": {
+          "texture": "#body",
+          "uv": [
+            0,
+            8,
+            4,
+            16
+          ]
+        },
+        "down": {
+          "texture": "#body",
+          "uv": [
+            0,
+            8,
+            4,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "name": "leaf_x-1",
+      "from": [
+        8,
+        0.75,
+        5.3
+      ],
+      "to": [
+        8,
+        9.1,
+        10.7
+      ],
+      "faces": {
+        "east": {
+          "texture": "#body",
+          "uv": [
+            4,
+            8,
+            12,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#body",
+          "uv": [
+            12,
+            8,
+            4,
+            16
+          ]
+        }
+      },
+      "rotation": {
+        "axis": "z",
+        "angle": -45,
+        "origin": [
+          8,
+          0.75,
+          8
+        ],
+        "rescale": false
+      }
+    },
+    {
+      "name": "leaf_z-1",
+      "from": [
+        5.3,
+        0.8,
+        8
+      ],
+      "to": [
+        10.7,
+        8.6,
+        8
+      ],
+      "faces": {
+        "north": {
+          "texture": "#body",
+          "uv": [
+            4,
+            8,
+            12,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#body",
+          "uv": [
+            12,
+            8,
+            4,
+            16
+          ]
+        }
+      },
+      "rotation": {
+        "axis": "x",
+        "angle": -45,
+        "origin": [
+          8,
+          0.8,
+          8
+        ],
+        "rescale": false
+      }
+    },
+    {
+      "name": "leaf_x1",
+      "from": [
+        8,
+        0.75,
+        5.3
+      ],
+      "to": [
+        8,
+        9.1,
+        10.7
+      ],
+      "faces": {
+        "east": {
+          "texture": "#body",
+          "uv": [
+            4,
+            8,
+            12,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#body",
+          "uv": [
+            12,
+            8,
+            4,
+            16
+          ]
+        }
+      },
+      "rotation": {
+        "axis": "z",
+        "angle": 45,
+        "origin": [
+          8,
+          0.75,
+          8
+        ],
+        "rescale": false
+      }
+    },
+    {
+      "name": "leaf_z1",
+      "from": [
+        5.3,
+        0.8,
+        8
+      ],
+      "to": [
+        10.7,
+        8.6,
+        8
+      ],
+      "faces": {
+        "north": {
+          "texture": "#body",
+          "uv": [
+            4,
+            8,
+            12,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#body",
+          "uv": [
+            12,
+            8,
+            4,
+            16
+          ]
+        }
+      },
+      "rotation": {
+        "axis": "x",
+        "angle": 45,
+        "origin": [
+          8,
+          0.8,
+          8
+        ],
+        "rescale": false
+      }
+    },
+    {
+      "name": "calyx",
+      "from": [
+        4.8,
+        4.3,
+        5.1
+      ],
+      "to": [
+        11.2,
+        6.25,
+        10.9
+      ],
+      "faces": {
+        "north": {
+          "texture": "#body",
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ]
+        },
+        "east": {
+          "texture": "#body",
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ]
+        },
+        "south": {
+          "texture": "#body",
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ]
+        },
+        "west": {
+          "texture": "#body",
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ]
+        },
+        "up": {
+          "texture": "#body",
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ]
+        },
+        "down": {
+          "texture": "#body",
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ]
+        }
+      }
+    },
+    {
+      "name": "throat",
+      "from": [
+        4.7,
+        6.25,
+        6.35
+      ],
+      "to": [
+        11.3,
+        7.25,
+        9.65
+      ],
+      "faces": {
+        "north": {
+          "texture": "#body",
+          "uv": [
+            12,
+            8,
+            16,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#body",
+          "uv": [
+            12,
+            8,
+            16,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#body",
+          "uv": [
+            12,
+            8,
+            16,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#body",
+          "uv": [
+            12,
+            8,
+            16,
+            16
+          ]
+        },
+        "up": {
+          "texture": "#body",
+          "uv": [
+            12,
+            8,
+            16,
+            16
+          ]
+        },
+        "down": {
+          "texture": "#body",
+          "uv": [
+            12,
+            8,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "name": "jaw-1",
+      "from": [
+        3,
+        6,
+        5.62
+      ],
+      "to": [
+        13,
+        10,
+        7.38
+      ],
+      "faces": {
+        "north": {
+          "texture": "#body",
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ]
+        },
+        "east": {
+          "texture": "#body",
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ]
+        },
+        "south": {
+          "texture": "#body",
+          "uv": [
+            12,
+            8,
+            16,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#body",
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ]
+        },
+        "up": {
+          "texture": "#body",
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ]
+        },
+        "down": {
+          "texture": "#body",
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ]
+        }
+      },
+      "rotation": {
+        "axis": "x",
+        "angle": -45,
+        "origin": [
+          8,
+          6,
+          6.5
+        ],
+        "rescale": false
+      }
+    },
+    {
+      "name": "teeth-1",
+      "from": [
+        3.4,
+        9.94,
+        6.06
+      ],
+      "to": [
+        12.6,
+        13.8,
+        6.06
+      ],
+      "faces": {
+        "north": {
+          "texture": "#body",
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ]
+        },
+        "south": {
+          "texture": "#body",
+          "uv": [
+            16,
+            0,
+            8,
+            8
+          ]
+        }
+      },
+      "rotation": {
+        "axis": "x",
+        "angle": -45,
+        "origin": [
+          8,
+          6,
+          6.5
+        ],
+        "rescale": false
+      }
+    },
+    {
+      "name": "jaw1",
+      "from": [
+        3,
+        6,
+        8.62
+      ],
+      "to": [
+        13,
+        10,
+        10.38
+      ],
+      "faces": {
+        "north": {
+          "texture": "#body",
+          "uv": [
+            12,
+            8,
+            16,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#body",
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ]
+        },
+        "south": {
+          "texture": "#body",
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ]
+        },
+        "west": {
+          "texture": "#body",
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ]
+        },
+        "up": {
+          "texture": "#body",
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ]
+        },
+        "down": {
+          "texture": "#body",
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ]
+        }
+      },
+      "rotation": {
+        "axis": "x",
+        "angle": 45,
+        "origin": [
+          8,
+          6,
+          9.5
+        ],
+        "rescale": false
+      }
+    },
+    {
+      "name": "teeth1",
+      "from": [
+        3.4,
+        9.94,
+        9.94
+      ],
+      "to": [
+        12.6,
+        13.8,
+        9.94
+      ],
+      "faces": {
+        "north": {
+          "texture": "#body",
+          "uv": [
+            8,
+            0,
+            16,
+            8
+          ]
+        },
+        "south": {
+          "texture": "#body",
+          "uv": [
+            16,
+            0,
+            8,
+            8
+          ]
+        }
+      },
+      "rotation": {
+        "axis": "x",
+        "angle": 45,
+        "origin": [
+          8,
+          6,
+          9.5
+        ],
+        "rescale": false
+      }
+    }
+  ]
+}

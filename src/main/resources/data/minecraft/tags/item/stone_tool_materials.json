@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "jobless_reincarnation:halite_stone",
+    "jobless_reincarnation:ochre_shale",
+    "jobless_reincarnation:chalkstone",
+    "jobless_reincarnation:charcoal_basalt",
+    "jobless_reincarnation:stagnant_violetstone",
+    "jobless_reincarnation:branched_monolith"
+  ]
+}

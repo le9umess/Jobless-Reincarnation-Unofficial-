@@ -57,6 +57,8 @@ public final class RoaStory {
         if (!old.visited() && value.visited()) StoryAdvancements.onRoaArrival(p);
     }
 
+    // Completion is a server lesson receipt, not an estate entry point. The old room closes
+    // and its active lessons stop on departure. Existing tutors keep their actual course rights.
     public static int lessons(ServerPlayer p) { return read(p).courses(); }
     public static boolean complete(ServerPlayer p, int oneBit) {
         if (!eligible(p) || world(p.serverLevel()) == null) return false;
@@ -83,6 +85,8 @@ public final class RoaStory {
 
     // The connection can restore its pre-tick position just after Player.tick. Move passengers only afterwards.
     @SubscribeEvent public static void tick(ServerTickEvent.Post e) {
+        // Includes a resident which was invisible to the entity lookup at the durable transition.
+        if (e.getServer().getTickCount() % 20 == 0) VoyageEstate.reconcile(e.getServer().overworld());
         for (var p : List.copyOf(e.getServer().getPlayerList().getPlayers())) tick(p);
     }
 
@@ -96,8 +100,14 @@ public final class RoaStory {
 
     private static void tick(ServerPlayer p) {
         RoaEstate.updateRecovery(p);
-        if (!eligible(p)) return;
         var state = read(p);
+        if (state.ride().filter(r -> r.line() == RoaProgress.Line.ESCORT).isPresent()
+                && VoyageEstate.departed(p.serverLevel())) {
+            // A restored RootVehicle may precede the first ordinary (non-spectator) tick.
+            if (!p.isFakePlayer() && p.isAlive() && !p.isRemoved()) RoaTravel.closeEscort(p, state);
+            return;
+        }
+        if (!eligible(p)) return;
         if (state.ride().isPresent()) {
             var env = world(p.serverLevel());
             if (env != null) RoaTravel.tick(p, state, env);
@@ -107,16 +117,19 @@ public final class RoaStory {
         var env = world(p.serverLevel());
         if (env == null) return;
         BlockPos origin = env.landmarks().at("city_origin");
-        if (p.tickCount % 40 == 0 && p.blockPosition().closerThan(origin.offset(78,4,32), 58)
+        boolean departed = VoyageEstate.departed(p.serverLevel());
+        if (!departed && p.tickCount % 40 == 0 && p.blockPosition().closerThan(origin.offset(78,4,32), 58)
                 && !RoaEvent.reserved(p.serverLevel()) && RoaEra.hosts(p.serverLevel()))
             BoreasHost.rest(p.serverLevel(), origin);
+        // Only a real visit still unlocks the public fare. Opening alone confers no visit.
         if (!state.visited() && inside(origin, p.blockPosition())) save(p, state.visit());
+        if (departed) return;
         if (state.escorting()) RoaTravel.boardEscort(p, env);
         else if (state.departed()) RoaEstate.tick(p, origin);
     }
 
     private static boolean canStart(ServerPlayer p, FamilyResidentEntity paul) {
-        return eligible(p) && !p.isPassenger() && !p.isSleeping() && !p.isUsingItem()
+        return eligible(p) && !VoyageEstate.departed(p.serverLevel()) && !p.isPassenger() && !p.isSleeping() && !p.isUsingItem()
                 && !read(p).departed() && read(p).ride().isEmpty()
                 && p.hasData(ModAttachments.PAUL_DUEL_PROGRESS) && p.getData(ModAttachments.PAUL_DUEL_PROGRESS).won()
                 && paul.member() == FamilyResidentEntity.Member.PAUL && world(p.serverLevel()) != null
@@ -126,12 +139,12 @@ public final class RoaStory {
 
     /** Runs after ordinary sword, note and duel interactions. No automatic cutscene on winning. */
     public static boolean offer(ServerPlayer p, FamilyResidentEntity paul) {
-        if (paul.member() != FamilyResidentEntity.Member.PAUL) return false;
+        if (VoyageEstate.departed(p.serverLevel()) || paul.member() != FamilyResidentEntity.Member.PAUL) return false;
         if (read(p).needsEscortRetry() && world(p.serverLevel()) != null) {
             if (!paul.getUUID().equals(BuenaVillageData.get(p.serverLevel()).residents().get("paul_greyrat"))) return false;
             NpcDialogues.say(p, paul, line("paul.confirm"),
                     new Option(line("choice.retry"), () -> {
-                        if (!eligible(p) || p.isPassenger() || !read(p).needsEscortRetry()
+                        if (!eligible(p) || VoyageEstate.departed(p.serverLevel()) || p.isPassenger() || !read(p).needsEscortRetry()
                                 || world(p.serverLevel()) == null
                                 || !paul.getUUID().equals(BuenaVillageData.get(p.serverLevel()).residents().get("paul_greyrat"))) return;
                         save(p, read(p).retryEscort());
@@ -139,20 +152,26 @@ public final class RoaStory {
             return true;
         }
         if (!canStart(p, paul)) return false;
-        var later = new Option(line("choice.later"), () -> NpcDialogues.say(p, paul, line("paul.postpone")));
+        var later = new Option(line("choice.later"), () -> {
+            if (!VoyageEstate.departed(p.serverLevel())) NpcDialogues.say(p, paul, line("paul.postpone"));
+        });
         NpcDialogues.say(p, paul, line(read(p).visited() ? "paul.invite_visited_roa" : "paul.invite", Naming.shortName(p)),
-                new Option(line("choice.listen"), () -> NpcDialogues.say(p, paul, line("paul.confirm"),
-                        new Option(line("choice.ready"), () -> question(p, paul)),
-                        new Option(line("choice.wait"), later.select()))), later);
+                new Option(line("choice.listen"), () -> {
+                    if (!VoyageEstate.departed(p.serverLevel())) NpcDialogues.say(p, paul, line("paul.confirm"),
+                            new Option(line("choice.ready"), () -> question(p, paul)),
+                            new Option(line("choice.wait"), later.select()));
+                }), later);
         return true;
     }
 
     private static Component line(String key, Object... args) { return Component.translatable(INVITE + key, args); }
     private static void question(ServerPlayer p, FamilyResidentEntity paul) {
+        if (VoyageEstate.departed(p.serverLevel())) return;
         boolean met = StoryAdvancements.hasCompleted(p, StoryAdvancements.MEET_SYLPHIETTE);
         Runnable answer = () -> {
+            if (VoyageEstate.departed(p.serverLevel())) return;
             if (!canStart(p, paul) || !PaulFarewell.start(p, paul, () -> {
-                if (!eligible(p) || world(p.serverLevel()) == null) return;
+                if (!eligible(p) || VoyageEstate.departed(p.serverLevel()) || world(p.serverLevel()) == null) return;
                 save(p, read(p).depart());
             })) {
                 NpcDialogues.say(p, paul, Component.translatable("message.jobless_reincarnation.roa_farewell.busy"));

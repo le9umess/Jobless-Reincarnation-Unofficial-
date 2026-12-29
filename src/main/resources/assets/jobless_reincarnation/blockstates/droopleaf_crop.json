@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "seeded=false": {
+      "model": "jobless_reincarnation:block/droopleaf_crop_dry"
+    },
+    "seeded=true": {
+      "model": "jobless_reincarnation:block/droopleaf_crop_seeded"
+    }
+  }
+}

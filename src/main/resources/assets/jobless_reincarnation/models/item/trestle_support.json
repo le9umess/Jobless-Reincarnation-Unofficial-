@@ -1,0 +1,39 @@
+{
+  "parent": "jobless_reincarnation:block/trestle_support",
+  "display": {
+    "gui": {
+      "rotation": [
+        25,
+        236,
+        0
+      ],
+      "translation": [
+        -0.72,
+        -0.93,
+        0
+      ],
+      "scale": [
+        0.7,
+        0.7,
+        0.7
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.65,
+        0.65,
+        0.65
+      ]
+    }
+  }
+}

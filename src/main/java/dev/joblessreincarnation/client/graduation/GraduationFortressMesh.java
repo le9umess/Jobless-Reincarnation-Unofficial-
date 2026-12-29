@@ -326,29 +326,30 @@ final class GraduationFortressMesh {
             float side = n[0] * ((p[0][0] + p[1][0] + p[2][0] + p[3][0]) / 4 - rx)
                     + n[1] * ((p[0][1] + p[1][1] + p[2][1] + p[3][1]) / 4 - ry)
                     + n[2] * ((p[0][2] + p[1][2] + p[2][2] + p[3][2]) / 4 - rz);
-            float sign = (side >= 0) == away ? 1 : -1;
-            store(p, uv, sign * n[0], sign * n[1], sign * n[2], shade);
+            store(p, uv, n, (side >= 0) == away, shade);
         }
 
         /** Soil lying open to the sky. */
         void addUp(float[][] p, float[][] uv) {
             float[] n = normal(p);
-            float sign = n[1] >= 0 ? 1 : -1;
-            store(p, uv, sign * n[0], sign * n[1], sign * n[2], 1);
+            store(p, uv, n, n[1] >= 0, 1);
         }
 
-        private void store(float[][] p, float[][] uv, float nx, float ny, float nz, float shade) {
+        /** Turned over, a quad also goes round the other way: Iris works its normal out from the corners again and drops this one. */
+        private void store(float[][] p, float[][] uv, float[] n, boolean asItIs, float shade) {
             if (size + PER_QUAD > data.length) data = java.util.Arrays.copyOf(data, data.length * 2);
-            for (int k = 0; k < 4; k++) {
+            for (int corner = 0; corner < 4; corner++) {
+                int k = asItIs ? corner : (4 - corner) % 4;
                 data[size++] = p[k][0];
                 data[size++] = p[k][1];
                 data[size++] = p[k][2];
                 data[size++] = uv[k][0];
                 data[size++] = uv[k][1];
             }
-            data[size++] = nx;
-            data[size++] = ny;
-            data[size++] = nz;
+            float sign = asItIs ? 1 : -1;
+            data[size++] = sign * n[0];
+            data[size++] = sign * n[1];
+            data[size++] = sign * n[2];
             data[size++] = shade;
         }
 

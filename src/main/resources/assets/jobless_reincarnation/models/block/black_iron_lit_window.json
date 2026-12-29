@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "jobless_reincarnation:block/black_iron_bricks",
+    "side": "jobless_reincarnation:block/black_iron_lit_window"
+  }
+}

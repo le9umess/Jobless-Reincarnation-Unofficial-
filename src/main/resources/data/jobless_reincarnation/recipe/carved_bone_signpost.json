@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "jobless_reincarnation:carved_fragment"
+    },
+    {
+      "item": "jobless_reincarnation:stonebark_planks"
+    },
+    [
+      {
+        "item": "jobless_reincarnation:salt_gray_feather"
+      },
+      {
+        "item": "minecraft:feather"
+      }
+    ],
+    {
+      "item": "jobless_reincarnation:travel_knot"
+    }
+  ],
+  "result": {
+    "id": "jobless_reincarnation:carved_bone_signpost",
+    "count": 2
+  }
+}

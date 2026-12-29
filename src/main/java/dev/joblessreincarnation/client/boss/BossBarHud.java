@@ -46,11 +46,21 @@ public final class BossBarHud {
     /** HUD drawn after the bars that they must not run under (the open spell panel): {left, top, right, bottom}, right and
      *  bottom exclusive; null when none. */
     private static int[] keepClear, keepClearNext;
+    /** Pre-GUI reservation (such as TurningPointCountdown) separated from ManaHud so same-frame route placement has zero close lag. */
+    private static int[] preGuiKeepClear, preGuiKeepClearNext;
+    /** Same-frame resting brass mana ring box ({left, top, right, bottom}, exclusive) reported only when the spell panel is closed. */
+    private static int[] idleCornerNext;
+    /** Exact outer drawn bounds ({left, top, right, bottom}, right/bottom exclusive) of custom boss bars drawn this frame. */
+    private static final List<int[]> drawnBoxes = new ArrayList<>(2);
 
     public static void beforeGui(RenderGuiEvent.Pre event) {
         vanillaBottom = 0;
         keepClear = keepClearNext;
         keepClearNext = null;
+        preGuiKeepClear = preGuiKeepClearNext;
+        preGuiKeepClearNext = null;
+        idleCornerNext = null;
+        drawnBoxes.clear();
     }
 
     /**
@@ -58,8 +68,67 @@ public final class BossBarHud {
      * The bars keep clear of it from the next frame on, and forget it once a frame passes without it.
      */
     public static void keepClear(int left, int top, int right, int bottom) {
-        int[] box = keepClearNext;
-        keepClearNext = box == null ? new int[] {left, top, right, bottom}
+        keepClearNext = union(keepClearNext, left, top, right, bottom);
+    }
+
+    /**
+     * For pre-GUI reservations running at {@code EventPriority.HIGHEST} before {@link #beforeGui} (such as the Turning Point
+     * countdown plate): recorded for both {@link BossBarHud} and same-frame downstream HUDs without lagging panel closure.
+     */
+    public static void keepClearPreGui(int left, int top, int right, int bottom) {
+        keepClearNext = union(keepClearNext, left, top, right, bottom);
+        preGuiKeepClearNext = union(preGuiKeepClearNext, left, top, right, bottom);
+    }
+
+    /**
+     * Resting top-left mana ring bounds for narrow-screen route guidance avoidance when the spell panel is collapsed.
+     * Kept separate from {@link #keepClear} so boss bars do not shift for the idle ring.
+     */
+    public static void idleCorner(int left, int top, int right, int bottom) {
+        idleCornerNext = union(idleCornerNext, left, top, right, bottom);
+    }
+
+    /** Same-frame open spell panel box ({left, top, right, bottom}, exclusive) reported by {@code ManaHud}, or null when closed. */
+    public static int[] framePanelKeepClear() {
+        return keepClearNext == null ? null : keepClearNext.clone();
+    }
+
+    /** Same-frame pre-GUI reservation box ({left, top, right, bottom}, exclusive) such as {@code TurningPointCountdown}, or null. */
+    public static int[] framePreGuiKeepClear() {
+        return preGuiKeepClear == null ? null : preGuiKeepClear.clone();
+    }
+
+    /**
+     * Same-frame keep-clear box ({left, top, right, bottom}, right/bottom exclusive) for HUD layers registered after
+     * {@code ManaHud} (such as the route guidance bar at {@code EventPriority.LOWEST}). Combines this frame's pre-GUI
+     * reservation with this frame's open spell panel, clearing immediately on the exact frame the panel closes.
+     */
+    public static int[] frameKeepClear() {
+        int[] pre = preGuiKeepClear, live = keepClearNext;
+        if (pre == null && live == null) return null;
+        if (pre == null) return live.clone();
+        if (live == null) return pre.clone();
+        return new int[] {
+                Math.min(pre[0], live[0]), Math.min(pre[1], live[1]),
+                Math.max(pre[2], live[2]), Math.max(pre[3], live[3])
+        };
+    }
+
+    /** Same-frame resting mana ring box ({left, top, right, bottom}, exclusive), or null when the spell panel is open or hidden. */
+    public static int[] frameIdleCorner() {
+        return idleCornerNext == null ? null : idleCornerNext.clone();
+    }
+
+    /** Exact outer drawn bounds ({left, top, right, bottom}, right/bottom exclusive) of custom boss bars drawn earlier this frame. */
+    public static List<int[]> drawnBoxes() {
+        if (drawnBoxes.isEmpty()) return List.of();
+        List<int[]> copy = new ArrayList<>(drawnBoxes.size());
+        for (int[] box : drawnBoxes) copy.add(box.clone());
+        return List.copyOf(copy);
+    }
+
+    private static int[] union(int[] box, int left, int top, int right, int bottom) {
+        return box == null ? new int[] {left, top, right, bottom}
                 : new int[] {Math.min(box[0], left), Math.min(box[1], top), Math.max(box[2], right), Math.max(box[3], bottom)};
     }
 
@@ -106,6 +175,7 @@ public final class BossBarHud {
             }
             if (at == null) break;
             draw(graphics, minecraft.font, bars.get(k), at, now);
+            drawnBoxes.add(drawnBounds(at, bar.view));
             int below = at.top + at.height + GAP;
             top = Math.max(top, below);
             if (clear == null || at.top < clear[3]) besideTop = Math.max(besideTop, below);
@@ -194,11 +264,8 @@ public final class BossBarHud {
                 0, 0, 0, 0, false, List.of(), 0, MINIMAL_HEIGHT, true, Language.getInstance().getVisualOrder(name));
     }
 
-    /**
-     * Whether a laid-out bar, its speech band included, comes within 2 pixels of the box {left, top, right, bottom}
-     * (right and bottom exclusive, as in fill).
-     */
-    private static boolean overlaps(Layout at, BossBarView view, int[] box) {
+    /** Exact drawn bounds ({left, top, right, bottom}, right/bottom exclusive) of a laid-out bar, speech band included. */
+    private static int[] bounds(Layout at, BossBarView view) {
         int phases = Math.max(1, view.phases()), left, right;
         if (at.minimal) {
             left = at.mx;
@@ -213,7 +280,25 @@ public final class BossBarHud {
                 right = Math.max(right, x0 + w);
             }
         }
-        return box[0] - 2 < right && box[2] + 2 > left && box[1] - 2 < at.top + at.height && box[3] + 2 > at.top;
+        return new int[] {left, at.top, right, at.top + at.height};
+    }
+
+    /** Exact outer drawn bounds ({left, top, right, bottom}, right/bottom exclusive), including the round medallion's lower rim. */
+    private static int[] drawnBounds(Layout at, BossBarView view) {
+        int[] rect = bounds(at, view);
+        if (!at.minimal) {
+            rect[3] = Math.max(rect[3], at.my + 13);
+        }
+        return rect;
+    }
+
+    /**
+     * Whether a laid-out bar, its speech band included, comes within 2 pixels of the box {left, top, right, bottom}
+     * (right and bottom exclusive, as in fill).
+     */
+    private static boolean overlaps(Layout at, BossBarView view, int[] box) {
+        int[] rect = bounds(at, view);
+        return box[0] - 2 < rect[2] && box[2] + 2 > rect[0] && box[1] - 2 < rect[3] && box[3] + 2 > rect[1];
     }
 
     private static void draw(GuiGraphics g, Font font, ClientBossBars.Shown bar, Layout at, long now) {

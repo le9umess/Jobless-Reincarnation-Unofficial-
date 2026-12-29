@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cross",
+  "textures": {
+    "cross": "jobless_reincarnation:block/hookthorn_bush"
+  },
+  "render_type": "minecraft:cutout"
+}

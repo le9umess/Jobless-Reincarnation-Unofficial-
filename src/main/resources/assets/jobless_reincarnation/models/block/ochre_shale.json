@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "jobless_reincarnation:block/ochre_shale_top",
+    "side": "jobless_reincarnation:block/ochre_shale_side"
+  }
+}

@@ -1,6 +1,7 @@
 package dev.joblessreincarnation.client.aura;
 
 import dev.joblessreincarnation.JoblessReincarnation;
+import dev.joblessreincarnation.client.ClockAngle;
 import dev.joblessreincarnation.compat.epic.ChargeBarSkill;
 import net.minecraft.Util;
 import net.minecraft.client.DeltaTracker;
@@ -81,7 +82,7 @@ public final class SwordChargeHud {
         if (useful < WIDTH) g.fill(x + useful, y, x + WIDTH, y + HEIGHT, BARRED);
         int filled = Math.round(WIDTH * Math.min(1.0F, ticks / full));
         boolean done = reached == tiers.length;
-        float glow = done && useful == WIDTH ? 0.8F + 0.2F * Mth.sin(now / 90.0F) : 1.0F;
+        float glow = done && useful == WIDTH ? 0.8F + 0.2F * Mth.sin(ClockAngle.withinTurn(now / 90.0)) : 1.0F;
         int gold = Math.min(filled, useful);
         g.fill(x, y, x + gold, y + 1, shade(GOLD_TOP, glow));
         g.fill(x, y + 1, x + gold, y + HEIGHT - 1, shade(GOLD, glow));

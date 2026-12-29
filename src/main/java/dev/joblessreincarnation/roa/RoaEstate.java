@@ -49,7 +49,7 @@ public final class RoaEstate {
         var route = RECOVERIES.get(p);
         if (route == null) return;
         long now = route.level.getGameTime();
-        if (p.serverLevel() != route.level || !RoaStory.eligible(p) || p.hasDisconnected()
+        if (p.serverLevel() != route.level || VoyageEstate.departed(route.level) || !RoaStory.eligible(p) || p.hasDisconnected()
                 || RoaStory.read(p).stage() != Stage.ADMITTED || p.isPassenger()
                 || !p.blockPosition().closerThan(route.city.offset(78, 4, 62), 58)
                 || now < route.since || now - route.since >= 3600
@@ -82,17 +82,21 @@ public final class RoaEstate {
     }
 
     private static Component text(String key) { return Component.translatable(PREFIX + key); }
-    private static UUID id(ServerLevel w, boolean eris) {
+    static UUID id(ServerLevel w, boolean eris) {
         return UUID.nameUUIDFromBytes(("jobless_reincarnation:estate/" + w.getSeed() + "/" + (eris ? "student" : "guide"))
                 .getBytes(StandardCharsets.UTF_8));
     }
     public static boolean leading(ServerLevel world) { return LEADING.containsKey(world); }
 
+    static void stopLeading(ServerLevel world) { LEADING.remove(world); }
+
     static @Nullable RoaActor actor(ServerLevel w, boolean eris) {
+        if (VoyageEstate.departed(w)) return null;
         return w.getEntity(id(w, eris)) instanceof RoaActor a && a.isAlive() && !a.inCoach() && a.isEris() == eris ? a : null;
     }
 
     private static @Nullable RoaActor ensure(ServerLevel w, boolean eris, BlockPos at) {
+        if (VoyageEstate.departed(w)) return null;
         var found = actor(w, eris);
         if (found != null) return found;
         if (!w.isPositionEntityTicking(at)) return null;
@@ -111,7 +115,7 @@ public final class RoaEstate {
 
     /** Preserve the resident and UUID whenever a legal position is available. Never clear a player's ceiling. */
     static void growSafely(ServerLevel world, RoaActor actor) {
-        if (!actor.isEris() || actor.olderEris()) return;
+        if (VoyageEstate.departed(world) || !actor.isEris() || actor.olderEris()) return;
         actor.grow();
         var body = actor.getBoundingBox();
         if (NpcLoadedChunks.ready(world, body)
@@ -138,6 +142,12 @@ public final class RoaEstate {
     }
 
     static void gate(ServerPlayer p, TownsfolkEntity guard) {
+        if (VoyageEstate.departed(p.serverLevel())) {
+            // Both old mansion greetings promise residents who have left. Keep the watch on duty.
+            if (RoaMarket.ownsSlot(p, guard) && GUARD_SLOT.equals(guard.slot()) && NpcDialogues.validSpeaker(p, guard))
+                NpcDialogues.say(p, guard, Component.translatable("dialogue.jobless_reincarnation.roa.square_04"));
+            return;
+        }
         var progress = RoaStory.read(p);
         if (progress.stage() != Stage.AT_ESTATE) {
             if (!canAskDirections(progress) || p.isPassenger()) {
@@ -152,7 +162,7 @@ public final class RoaEstate {
         NpcDialogues.say(p, guard, text("gate.welcome"), new Option(text("gate.choice.enter"), () -> {
             var world = p.serverLevel();
             var env = RoaStory.world(world);
-            if (env == null || !RoaMarket.ownsSlot(p,guard) || !GUARD_SLOT.equals(guard.slot())) return;
+            if (VoyageEstate.departed(world) || env == null || !RoaMarket.ownsSlot(p,guard) || !GUARD_SLOT.equals(guard.slot())) return;
             var old = RoaStory.read(p);
             var admitted = old.admit();
             if (admitted == old) return;
@@ -177,7 +187,7 @@ public final class RoaEstate {
 
     static void tick(ServerPlayer p, BlockPos c) {
         var w = p.serverLevel();
-        if (RoaEvent.reserved(w)) return;
+        if (VoyageEstate.departed(w) || RoaEvent.reserved(w)) return;
         var walk = LEADING.get(w);
         if (walk != null) {
             var owner = w.getServer().getPlayerList().getPlayer(walk.player);

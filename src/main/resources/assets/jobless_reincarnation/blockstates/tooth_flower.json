@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "open=false": {
+      "model": "jobless_reincarnation:block/tooth_flower_closed"
+    },
+    "open=true": {
+      "model": "jobless_reincarnation:block/tooth_flower_open"
+    }
+  }
+}

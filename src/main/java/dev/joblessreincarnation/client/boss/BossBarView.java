@@ -1,5 +1,6 @@
 package dev.joblessreincarnation.client.boss;
 
+import dev.joblessreincarnation.JoblessReincarnation;
 import java.util.UUID;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
@@ -39,6 +40,16 @@ public record BossBarView(UUID id, ResourceKey<Level> dimension, Vec3 centre, bo
                           boolean sealable, boolean sealed, Stage stage, int stageTicks, int transition,
                           @Nullable Component line, int lineId, int lineTicks, int arenaRadius) {
     public enum Stage { INTRO, ACTIVE, INTERMISSION, RESULT }
+
+    private static final ResourceLocation PAUL = ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "hud/boss/emblem_paul");
+
+    boolean ownPaul() {
+        return participant && arenaRadius > 0 && phases == 2 && PAUL.equals(emblem);
+    }
+
+    boolean activePaulRound(ResourceKey<Level> here) {
+        return stage == Stage.ACTIVE && dimension.equals(here) && ownPaul();
+    }
 
     /** The colour of one bar, or a plain red when the server sent fewer colours than bars. */
     public int colour(int bar) {

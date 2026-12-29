@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "TurningPointCloudMixin",
+    "OmenSkyColorMixin",
     "OmenGestureFirstPersonMixin",
     "OmenGestureHeldLayerMixin",
     "OmenGesturePlayerPoseMixin"

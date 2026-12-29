@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "jobless_reincarnation:afterglow_schist"
+    }
+  ],
+  "result": {
+    "id": "jobless_reincarnation:afterglow_flake",
+    "count": 2
+  }
+}

@@ -20,6 +20,16 @@ public final class DiaryClient {
             DiaryToast.show(client);
     }
 
+    /** Preserve the existing position wherever the page reminder does not cover the route plate. */
+    public static int routeTop(Minecraft client, int guiWidth, int right, int y, int height) {
+        return DiaryToast.avoid(client, guiWidth, right, y, height);
+    }
+
+    /** Occupied top-right box ({left, top, right, bottom}, right/bottom exclusive) of the diary toast, or null. */
+    public static int[] toastBox(Minecraft client, int guiWidth) {
+        return DiaryToast.occupied(client, guiWidth);
+    }
+
     /** The server answered a right-click with the book. Another open screen keeps its place. */
     private static void openBook(Minecraft client) {
         if (client.screen instanceof DiaryBookScreen book) book.showNewest();

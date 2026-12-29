@@ -1,0 +1,9 @@
+{
+  "type": "jobless_reincarnation:ochre_pickaxe",
+  "attributes": {
+    "common": {
+      "armor_negation": 12.0,
+      "impact": 0.6
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "type": "jobless_reincarnation:tortoise_maul",
+  "attributes": {
+    "common": {
+      "armor_negation": 20.0,
+      "impact": 2.2
+    }
+  },
+  "collider": {
+    "number": 3,
+    "size": [0.45, 0.45, 0.7],
+    "center": [0.0, 0.0, -0.5]
+  },
+  "swing_sound": "epicfight:entity.weapon.whoosh_hard",
+  "hit_sound": "epicfight:entity.hit.blunt_hard",
+  "hit_particle": "epicfight:hit_blunt"
+}

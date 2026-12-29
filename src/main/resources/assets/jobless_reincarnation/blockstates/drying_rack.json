@@ -1,0 +1,79 @@
+{
+  "variants": {
+    "facing=north,state=empty": {
+      "model": "jobless_reincarnation:block/drying_rack_empty"
+    },
+    "facing=east,state=empty": {
+      "model": "jobless_reincarnation:block/drying_rack_empty",
+      "y": 90
+    },
+    "facing=south,state=empty": {
+      "model": "jobless_reincarnation:block/drying_rack_empty",
+      "y": 180
+    },
+    "facing=west,state=empty": {
+      "model": "jobless_reincarnation:block/drying_rack_empty",
+      "y": 270
+    },
+    "facing=north,state=meat": {
+      "model": "jobless_reincarnation:block/drying_rack_meat"
+    },
+    "facing=east,state=meat": {
+      "model": "jobless_reincarnation:block/drying_rack_meat",
+      "y": 90
+    },
+    "facing=south,state=meat": {
+      "model": "jobless_reincarnation:block/drying_rack_meat",
+      "y": 180
+    },
+    "facing=west,state=meat": {
+      "model": "jobless_reincarnation:block/drying_rack_meat",
+      "y": 270
+    },
+    "facing=north,state=wood": {
+      "model": "jobless_reincarnation:block/drying_rack_wood"
+    },
+    "facing=east,state=wood": {
+      "model": "jobless_reincarnation:block/drying_rack_wood",
+      "y": 90
+    },
+    "facing=south,state=wood": {
+      "model": "jobless_reincarnation:block/drying_rack_wood",
+      "y": 180
+    },
+    "facing=west,state=wood": {
+      "model": "jobless_reincarnation:block/drying_rack_wood",
+      "y": 270
+    },
+    "facing=north,state=wet": {
+      "model": "jobless_reincarnation:block/drying_rack_wood"
+    },
+    "facing=east,state=wet": {
+      "model": "jobless_reincarnation:block/drying_rack_wood",
+      "y": 90
+    },
+    "facing=south,state=wet": {
+      "model": "jobless_reincarnation:block/drying_rack_wood",
+      "y": 180
+    },
+    "facing=west,state=wet": {
+      "model": "jobless_reincarnation:block/drying_rack_wood",
+      "y": 270
+    },
+    "facing=north,state=dry": {
+      "model": "jobless_reincarnation:block/drying_rack_wood"
+    },
+    "facing=east,state=dry": {
+      "model": "jobless_reincarnation:block/drying_rack_wood",
+      "y": 90
+    },
+    "facing=south,state=dry": {
+      "model": "jobless_reincarnation:block/drying_rack_wood",
+      "y": 180
+    },
+    "facing=west,state=dry": {
+      "model": "jobless_reincarnation:block/drying_rack_wood",
+      "y": 270
+    }
+  }
+}

@@ -1,6 +1,16 @@
 package dev.joblessreincarnation.worldgen.fittoa;
 
+import com.mojang.serialization.Dynamic;
+import net.minecraft.core.HolderGetter;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.RegistryOps;
+import dev.joblessreincarnation.worldgen.demon.DemonAtlas;
+import dev.joblessreincarnation.worldgen.demon.terrain.IslandSurface;
 import com.mojang.serialization.MapCodec;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.IntTag;
+import net.minecraft.nbt.NumericTag;
+import net.minecraft.nbt.Tag;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.joblessreincarnation.registry.ModAttachments;
 import dev.joblessreincarnation.worldgen.buena.BuenaVillageGeneration;
@@ -68,11 +78,38 @@ public final class FittoaChunkGenerator extends NoiseBasedChunkGenerator {
             NormalNoise.NoiseParameters.CODEC.optionalFieldOf("landscape_noise").forGetter(g->g.variation),
             Codec.intRange(1,4).optionalFieldOf("surface_version",1).forGetter(g->g.surfaceVersion),
             Codec.intRange(0,2).optionalFieldOf("farmstead_version",0).forGetter(g->g.farmsteadVersion),
-            Codec.intRange(0,Integer.MAX_VALUE).optionalFieldOf("roa_layout_version",0).forGetter(FittoaChunkGenerator::roaLayoutVersion)).apply(i,FittoaChunkGenerator::new));
+            Codec.intRange(0,Integer.MAX_VALUE).optionalFieldOf("roa_layout_version",0).forGetter(FittoaChunkGenerator::roaLayoutVersion),
+            Codec.PASSTHROUGH.optionalFieldOf("demon_atlas").forGetter(g -> g.atlasField),
+            RegistryOps.<Biome,FittoaChunkGenerator>retrieveGetter(Registries.BIOME)).apply(i,FittoaChunkGenerator::new));
     private final FittoaBiomes biomes;
     private final int surfaceVersion;
     private final int farmsteadVersion;
     private final int roaLayoutVersion;
+    private final Optional<Dynamic<?>> atlasField;
+    private final int atlasVersion;
+
+    /** Missing means pre-atlas. Preserve unsupported values through encode/decode instead of dropping a dimension. */
+    public int atlasVersion() { return atlasVersion; }
+    // JsonOps promotes a small number to ByteTag on conversion. A known
+    // preset must always write the same IntTag as the other layout versions.
+    private static Dynamic<?> canonicalAtlas(Dynamic<?> raw) {
+        if (raw.getValue() instanceof com.google.gson.JsonPrimitive p && !p.isNumber()) return raw;
+        Tag value = raw.convert(NbtOps.INSTANCE).getValue();
+        if (value instanceof NumericTag n && value.getId() <= Tag.TAG_LONG && n.getAsLong() == 1)
+            return new Dynamic<>(NbtOps.INSTANCE,IntTag.valueOf(1));
+        return raw;
+    }
+
+    private static int decodeAtlas(Optional<Dynamic<?>> raw) {
+        if (raw.isEmpty()) return 0;
+        if (raw.get().getValue() instanceof com.google.gson.JsonPrimitive p && !p.isNumber()) return -1;
+        Tag tag = raw.get().convert(NbtOps.INSTANCE).getValue();
+        if (tag instanceof NumericTag number && tag.getId() >= Tag.TAG_BYTE && tag.getId() <= Tag.TAG_LONG) {
+            long value = number.getAsLong();
+            if (value > 0 && value <= Integer.MAX_VALUE) return (int)value;
+        }
+        return -1;
+    }
 
     /** Missing in every pre-Roa generator; the vanilla structure toggle is independent. */
     public int roaLayoutVersion() { return roaLayoutVersion; }
@@ -84,20 +121,26 @@ public final class FittoaChunkGenerator extends NoiseBasedChunkGenerator {
         return env == null ? null : RoaTerrain.of(env);
     }
     public boolean generatesFarmsteads() { return farmsteadVersion != 0; }
-    List<FittoaFarmsteadPlan> farmsteads(RandomState state) {
+    public List<FittoaFarmsteadPlan> farmsteads(RandomState state) {
         return layout(state).farmsteads(farmsteadVersion);
     }
     private final Holder<NoiseGeneratorSettings> exteriorSettings;
     private final Optional<Holder<NormalNoise.NoiseParameters>> variation;
     private FittoaChunkGenerator(BiomeSource exterior,Holder<Biome> meadow,Holder<NoiseGeneratorSettings> settings,
-            FittoaRegion region,Optional<Holder<NormalNoise.NoiseParameters>> variation,int version,int farmsteadVersion,int roaLayoutVersion) {
-        this(new FittoaBiomes(exterior,meadow,region),settings,variation,version,farmsteadVersion,roaLayoutVersion);
+            FittoaRegion region,Optional<Holder<NormalNoise.NoiseParameters>> variation,int version,int farmsteadVersion,int roaLayoutVersion,
+            Optional<Dynamic<?>> atlasField, HolderGetter<Biome> registry) {
+        this(new FittoaBiomes(exterior,meadow,region,decodeAtlas(atlasField) == DemonAtlas.VERSION
+                ? FittoaBiomes.islands(registry) : List.of()),settings,variation,version,farmsteadVersion,roaLayoutVersion,atlasField);
     }
-    private FittoaChunkGenerator(FittoaBiomes biomes,Holder<NoiseGeneratorSettings> settings,Optional<Holder<NormalNoise.NoiseParameters>> variation,int version,int farmsteadVersion,int roaLayoutVersion) {
-        super(biomes,Holder.direct(shape(settings.value(),biomes.region,variation.map(NoiseHolder::new),version)));
+    private FittoaChunkGenerator(FittoaBiomes biomes,Holder<NoiseGeneratorSettings> settings,Optional<Holder<NormalNoise.NoiseParameters>> variation,int version,int farmsteadVersion,int roaLayoutVersion,
+            Optional<Dynamic<?>> atlasField) {
+        super(biomes,Holder.direct(shape(settings.value(),biomes.region,variation.map(NoiseHolder::new),version,
+                decodeAtlas(atlasField) == DemonAtlas.VERSION)));
         this.surfaceVersion=version;
         this.farmsteadVersion=farmsteadVersion;
         this.roaLayoutVersion=roaLayoutVersion;
+        this.atlasField=atlasField.map(FittoaChunkGenerator::canonicalAtlas);
+        this.atlasVersion=decodeAtlas(this.atlasField);
         this.biomes=biomes; this.exteriorSettings=settings; this.variation=variation;
     }
     public FittoaRegion region(){return biomes.region;}
@@ -126,10 +169,19 @@ public final class FittoaChunkGenerator extends NoiseBasedChunkGenerator {
         return level.dimension()==Level.OVERWORLD && level.getChunkSource().getGenerator() instanceof FittoaChunkGenerator;
     }
     @Override protected MapCodec<? extends ChunkGenerator> codec(){return TYPE;}
-    private static NoiseGeneratorSettings shape(NoiseGeneratorSettings s,FittoaRegion area,Optional<NoiseHolder> variation,int version) {
+    public void bindContinent(RandomState random, IslandSurface surface) {
+        if (atlasVersion != DemonAtlas.VERSION) throw new IllegalStateException("Not a continent world");
+        AtlasTemperature.bind(random,surface);
+    }
+
+    public @Nullable IslandSurface islands(RandomState state) {
+        return atlasVersion == DemonAtlas.VERSION ? AtlasTemperature.surface(state.router().temperature()) : null;
+    }
+
+    private static NoiseGeneratorSettings shape(NoiseGeneratorSettings s,FittoaRegion area,Optional<NoiseHolder> variation,int version,boolean islands) {
         NoiseRouter r=s.noiseRouter();
         var shaped=new NoiseRouter(r.barrierNoise(),r.fluidLevelFloodednessNoise(),r.fluidLevelSpreadNoise(),r.lavaNoise(),
-                r.temperature(),r.vegetation(),r.continents(),r.erosion(),r.depth(),r.ridges(),
+                islands ? new AtlasTemperature(r.temperature()) : r.temperature(),r.vegetation(),r.continents(),r.erosion(),r.depth(),r.ridges(),
                 new FittoaDensity(r.initialDensityWithoutJaggedness(),area,variation,version>=2,version>=4),new FittoaDensity(r.finalDensity(),area,variation,version>=2,version>=4),
                 r.veinToggle(),r.veinRidged(),r.veinGap());
         return new NoiseGeneratorSettings(s.noiseSettings(),s.defaultBlock(),s.defaultFluid(),shaped,s.surfaceRule(),
@@ -164,16 +216,36 @@ public final class FittoaChunkGenerator extends NoiseBasedChunkGenerator {
         });
     }
 
+    @Override public CompletableFuture<ChunkAccess> fillFromNoise(Blender blender, RandomState state,
+            StructureManager structures, ChunkAccess chunk) {
+        var surface = islands(state);
+        if (surface != null) {
+            var owned = surface.fill(chunk);
+            if (owned != null) return owned;
+            if (surface.needsBlend(chunk.getPos())) {
+                return super.fillFromNoise(blender,state,structures,chunk).thenApply(generated -> {
+                    surface.blend(generated);
+                    return generated;
+                });
+            }
+        }
+        return super.fillFromNoise(blender,state,structures,chunk);
+    }
+
     @Override public void createStructures(RegistryAccess registry,ChunkGeneratorStructureState state,StructureManager manager,
             ChunkAccess chunk,StructureTemplateManager templates) {
         super.createStructures(registry,state,manager,chunk,templates);
         var roa = roaTerrain(state.randomState());
+        var surface = islands(state.randomState());
         var starts=new HashMap<>(chunk.getAllStarts());
         if(starts.entrySet().removeIf(e->!(e.getKey() instanceof BuenaVillageStructure) && !(e.getKey() instanceof FittoaFarmsteadStructure) && e.getValue().isValid()
-                && (region().touchesCore(e.getValue().getBoundingBox()) || roa != null && roa.touchesSurfaceStructure(e.getValue().getBoundingBox())))) chunk.setAllStarts(starts);
+                && (region().touchesCore(e.getValue().getBoundingBox()) || roa != null && roa.touchesSurfaceStructure(e.getValue().getBoundingBox())
+                    || surface != null && surface.protect(e.getValue().getBoundingBox())))) chunk.setAllStarts(starts);
     }
     @Override public void applyCarvers(WorldGenRegion level,long seed,RandomState random,BiomeManager biomes,
             StructureManager structures,ChunkAccess chunk,GenerationStep.Carving step) {
+        var surface = islands(random);
+        if (surface != null && surface.controlled(chunk.getPos())) return;
         if(!region().coreChunk(chunk.getPos())) super.applyCarvers(level,seed,random,biomes,structures,chunk,step);
     }
     private static int surfaceHeight(int natural,int authored,double weight) {
@@ -209,6 +281,11 @@ public final class FittoaChunkGenerator extends NoiseBasedChunkGenerator {
             if(!soft[i].isAir() && soft[i].getFluidState().isEmpty()) write.accept(soft[i],target+1+i);
     }
     @Override public int getBaseHeight(int x,int z,Heightmap.Types type,LevelHeightAccessor level,RandomState random) {
+        var surface = islands(random);
+        if (surface != null) {
+            var c = surface.sample(x,z);
+            if (c != null) return surface.height(x,z,c,level,type,c.blend()<1 ? super.getBaseColumn(x,z,level,random) : null);
+        }
         var roa = roaTerrain(random);
         var sample = roa == null ? null : roa.column(x, z);
         if (sample == null) return startBaseHeight(x, z, type, level, random);
@@ -237,6 +314,11 @@ public final class FittoaChunkGenerator extends NoiseBasedChunkGenerator {
         return 1+Math.max(target,top>solid ? top : target);
     }
     @Override public NoiseColumn getBaseColumn(int x,int z,LevelHeightAccessor level,RandomState random) {
+        var surface = islands(random);
+        if (surface != null) {
+            var c = surface.sample(x,z);
+            if (c != null) return surface.column(x,z,c,level,c.blend()<1 ? super.getBaseColumn(x,z,level,random) : null);
+        }
         var column = startBaseColumn(x, z, level, random);
         var roa = roaTerrain(random);
         var sample = roa == null ? null : roa.column(x, z);
@@ -263,6 +345,8 @@ public final class FittoaChunkGenerator extends NoiseBasedChunkGenerator {
         var roa = roaTerrain(random);
         if (roa != null && (chunk instanceof ImposterProtoChunk || !(chunk instanceof ProtoChunk)
                 || chunk.getPersistedStatus().isOrAfter(ChunkStatus.SURFACE) || chunk.hasData(ModAttachments.ROA_CHUNK))) return;
+        var surface = islands(random);
+        if (surface != null && surface.controlled(chunk.getPos())) return;
         super.buildSurface(level,structures,random,chunk);
         var area=region(); var terrain=layout(random); var at=chunk.getPos();
         for(int x=at.getMinBlockX();x<=at.getMaxBlockX();x++) for(int z=at.getMinBlockZ();z<=at.getMaxBlockZ();z++) {
@@ -295,6 +379,10 @@ public final class FittoaChunkGenerator extends NoiseBasedChunkGenerator {
                 RoaCity.place(level, proto, env);
                 return;
             }
+        }
+        if (level instanceof WorldGenRegion && chunk instanceof ProtoChunk islandChunk) {
+            var surface = islands(level.getLevel().getChunkSource().randomState());
+            if (surface != null && surface.decorate(level,islandChunk)) return;
         }
         super.applyBiomeDecoration(level,chunk,manager);
         if(!(level instanceof WorldGenRegion) || !(chunk instanceof ProtoChunk proto) || chunk instanceof ImposterProtoChunk) return;

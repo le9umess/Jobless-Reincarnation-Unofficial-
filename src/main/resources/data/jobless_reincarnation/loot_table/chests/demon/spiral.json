@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {"type": "minecraft:item", "name": "jobless_reincarnation:spiral_wall_panel"},
+        {"type": "minecraft:item", "name": "jobless_reincarnation:directional_mine_lamp"}
+      ]
+    }
+  ]
+}

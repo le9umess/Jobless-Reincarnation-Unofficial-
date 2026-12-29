@@ -64,7 +64,7 @@ public final class FireBallRenderer extends EntityRenderer<FireBallProjectile> {
         // The novice's fire will not hold together: a few small flames tumbling round each other. The practised one is a round
         // ball. The adept's is packed tight: smaller and hotter than the practised ball, white at the heart, with a long tongue.
         float scale = stage == 0 ? 0.8F : stage == 1 ? 1.0F : 0.88F;
-        float flicker = scale * (1 + Mth.sin(age * (stage == 0 ? 1.7F : 0.9F) + entity.getId()) * (stage == 0 ? 0.15F : stage == 1 ? 0.06F : 0.03F));
+        float flicker = scale * (1 + Mth.sin(ClockAngle.withinTurn(age * (stage == 0 ? 1.7 : 0.9) + entity.getId())) * (stage == 0 ? 0.15F : stage == 1 ? 0.06F : 0.03F));
         // The novice's burns a duller orange.
         int green = stage == 0 ? 214 : 255, blue = stage == 0 ? 186 : 255;
 
@@ -80,7 +80,7 @@ public final class FireBallRenderer extends EntityRenderer<FireBallProjectile> {
         if (stage == 0) {
             // Three small flames chasing round each other, none of them the middle, each jumping on its own.
             for (int k = 0; k < 3; k++) {
-                float around = age * 0.55F + k * Mth.TWO_PI / 3 + entity.getId(), reach = 0.11F + Mth.sin(age * 1.9F + k * 2.1F) * 0.04F;
+                float around = ClockAngle.withinTurn(age * 0.55 + entity.getId()) + k * Mth.TWO_PI / 3, reach = 0.11F + Mth.sin(age * 1.9F + k * 2.1F) * 0.04F;
                 float moveLeft = Mth.cos(around) * reach, moveUp = Mth.sin(around) * reach;
                 float size = 0.27F * flicker * (1 + Mth.sin(age * 2.3F + k * 1.7F) * 0.12F);
                 if (tail < 1) frame(flame, pose, left, up, moveLeft, moveUp, Mth.sin(spin + k), Mth.cos(spin + k), 0, size, frame + k * 3, ROUND_ROW, (int) (alpha * (1 - tail)), green, blue);

@@ -105,7 +105,7 @@ public abstract class RoaEvent {
             case BIRTHDAY -> study.claimed()
                     ? option("omen.offer.choice", () -> reserve(p, actor, study, OmenScene::new))
                     : actor.isEris() ? option("bday10.claim.choice", () -> Birthday.collect(p, actor)) : null;
-            case OMEN -> null;
+            case OMEN -> VoyageVote.invitation(p, actor);
         };
     }
 
@@ -274,11 +274,12 @@ public abstract class RoaEvent {
                 && reach > .95 && Math.abs(feet.y - player.y) < .9;
     }
 
-    /** Allow entity tracking and motion interpolation to catch up before starting an automatic exchange. */
+    /** Wait for all three positions to settle before starting an automatic exchange. */
     static final class Arrival {
         private static final int SETTLE = 6;
+        private static final double PLAYER_DRIFT = .05, ACTOR_DRIFT = .12;
         private long lastTick = Long.MIN_VALUE;
-        private Vec3 first, second;
+        private Vec3 owner, first, second;
         private int stable;
 
         void reset() {
@@ -286,11 +287,15 @@ public abstract class RoaEvent {
             lastTick = Long.MIN_VALUE;
         }
 
-        boolean ready(long tick, Vec3 eris, Vec3 guide) {
+        boolean ready(long tick, Vec3 player, Vec3 eris, Vec3 guide) {
             if (lastTick == tick) return false;
-            if (stable == 0 || tick != lastTick + 1 || eris.distanceToSqr(first) > .12 * .12
-                    || guide.distanceToSqr(second) > .12 * .12) {
+            // ServerPlayer positions reflect the accepted movement packets. The reported
+            // velocity need not describe a player walking past a newly opened dialogue.
+            if (stable == 0 || tick != lastTick + 1 || player.distanceToSqr(owner) > PLAYER_DRIFT * PLAYER_DRIFT
+                    || eris.distanceToSqr(first) > ACTOR_DRIFT * ACTOR_DRIFT
+                    || guide.distanceToSqr(second) > ACTOR_DRIFT * ACTOR_DRIFT) {
                 stable = 0;
+                owner = player;
                 first = eris;
                 second = guide;
             }
@@ -369,8 +374,8 @@ public abstract class RoaEvent {
             if (now - progressAt > 220) blockedBy(msg("event.blocked"));
             return;
         }
-        // Revalidate on every tick above. A gap in either actor's readiness restarts the hold.
-        if (!arrival.ready(now, eris.position(), guide.position())) return;
+        // Revalidate on every tick above. A gap in readiness restarts the hold.
+        if (!arrival.ready(now, player.position(), eris.position(), guide.position())) return;
         travelSpeech.dismiss(player);
         destination = null;
         resume();

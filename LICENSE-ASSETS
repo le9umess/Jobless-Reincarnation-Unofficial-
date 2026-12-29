@@ -3,10 +3,24 @@ Assets license
 
 Copyright (c) 2026 Le9umess. All rights reserved.
 
-The original art and writing of this mod — the textures, models, animations, sounds and language
-files under src/main/resources/assets/jobless_reincarnation/ — are not licensed for reuse. Do not
-copy, modify or redistribute them, in whole or in part, outside this mod without written permission
-from Le9umess.
+The art and writing of this mod — the textures, models, animations, sound effects and language
+files under src/main/resources/assets/jobless_reincarnation/ (excluding the five AI-generated
+background music tracks listed below) — are not licensed for reuse. Other art and writing in this
+mod also make extensive use of AI tools under Le9umess's direction. Do not copy, modify or
+redistribute them, in whole or in part, outside this mod without written permission from Le9umess.
+
+Background music (AI-generated, src/main/resources/assets/jobless_reincarnation/sounds/music/):
+The five instrumental tracks — buena_village.ogg, roa_city.ogg, demon_continent.ogg,
+sparring_duel.ogg, and battle.ogg — were generated with Google Flow Music (Lyria) from text descriptions (without
+uploading or sampling the anime soundtrack or any third-party audio), selected by the author, then
+loudness-adjusted, loop-edited (sparring_duel.ogg and battle.ogg), and converted to OGG with tools for this mod.
+Consistent with the Google Terms of Service, Google claims no ownership over generated outputs;
+this project does not claim that these five tracks were composed by a human or that the converted
+OGG files carry verifiable C2PA signatures. The source audio includes a SynthID watermark and C2PA
+provenance metadata, and the unedited WAV masters are archived separately offline. You may play
+the mod, show these tracks in gameplay videos, streams, and screenshots, and include the mod in
+modpacks downloaded from official pages, provided you do not misrepresent their AI-generated
+provenance.
 
 You may play the mod, show it in videos, streams and screenshots, and include it in modpacks that
 download it from its official pages.
@@ -24,8 +38,18 @@ and the notices above cover only this project's own work.
 
 版权所有 (c) 2026 Le9umess，保留所有权利。
 
-本模组自己的美术和文字（src/main/resources/assets/jobless_reincarnation/ 下的贴图、模型、动作、声音和
-语言文件）不授权他人使用。未经 Le9umess 书面许可，不得在本模组之外复制、修改或转发其中的全部或任何部分。
+本模组的美术和文字（src/main/resources/assets/jobless_reincarnation/ 下的贴图、模型、动作、音效与语言
+文件，不含下文单列的五首 AI 生成配乐）不授权他人使用。本模组其余美术和文字也大量使用 AI 工具制作，由
+Le9umess 主导。未经 Le9umess 书面许可，不得在本模组之外复制、修改或转发其中的全部或任何部分。
+
+配乐（AI 生成，src/main/resources/assets/jobless_reincarnation/sounds/music/）：
+目录内的五首纯器乐配乐——buena_village.ogg、roa_city.ogg、demon_continent.ogg、
+sparring_duel.ogg 与 battle.ogg——由 Google Flow Music（Lyria 模型）按文字描述生成（未上传或采样动画原声或任何第
+三方音频），由作者挑选，再用工具调整响度、将对练曲和战斗曲剪成循环并转为游戏用的 OGG。依据 Google 服务条款，
+Google 不主张生成内容的所有权；本项目不主张这五首配乐为人类作曲，也不将转码后的 OGG 称作带有可验证
+C2PA 签章的原件。其原始音频带 SynthID 水印和 C2PA 来源标记，未改动的 WAV 母版由作者离线归档保存。你
+可以正常游玩本模组、在游玩视频/直播/截图中展示这些配乐，并将本模组收录于从官方页面下载的整合包，但不
+得失实陈述其 AI 生成来源。
 
 可以正常游玩本模组，可以在视频、直播和截图里展示它，也可以把它放进从官方页面下载本模组的整合包。
 

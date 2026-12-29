@@ -62,15 +62,18 @@ public final class BirthdayGiftGameTests {
     }
 
     /** Erase the live values before reading the player's own NBT. A missing attachment cannot pass accidentally. */
+    private static void restorePlayer(ServerPlayer p, CompoundTag saved) {
+        p.removeData(ModAttachments.ROA);
+        p.removeData(ModAttachments.ROA_STUDY);
+        p.getInventory().clearContent();
+        p.load(saved.copy());
+    }
+
     private static void reload(GameTestHelper h, ServerPlayer p) {
         var history = RoaStory.read(p);
         var study = RoaStudy.read(p);
         var contents = bag(p);
-        var saved = p.saveWithoutId(new CompoundTag());
-        p.removeData(ModAttachments.ROA);
-        p.removeData(ModAttachments.ROA_STUDY);
-        p.getInventory().clearContent();
-        p.load(saved);
+        restorePlayer(p, p.saveWithoutId(new CompoundTag()));
         if (study.afterJump()) RoaEra.login(new PlayerEvent.PlayerLoggedInEvent(p));
         h.assertValueEqual(RoaStory.read(p), history, "The original journey and course bits survive");
         h.assertValueEqual(RoaStudy.read(p), study, "The exact personal receipt survives player NBT");
@@ -111,13 +114,15 @@ public final class BirthdayGiftGameTests {
     }
 
     @GameTest(template = "empty", batch = "roaBirthdayGift")
-    public static void olderPlayerFileRecoversOnlyItsOwnReceiptWithoutIssuingAnotherStaff(GameTestHelper h) {
+    public static void olderPlayerFileKeepsOneRealClaimAfterTheWorldCheckpoint(GameTestHelper h) {
         UUID village = UUID.randomUUID();
         var era = RoaEra.initial(village);
         h.assertTrue(era.publishYears(next -> true), "Start in the later era");
         try (var player = guest(h, 6); var peer = guest(h, 8)) {
             var pending = RoaStudy.read(player);
             var id = player.getUUID();
+            player.getInventory().setItem(0, new ItemStack(Items.BOOK, 2));
+            var preClaim = player.saveWithoutId(new CompoundTag());
             var serialized = new java.util.concurrent.atomic.AtomicReference<CompoundTag>();
             var result = Birthday.give(player, () -> era.recordStaff(id, next -> {
                 h.assertTrue(!RoaStudy.read(player).claimed() && staves(player) == 0,
@@ -129,22 +134,86 @@ public final class BirthdayGiftGameTests {
             var restored = new RoaEra(serialized.get());
             h.assertTrue(restored.valid(village) && restored.hasStaff(id) && !restored.hasStaff(peer.getUUID())
                     && !restored.valid(UUID.randomUUID()), "The receipt belongs to this world and owner");
-            player.getInventory().clearContent();
-            player.setData(ModAttachments.ROA_STUDY, pending);
-            h.assertFalse(Birthday.recover(peer, restored), "Never repair an unrelated player");
-            h.assertTrue(Birthday.recover(player, restored) && !Birthday.recover(player, restored)
-                    && staves(player) == 0 && RoaStudy.read(player).equals(pending.claim())
+            // Crash after the world checkpoint, before the inventory and ROA_STUDY were saved together.
+            restorePlayer(player, preClaim);
+            RoaEra.Checkpoint noWrite = next -> { throw new AssertionError("Unexpected world write"); };
+            restored.rememberStaff(player, noWrite);
+            restored.rememberStaff(peer, noWrite);
+            h.assertTrue(player.getUUID().equals(id) && staves(player) == 0 && RoaStudy.read(player).equals(pending)
+                    && VoyageEstate.pendingStaff(RoaStory.read(player), RoaStudy.read(player))
+                    && !RoaStudy.read(peer).claimed() && staves(peer) == 0 && !restored.hasStaff(peer.getUUID()),
+                    "Contact alone cannot claim either birthday or hide the camp option");
+            h.assertTrue(Birthday.give(player, () -> restored.recordStaff(id, noWrite)) == Birthday.Delivery.GIVEN
+                    && staves(player) == 1 && player.getInventory().getItem(1).is(ModContent.AQUA_HEARTIA.get())
+                    && player.getInventory().getItem(0).getCount() == 2
+                    && RoaStudy.read(player).equals(pending.claim())
                     && RoaStudy.read(player).omen().checkpoint() == Checkpoint.OMEN,
-                    "Login can recover eligibility for the private gesture without creating another item");
-            player.setData(ModAttachments.ROA_STUDY, pending);
-            h.assertTrue(Birthday.give(player, () -> restored.recordStaff(id, next -> { throw new AssertionError(); }))
-                    == Birthday.Delivery.RECOVERED && staves(player) == 0 && RoaStudy.read(player).claimed(),
-                    "The claim action independently enforces the same receipt");
+                    "Reuse the existing world entry and put the gift into a real slot");
+            h.assertValueEqual(restored.save(new CompoundTag(), h.getLevel().registryAccess()), serialized.get(),
+                    "Recovery never appends an owner twice");
+            reload(h, player);
+            refuse(h, player, "Saving the recovered inventory and receipt closes the claim");
+            h.assertFalse(VoyageEstate.pendingStaff(RoaStory.read(player), RoaStudy.read(player)),
+                    "No second camp claim");
             player.setData(ModAttachments.ROA_STUDY, invited(RoaStory.read(player)));
-            h.assertFalse(Birthday.recover(player, restored), "Never invent a party to account for an old receipt");
+            restored.rememberStaff(player, noWrite);
+            h.assertTrue(!RoaStudy.read(player).claimed()
+                    && Birthday.give(player, () -> restored.recordStaff(id, noWrite)) == Birthday.Delivery.UNAVAILABLE
+                    && staves(player) == 1, "A world entry cannot skip the personal party");
             h.assertTrue(Birthday.give(peer, () -> restored.recordStaff(peer.getUUID(), next -> true))
                     == Birthday.Delivery.GIVEN && restored.hasStaff(id) && restored.hasStaff(peer.getUUID()),
                     "Another player still receives their own staff");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "roaBirthdayGift")
+    public static void rolledBackFullBagCanClaimOnlyAfterFreeingASlot(GameTestHelper h) {
+        for (var mode : List.of(GameType.SURVIVAL, GameType.CREATIVE)) try (var p = guest(h, 6)) {
+            var era = RoaEra.initial(UUID.randomUUID());
+            h.assertTrue(era.publishYears(next -> true)
+                    && era.recordStaff(p.getUUID(), next -> true) == RoaEra.Receipt.NEW, "World receipt exists");
+            p.setGameMode(mode);
+            var inv = p.getInventory();
+            for (int i = 0; i < 36; i++) inv.setItem(i, new ItemStack(Items.STONE, i + 1));
+            var items = bag(p);
+            var study = RoaStudy.read(p);
+            reload(h, p);
+            era.rememberStaff(p, next -> { throw new AssertionError("Existing world receipt"); });
+            h.assertTrue(Birthday.give(p, () -> { throw new AssertionError("Full bag"); }) == Birthday.Delivery.FULL
+                    && bag(p).equals(items) && RoaStudy.read(p).equals(study)
+                    && VoyageEstate.pendingStaff(RoaStory.read(p), study), "Keep pending in " + mode);
+            inv.setItem(35, ItemStack.EMPTY);
+            h.assertTrue(Birthday.give(p, () -> era.recordStaff(p.getUUID(), next -> false)) == Birthday.Delivery.GIVEN
+                    && inv.getItem(35).is(ModContent.AQUA_HEARTIA.get()) && staves(p) == 1
+                    && RoaStudy.read(p).claimed(), "One staff in the sole free slot");
+            h.assertTrue(Birthday.give(p, () -> { throw new AssertionError("Replayed claim"); })
+                    == Birthday.Delivery.UNAVAILABLE, "Already claimed wins over FULL");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "roaBirthdayGift")
+    public static void claimedPlayerRestoresAnOlderWorldIndexAndDeathDoesNotReopenIt(GameTestHelper h) {
+        try (var p = guest(h, 6); var replacement = guest(h, 8)) {
+            var era = RoaEra.initial(UUID.randomUUID());
+            h.assertTrue(era.publishYears(next -> true) && give(p), "Player saved ahead of the world index");
+            p.getInventory().clearContent();
+            reload(h, p);
+            era.rememberStaff(p, next -> false);
+            h.assertFalse(era.hasStaff(p.getUUID()), "Failed legacy backfill remains retryable");
+            refuse(h, p, "An absent world entry cannot revoke a personal claim");
+            era.rememberStaff(p, next -> true);
+            h.assertTrue(era.hasStaff(p.getUUID()) && staves(p) == 0, "Only the legacy index is repaired");
+            // Use NeoForge's death-copy filter on a fresh player instance, with no inventory transfer.
+            replacement.removeData(ModAttachments.ROA);
+            replacement.removeData(ModAttachments.ROA_STUDY);
+            replacement.copyAttachmentsFrom(p, true);
+            h.assertTrue(RoaStudy.read(replacement).equals(RoaStudy.read(p)) && RoaStory.read(replacement).tutor()
+                    && staves(replacement) == 0, "The claimed bit outlives a lost inventory");
+            refuse(h, replacement, "No gift from death or a transferred host receipt");
+            h.assertFalse(VoyageEstate.pendingStaff(RoaStory.read(replacement), RoaStudy.read(replacement)),
+                    "Death does not restore the diary option");
         }
         h.succeed();
     }

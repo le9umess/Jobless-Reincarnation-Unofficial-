@@ -113,6 +113,8 @@ public final class BuenaVillageGeneration {
             if(plan==null || !withinBorder(level,fixed.originX(),fixed.originZ()) || !level.getWorldBorder().isWithinBounds(spawn)){
                 data.noSite(1,(System.nanoTime()-start)/1_000_000,"no_suitable_unbuilt_site");
                 level.getDataStorage().save();
+                net.neoforged.neoforge.common.IOUtilities.waitUntilIOWorkerComplete();
+                dev.joblessreincarnation.worldgen.demon.DemonWorlds.startRejected(level);
                 JoblessReincarnation.LOGGER.warn("Fittoa starting site or spawn did not fit the terrain or world border; using vanilla spawn");
                 return;
             }
@@ -123,6 +125,7 @@ public final class BuenaVillageGeneration {
             RoaEnvironmentData.atCreation(level,plan);
             remember(level,layout,plan);
             level.getDataStorage().save();
+            dev.joblessreincarnation.worldgen.demon.DemonWorlds.atCreation(level);
             JoblessReincarnation.LOGGER.info("Fittoa preset reserved village {} at {}, southern spawn {}, examination meadow {}",plan.id,plan.centre(),spawn,terrain.field());
             JoblessReincarnation.LOGGER.info("Fittoa landscape fingerprint={} tree={} fallback={} roadBendSampleX={}",Long.toUnsignedString(terrain.fingerprint(),16),terrain.tree(),terrain.fieldCandidates().subList(1,3),terrain.roadX(242));
         } else if(data.plan()==null){

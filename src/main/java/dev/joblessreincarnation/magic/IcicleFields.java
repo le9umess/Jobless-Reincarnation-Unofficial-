@@ -3,6 +3,7 @@ package dev.joblessreincarnation.magic;
 import dev.joblessreincarnation.roa.farewell.PaulFarewell;
 import dev.joblessreincarnation.JoblessReincarnation;
 import dev.joblessreincarnation.encounter.PaulDuel;
+import dev.joblessreincarnation.encounter.coyote.PaxCoyoteEntity;
 import dev.joblessreincarnation.training.PracticeDummyEntity;
 import dev.joblessreincarnation.npc.IcicleLesson;
 import net.minecraft.core.*;
@@ -61,6 +62,7 @@ public final class IcicleFields {
     public static void tick(LevelTickEvent.Post event){
         if(!(event.getLevel() instanceof ServerLevel level))return;var s=LEVELS.get(level);if(s==null)return;long now=level.getGameTime();
         var next=Collections.newSetFromMap(new IdentityHashMap<LivingEntity,Boolean>());
+        Map<LivingEntity,IcicleFieldEntity> cold = null;
         s.novas.entrySet().removeIf(e->now>=e.getValue().until||e.getValue().until-now>NOVA_TICKS||!eligible(e.getValue().owner,e.getKey())||e.getKey().isOnFire()||e.getKey().isInLava());
         for(var f:new ArrayList<>(s.fields)){
             if(!valid(f,level)){s.fields.remove(f);f.discard();continue;}
@@ -70,6 +72,13 @@ public final class IcicleFields {
             for(var e:level.getEntitiesOfClass(LivingEntity.class,new AABB(f.position(),f.position()).inflate(3,2,3),e->eligible(f.owner(),e)&&touches(f,e))){
                 if(!valid(f,level)||!f.activeAt(now)||!eligible(f.owner(),e)||!touches(f,e))continue;
                 e.clearFire();next.add(e);
+                if (e instanceof PaxCoyoteEntity) {
+                    if (cold == null) cold = new IdentityHashMap<>();
+                    var previous = cold.get(e);
+                    if (previous == null || f.startGameTime() < previous.startGameTime()
+                            || f.startGameTime() == previous.startGameTime() && f.getId() < previous.getId())
+                        cold.put(e, f);
+                }
                 // Never write vanilla frozen ticks: even a partial value adds powder-snow movement penalties.
                 // The local frost rim follows our synced modifier, independent of real powder snow.
                 if(!s.cues.containsKey(e)||now-s.cues.get(e)>=20){s.cues.put(e,now);IcicleVisuals.affect(level,e);}
@@ -85,8 +94,32 @@ public final class IcicleFields {
             }
         }
         for(var entry:s.novas.entrySet())next.add(entry.getKey());
+        // Damage hooks can retire the wolf, move the caster out of bounds or end the field.
+        // A nova has its own owner and may outlive the circle. Do not credit the primer or
+        // another circle while the stronger modifier is active.
+        for (var it = next.iterator(); it.hasNext();) {
+            var e = it.next();
+            if (!(e instanceof PaxCoyoteEntity)) continue;
+            var nova = s.novas.get(e);
+            if (nova != null && !eligible(nova.owner(), e)) {
+                s.novas.remove(e);
+                nova = null;
+            }
+            var field = cold == null ? null : cold.get(e);
+            ServerPlayer owner;
+            if (nova != null) owner = nova.owner();
+            else if (field != null && field.activeAt(now) && valid(field, level)
+                    && eligible(field.owner(), e) && touches(field, e)) owner = field.owner();
+            else {
+                it.remove();
+                continue;
+            }
+            double before = ControlSpellTargets.speed(e);
+            slow(e, nova != null ? -.75 : -.30);
+            ControlSpellTargets.slowed(owner, e, before);
+        }
         for(var old:new ArrayList<>(s.affected))if(!next.contains(old))clear(old);
-        for(var e:next)slow(e,s.novas.containsKey(e)?-.75:-.30);
+        for (var e : next) if (!(e instanceof PaxCoyoteEntity)) slow(e,s.novas.containsKey(e)?-.75:-.30);
         s.affected.clear();s.affected.addAll(next);s.cues.entrySet().removeIf(e->e.getKey().isRemoved()||e.getKey().level()!=level||now-e.getValue()>40);
         if(s.fields.isEmpty()&&s.novas.isEmpty()&&s.affected.isEmpty())LEVELS.remove(level);
     }

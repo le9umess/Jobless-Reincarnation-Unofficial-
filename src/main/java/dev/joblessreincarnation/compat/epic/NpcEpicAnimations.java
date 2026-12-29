@@ -29,9 +29,12 @@ public final class NpcEpicAnimations {
         var type=e.getType();
         // Reuse the already registered biped motions. A character is identified by its own entity type.
         if (type == ModContent.ROA_ERIS.get()) return Role.ZENITH;
-        if (type == ModContent.ROA_GHISLAINE.get()) return Role.PAUL;
+        if (type == ModContent.ROA_GHISLAINE.get() || type == ModContent.RUIJERD.get()) return Role.PAUL;
+        if (type == ModContent.RIKARISU_GUARD_SNAKE.get() || type == ModContent.RIKARISU_GUARD_BOAR.get()) return Role.PAUL;
         if (type == ModContent.PHILIP_BOREAS.get()
                 || type == ModContent.SAUROS_BOREAS.get()) return Role.PAUL;
+        if (type == ModContent.ROWIN_MIGURDIA.get() || type == ModContent.ROKUS_MIGURDIA.get()
+                || type == ModContent.ROKARI_MIGURDIA.get() || type == ModContent.MIGURD_VILLAGER_GIRL.get()) return Role.ROXY;
         if (type == ModContent.ROXY_TUTOR.get()) return Role.ROXY;
         if (type == ModContent.PAUL_GREYRAT.get()) return Role.PAUL;
         if (type == ModContent.ZENITH_GREYRAT.get()) return Role.ZENITH;

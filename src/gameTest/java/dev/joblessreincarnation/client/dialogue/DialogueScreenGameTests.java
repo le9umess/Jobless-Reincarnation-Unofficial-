@@ -43,6 +43,56 @@ public final class DialogueScreenGameTests {
         h.assertTrue(RoaVoteText.supersedesWaiting(voteText(talk, 101,
                         Component.translatable("dialogue.jobless_reincarnation.roa_timeskip.vote"))),
                 "A later vote replaces the previous waiting status");
+        for (String key : List.of("busy", "nobody_ready", "already", "vote_cancelled")) {
+            var message = voteText(notice, -1, Component.translatable("message.jobless_reincarnation.voyage_open." + key));
+            h.assertFalse(RoaVoteText.waiting(message) || RoaVoteText.supersedesWaiting(message),
+                    "Voyage status does not replace an era tally: " + key);
+        }
+        h.succeed();
+    }
+
+    private static NpcDialoguePayload self(UUID viewer, String title, String question, String yes, String no) {
+        return new NpcDialoguePayload(NpcDialoguePayload.Mode.TALK, UUID.randomUUID(), 1, Level.OVERWORLD.location(),
+                44, viewer, Component.translatable(title), List.of(Component.translatable(question)),
+                List.of(Component.translatable(yes), Component.translatable(no)));
+    }
+
+    @GameTest(template = "empty", batch = "roaVoteUi")
+    public static void spectatorsReceiveOnlyTheirBallotAndOwnChapterRecovery(GameTestHelper h) {
+        UUID id = UUID.randomUUID();
+        String ui = "screen.jobless_reincarnation.tp1.";
+        String vote = "dialogue.jobless_reincarnation.tp1.vote.";
+        String trip = "message.jobless_reincarnation.voyage.";
+        String diary = "item.jobless_reincarnation.diary";
+        String title = ui + "title";
+        var question = self(id, title, vote + "prompt_body", vote + "agree", vote + "disagree");
+        String era = "dialogue.jobless_reincarnation.roa_timeskip.";
+        var eraVote = self(id, diary, era + "vote", era + "agree", era + "decline");
+        for (var valid : List.of(eraVote, question,
+                self(id, title, "message.jobless_reincarnation.tp1.resume", ui + "single.confirm", ui + "single.cancel"),
+                self(id, diary, trip + "depart_offer", trip + "depart", trip + "later"),
+                self(id, diary, trip + "return_offer", trip + "return", trip + "later"),
+                self(id, diary, trip + "recovery", trip + "return", trip + "later"))) {
+            h.assertTrue(RoaVoteText.spectatorPrompt(44, id, valid), "Addressed first-passage question");
+            h.assertFalse(RoaVoteText.spectatorPrompt(45, id, valid)
+                    || RoaVoteText.spectatorPrompt(44, UUID.randomUUID(), valid), "Wrong entity ID or reconnected player");
+        }
+        for (var invalid : List.of(
+                self(id, diary, "dialogue.jobless_reincarnation.voyage_open.choice", trip + "depart", trip + "later"),
+                self(id, diary, "dialogue.jobless_reincarnation.voyage_open.return_choice", trip + "return", trip + "later"),
+                self(id, title, vote + "prompt_body", vote + "disagree", vote + "agree"),
+                self(id, title, vote + "prompt_body", vote + "agree", vote + "agree"),
+                self(id, diary, vote + "prompt_body", vote + "agree", vote + "disagree"),
+                self(id, title, ui + "single.body", ui + "single.confirm", ui + "single.cancel"),
+                self(id, title, "dialogue.jobless_reincarnation.tp1.force.confirm_body", vote + "agree", vote + "disagree"),
+                self(id, diary, trip + "return_offer", trip + "lesson", trip + "later"),
+                self(id, diary, trip + "return_offer", trip + "staff_collect", trip + "later"),
+                self(id, diary, trip + "depart_offer", trip + "return", trip + "later"),
+                new NpcDialoguePayload(NpcDialoguePayload.Mode.NARRATION, UUID.randomUUID(), 1, Level.OVERWORLD.location(),
+                        44, id, question.speaker(), question.pages(), List.of()),
+                new NpcDialoguePayload(NpcDialoguePayload.Mode.TALK, UUID.randomUUID(), 1, Level.OVERWORLD.location(),
+                        44, id, question.speaker(), List.of(Component.literal(vote + "prompt_body")), question.choices())))
+            h.assertFalse(RoaVoteText.spectatorPrompt(44, id, invalid), "Wrong question, speaker or options");
         h.succeed();
     }
 

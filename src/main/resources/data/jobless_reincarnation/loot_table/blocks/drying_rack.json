@@ -1,0 +1,61 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "jobless_reincarnation:drying_rack"
+        }
+      ],
+      "conditions": [
+        {
+          "condition": "minecraft:survives_explosion"
+        }
+      ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:alternatives",
+          "children": [
+            {
+              "type": "minecraft:item",
+              "name": "jobless_reincarnation:treant_wet_wood",
+              "conditions": [
+                {
+                  "condition": "minecraft:block_state_property",
+                  "block": "jobless_reincarnation:drying_rack",
+                  "properties": {
+                    "state": "wet"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "minecraft:item",
+              "name": "jobless_reincarnation:treant_dry_wood",
+              "conditions": [
+                {
+                  "condition": "minecraft:block_state_property",
+                  "block": "jobless_reincarnation:drying_rack",
+                  "properties": {
+                    "state": "dry"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "conditions": [
+        {
+          "condition": "minecraft:survives_explosion"
+        }
+      ]
+    }
+  ],
+  "random_sequence": "jobless_reincarnation:blocks/drying_rack"
+}

@@ -24,7 +24,6 @@ final class DialogueNarration {
     private static final int HIDDEN_LIMIT = 400;
     /** Every page stays at least two and a half seconds, longer for more text. */
     private static final int PAGE_BASE = 30, MIN_PAGE = 50, MAX_PAGE = 180;
-    private static final int NEARBY_SQUARED = 64 * 64;
 
     private record StripPage(List<FormattedCharSequence> lines, boolean plain) {}
 
@@ -78,7 +77,7 @@ final class DialogueNarration {
         if (RoaVoteText.supersedesWaiting(message)) finishVote();
         if (pending.size() >= MAX_PENDING) pending.removeFirst();
         var source = NpcDialogueClient.speakerEntity(message);
-        boolean nearby = source != null && mc.player.distanceToSqr(source) <= NEARBY_SQUARED;
+        boolean nearby = source != null && NarrationRules.nearby(mc.player.distanceToSqr(source));
         pending.addLast(new Notice(message, source, nearby));
     }
 
@@ -89,7 +88,13 @@ final class DialogueNarration {
         if (entity == null) return notice.source() == null;
         return entity instanceof LivingEntity speaker && speaker.isAlive() && !speaker.isRemoved()
                 && speaker.getUUID().equals(message.npcUuid()) && (notice.source() == null || speaker == notice.source())
-                && (!notice.nearby() || mc.player.distanceToSqr(speaker) <= NEARBY_SQUARED);
+                && (!notice.nearby() || NarrationRules.nearby(mc.player.distanceToSqr(speaker)));
+    }
+
+    // Leave the TALK pending so that normal CLOSE, reach and expiry checks still run before each attempt.
+    boolean defersWarning(NpcDialoguePayload talk) {
+        return NarrationRules.defersWarning(talk, current == null ? null : current.message(),
+                pending.stream().map(Notice::message));
     }
 
     void tick(Minecraft mc, long now) {

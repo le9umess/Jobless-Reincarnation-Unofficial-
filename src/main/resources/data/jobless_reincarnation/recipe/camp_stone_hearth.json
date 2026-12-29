@@ -1,0 +1,33 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "jobless_reincarnation:ochre_rock_bricks"
+    },
+    {
+      "item": "jobless_reincarnation:ochre_rock_bricks"
+    },
+    {
+      "item": "jobless_reincarnation:ochre_rock_bricks"
+    },
+    {
+      "item": "jobless_reincarnation:ochre_rock_bricks"
+    },
+    {
+      "item": "minecraft:charcoal"
+    },
+    [
+      {
+        "item": "jobless_reincarnation:treant_dry_wood"
+      },
+      {
+        "tag": "minecraft:logs_that_burn"
+      }
+    ]
+  ],
+  "result": {
+    "id": "jobless_reincarnation:camp_stone_hearth",
+    "count": 1
+  }
+}

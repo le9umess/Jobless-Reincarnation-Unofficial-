@@ -1,0 +1,39 @@
+{
+  "parent": "jobless_reincarnation:block/giant_shell_eave_straight",
+  "display": {
+    "gui": {
+      "rotation": [
+        27,
+        222,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.62,
+        0.62,
+        0.62
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.65,
+        0.65,
+        0.65
+      ]
+    }
+  }
+}

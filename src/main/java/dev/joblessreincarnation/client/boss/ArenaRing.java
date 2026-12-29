@@ -2,6 +2,9 @@ package dev.joblessreincarnation.client.boss;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.joblessreincarnation.client.shader.EffectBuffers;
+import dev.joblessreincarnation.client.shader.EffectGlow;
+import dev.joblessreincarnation.client.shader.ShaderPacks;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
@@ -21,7 +24,7 @@ public final class ArenaRing {
     private static final int SEGMENTS = 128;
 
     public static void render(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS || ShaderPacks.shadowPass()) return;
         Minecraft minecraft = Minecraft.getInstance();
         var player = minecraft.player;
         if (player == null || minecraft.level == null || minecraft.options.hideGui) return;
@@ -30,8 +33,9 @@ public final class ArenaRing {
         if (rings.isEmpty()) return;
         var camera = event.getCamera().getPosition();
         PoseStack pose = event.getPoseStack();
-        var buffers = minecraft.renderBuffers().bufferSource();
-        VertexConsumer quads = buffers.getBuffer(RenderType.debugQuads());
+        var buffers = EffectBuffers.immediate();
+        RenderType type = EffectGlow.type(RenderType.debugQuads(), null, true, false, EffectGlow.COVER_BOOST);
+        VertexConsumer quads = buffers.getBuffer(type);
         float time = (Util.getMillis() % 1_000_000L) / 1000.0F;
         for (BossBarView view : rings) {
             Vec3 centre = view.centre();
@@ -41,7 +45,7 @@ public final class ArenaRing {
             ring(pose.last().pose(), quads, view, player.position(), time);
             pose.popPose();
         }
-        buffers.endBatch(RenderType.debugQuads());
+        buffers.endBatch(type);
     }
 
     private static void ring(Matrix4f m, VertexConsumer out, BossBarView view, Vec3 at, float time) {
@@ -64,10 +68,10 @@ public final class ArenaRing {
         for (int i = 0; i < SEGMENTS; i++) {
             float a0 = Mth.TWO_PI * i / SEGMENTS, a1 = Mth.TWO_PI * (i + 1) / SEGMENTS;
             float c0 = Mth.cos(a0), s0 = Mth.sin(a0), c1 = Mth.cos(a1), s1 = Mth.sin(a1);
-            vertex(m, out, c0 * inner, y, s0 * inner, r, g, b, a);
-            vertex(m, out, c0 * outer, y, s0 * outer, r, g, b, a);
-            vertex(m, out, c1 * outer, y, s1 * outer, r, g, b, a);
-            vertex(m, out, c1 * inner, y, s1 * inner, r, g, b, a);
+            EffectGlow.vertex(out, m, c0 * inner, y, s0 * inner, r, g, b, a);
+            EffectGlow.vertex(out, m, c0 * outer, y, s0 * outer, r, g, b, a);
+            EffectGlow.vertex(out, m, c1 * outer, y, s1 * outer, r, g, b, a);
+            EffectGlow.vertex(out, m, c1 * inner, y, s1 * inner, r, g, b, a);
         }
     }
 
@@ -75,14 +79,10 @@ public final class ArenaRing {
     private static void tick(Matrix4f m, VertexConsumer out, float radius, float angle, int r, int g, int b, int a) {
         float x = Mth.cos(angle), z = Mth.sin(angle), px = -z * 0.045F, pz = x * 0.045F;
         float inner = radius - 0.35F, outer = radius + 0.35F, y = 0.001F;
-        vertex(m, out, x * inner - px, y, z * inner - pz, r, g, b, a);
-        vertex(m, out, x * outer - px, y, z * outer - pz, r, g, b, a);
-        vertex(m, out, x * outer + px, y, z * outer + pz, r, g, b, a);
-        vertex(m, out, x * inner + px, y, z * inner + pz, r, g, b, a);
-    }
-
-    private static void vertex(Matrix4f m, VertexConsumer out, float x, float y, float z, int r, int g, int b, int a) {
-        out.addVertex(m, x, y, z).setColor(r, g, b, a);
+        EffectGlow.vertex(out, m, x * inner - px, y, z * inner - pz, r, g, b, a);
+        EffectGlow.vertex(out, m, x * outer - px, y, z * outer - pz, r, g, b, a);
+        EffectGlow.vertex(out, m, x * outer + px, y, z * outer + pz, r, g, b, a);
+        EffectGlow.vertex(out, m, x * inner + px, y, z * inner + pz, r, g, b, a);
     }
 
     private ArenaRing() {}

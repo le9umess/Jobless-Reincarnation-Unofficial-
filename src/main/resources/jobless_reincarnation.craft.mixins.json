@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.joblessreincarnation.worldgen.demon.craft.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "WorkbenchMixin",
+    "WorkbenchTakeMixin",
+    "WorkbenchBookMixin",
+    "WorkbenchRemaindersMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

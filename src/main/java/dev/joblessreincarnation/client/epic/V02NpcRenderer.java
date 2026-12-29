@@ -10,7 +10,11 @@ import dev.joblessreincarnation.compat.epic.NpcEpicAnimations.BoreasPose;
 import dev.joblessreincarnation.npc.FamilyResidentEntity;
 import dev.joblessreincarnation.npc.SylphietteEntity;
 import dev.joblessreincarnation.roa.BoreasHost;
+import dev.joblessreincarnation.roa.MigurdActor;
+import dev.joblessreincarnation.roa.RikarisuGuard;
 import dev.joblessreincarnation.roa.RoaActor;
+import dev.joblessreincarnation.roa.RuijerdActor;
+import dev.joblessreincarnation.roa.CampPose;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -52,6 +56,24 @@ public final class V02NpcRenderer<T extends PathfinderMob> extends PatchedEntity
             new V02NpcRenderer<>("eris_roa_epic", "zenith", .609375F, false);
     private static final V02NpcRenderer<RoaActor> ERIS_12 =
             new V02NpcRenderer<>("eris_roa_12_epic", "zenith", .796875F, false);
+    private static final V02NpcRenderer<RoaActor> TRAVEL =
+            new V02NpcRenderer<>("eris_travel_epic", "zenith", .796875F, false);
+    private static final V02NpcRenderer<RoaActor> INNER =
+            new V02NpcRenderer<>("eris_travel_inner_epic", "eris_travel_epic", "zenith", .796875F, false);
+    static final V02NpcRenderer<MigurdActor> ROWIN_MIGURDIA =
+            new V02NpcRenderer<>("rowin_epic", "roxy", MigurdPoses.SCALE, false);
+    static final V02NpcRenderer<MigurdActor> ROKUS_MIGURDIA =
+            new V02NpcRenderer<>("rokus_epic", "roxy", MigurdPoses.SCALE, false);
+    static final V02NpcRenderer<MigurdActor> ROKARI_MIGURDIA =
+            new V02NpcRenderer<>("rokari_epic", "roxy", MigurdPoses.SCALE, false);
+    static final V02NpcRenderer<MigurdActor> MIGURD_VILLAGER_GIRL =
+            new V02NpcRenderer<>("migurd_girl_epic", "roxy", MigurdPoses.SCALE, false);
+    static final V02NpcRenderer<RikarisuGuard> RIKARISU_GUARD_SNAKE =
+            new V02NpcRenderer<>("pass_serpent_epic", "paul", 1.015F, false);
+    static final V02NpcRenderer<RikarisuGuard> RIKARISU_GUARD_BOAR =
+            new V02NpcRenderer<>("pass_boar_epic", "paul", 1.035F, false);
+    static final V02NpcRenderer<RuijerdActor> RUIJERD =
+            new V02NpcRenderer<>("ruijerd_epic", "paul", 1.059375F, false);
     static final V02NpcRenderer<RoaActor> GHISLAINE =
             new V02NpcRenderer<>("ghislaine_roa_epic", "paul", 1.05F, false);
     static final V02NpcRenderer<BoreasHost> PHILIP =
@@ -61,6 +83,10 @@ public final class V02NpcRenderer<T extends PathfinderMob> extends PatchedEntity
 
     private static V02NpcRenderer<RoaActor> appearance(RoaActor actor) {
         if (!actor.isEris()) return GHISLAINE;
+        if (actor.olderEris() && actor.campTraveller()) {
+            return actor.travelCloak() && actor.campPose() != CampPose.ASLEEP && actor.campPose() != CampPose.WAKING
+                    ? TRAVEL : INNER;
+        }
         return actor.olderEris() ? ERIS_12 : ERIS;
     }
 
@@ -68,12 +94,40 @@ public final class V02NpcRenderer<T extends PathfinderMob> extends PatchedEntity
         return host.philip() ? PHILIP : SAUROS;
     }
 
+    private ResourceLocation migurdSkin(MigurdActor actor) {
+        return eyes == null ? texture : eyes.skin(actor);
+    }
+
+    static V02NpcRenderer<MigurdActor> migurd(MigurdActor actor) {
+        return switch (actor.person()) {
+            case ROWIN -> ROWIN_MIGURDIA;
+            case ROKUS -> ROKUS_MIGURDIA;
+            case ROKARI -> ROKARI_MIGURDIA;
+            case GIRL -> MIGURD_VILLAGER_GIRL;
+        };
+    }
+
+    public static void drawMigurdPortrait(MigurdActor actor, PoseStack poses, MultiBufferSource buffers) {
+        migurd(actor).drawPortrait(actor, poses, buffers, false);
+    }
+
+    public static void drawGuardPortrait(RikarisuGuard guard, PoseStack poses, MultiBufferSource buffers) {
+        var appearance = guard.snake() ? RIKARISU_GUARD_SNAKE : RIKARISU_GUARD_BOAR;
+        appearance.drawPortrait(guard, poses, buffers, false);
+    }
+
     static ResourceLocation roaTexture(RoaActor actor) { return appearance(actor).texture; }
+
+    ResourceLocation texture() { return texture; }
 
     static ResourceLocation hostTexture(BoreasHost host) { return appearance(host).texture; }
 
     public static void drawRoaPortrait(RoaActor actor, PoseStack poses, MultiBufferSource buffers) {
         appearance(actor).drawPortrait(actor, poses, buffers, false);
+    }
+
+    public static void drawRuijerdPortrait(RuijerdActor actor, PoseStack poses, MultiBufferSource buffers) {
+        RUIJERD.drawPortrait(actor, poses, buffers, false);
     }
 
     public static void drawHostPortrait(BoreasHost host, PoseStack poses, MultiBufferSource buffers) {
@@ -94,9 +148,13 @@ public final class V02NpcRenderer<T extends PathfinderMob> extends PatchedEntity
     }
 
     private V02NpcRenderer(String name, String idleRole, float scale, boolean practiceSword) {
+        this(name, name, idleRole, scale, practiceSword);
+    }
+
+    private V02NpcRenderer(String name, String atlas, String idleRole, float scale, boolean practiceSword) {
         mesh = MESHES.computeIfAbsent(name, key -> MeshAccessor.create(JoblessReincarnation.MOD_ID, "entity/" + key,
                 loader -> loader.loadSkinnedMesh(SkinnedMesh::new)));
-        texture = NpcEyes.openSkin(name);
+        texture = NpcEyes.openSkin(atlas);
         idleClip = ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "v02/" + idleRole + "/idle");
         eyes = NpcEyes.forSkin(name);
         this.scale = scale;
@@ -127,9 +185,20 @@ public final class V02NpcRenderer<T extends PathfinderMob> extends PatchedEntity
         poses.pushPose();
         try {
             Armature rig = privateRig();
+            if (entity instanceof MigurdActor villager) {
+                poses.scale(scale, scale, scale);
+                MigurdPoses.draw(villager, rig, mesh.get(), migurdSkin(villager), poses, buffers,
+                        LightTexture.FULL_BRIGHT, 1F, true);
+                return;
+            }
+            if (entity instanceof RikarisuGuard guard) {
+                poses.scale(scale, scale, scale);
+                RikarisuPoses.draw(guard.snake(), rig, mesh.get(), texture, scale, poses, buffers, LightTexture.FULL_BRIGHT);
+                return;
+            }
             // The borrowed folded-hands idle intersects the older model's forearms.
             if (entity instanceof BoreasHost host) rig.setPose(hostPose(host, false));
-            else if (this == ERIS_12) rig.setPose(sample("eris/roa_first_meeting"));
+            else if (this == ERIS_12 || this == TRAVEL || this == INNER) rig.setPose(sample("eris/roa_first_meeting"));
             else rig.setPose(rawIdlePose());
             poses.scale(scale, scale, scale);
             SkinnedMesh model = mesh.get();
@@ -235,6 +304,42 @@ public final class V02NpcRenderer<T extends PathfinderMob> extends PatchedEntity
         mulPoseStack(poses, armature, entity, patch, partialTick);
         var look = entity instanceof RoaActor actor ? appearance(actor) : this;
         poses.scale(look.scale, look.scale, look.scale);
+        if (entity instanceof MigurdActor villager) {
+            try {
+                MigurdPoses.draw(villager, armature, look.mesh.get(), look.migurdSkin(villager), poses, buffers,
+                        light, partialTick, false);
+            } finally {
+                poses.popPose();
+            }
+            return;
+        }
+        if (entity instanceof RikarisuGuard guard) {
+            try {
+                RikarisuPoses.draw(guard.snake(), armature, look.mesh.get(), look.texture, look.scale, poses, buffers, light);
+            } finally {
+                poses.popPose();
+            }
+            return;
+        }
+        if (entity instanceof RuijerdActor traveler) {
+            try {
+                FirstFirePoses.ruijerd(traveler, patch.getAnimator().getPose(partialTick), armature,
+                        look.mesh.get(), look.texture, poses, buffers, light, partialTick);
+            } finally {
+                poses.popPose();
+            }
+            return;
+        }
+        if (look == INNER && entity instanceof RoaActor girl && !girl.demonstrating()
+                && (girl.campPose() == CampPose.ASLEEP || girl.campPose() == CampPose.WAKING)) {
+            try {
+                FirstFirePoses.wake(girl, sample("eris/roa_first_meeting"), armature,
+                        look.mesh.get(), look.texture, poses, buffers, light, partialTick);
+            } finally {
+                poses.popPose();
+            }
+            return;
+        }
         boolean passenger = entity instanceof RoaActor a && !a.isEris() && a.isPassenger();
         if (passenger) {
             float mix = ((RoaActor) entity).offerBlend(partialTick);

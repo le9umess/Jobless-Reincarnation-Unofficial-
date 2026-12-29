@@ -128,8 +128,10 @@ final class OmenScene extends RoaEvent {
         if (before == done) { end(true); return; }
         player.setData(ModAttachments.ROA_STUDY, done);
         StoryAdvancements.onOmen(player);
-        notice(msg("omen.to_be_continued"));
+        boolean follow = dev.joblessreincarnation.worldgen.demon.DemonWorlds.portalSealed(world);
+        if (!follow) LegacyOmenNotice.finish(player, eris.getName());
         end(false);
+        if (follow) TurningPointScene.afterOmen(player, field);
     }
 
     @Override void release() {

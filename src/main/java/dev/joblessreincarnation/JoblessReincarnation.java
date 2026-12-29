@@ -25,11 +25,17 @@ public final class JoblessReincarnation {
     public JoblessReincarnation(IEventBus modEventBus, ModContainer container) {
         ModAttachments.TYPES.register(modEventBus);
         ModContent.register(modEventBus);
+        dev.joblessreincarnation.roa.TurningPointGuard.install();
         dev.joblessreincarnation.compat.epic.SchoolSkills.install(modEventBus);
         modEventBus.addListener(EventPriority.LOWEST, dev.joblessreincarnation.compat.epic.SchoolBookSources::creativeContents);
         dev.joblessreincarnation.compat.epic.EpicV01.install(modEventBus);
         dev.joblessreincarnation.compat.epic.EpicNpcRemodel.install(modEventBus);
         dev.joblessreincarnation.compat.epic.RastaBearCombat.install(modEventBus);
+        dev.joblessreincarnation.encounter.StoneTreantSpawns.register(modEventBus);
+        dev.joblessreincarnation.encounter.SpiralCarabidSpawns.register(modEventBus);
+        dev.joblessreincarnation.encounter.coyote.CoyoteSpawns.register(modEventBus);
+        dev.joblessreincarnation.encounter.tortoise.GreatTortoiseSpawns.register(modEventBus);
+        dev.joblessreincarnation.encounter.acid.AcidWolfSpawns.register(modEventBus);
         MireFields.register(NeoForge.EVENT_BUS);
         dev.joblessreincarnation.magic.IcicleFields.register(NeoForge.EVENT_BUS);
         ModStructures.register(modEventBus);

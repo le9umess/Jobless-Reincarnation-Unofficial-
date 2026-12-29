@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "side": "jobless_reincarnation:block/stripped_windbent_log",
+    "end": "jobless_reincarnation:block/stripped_windbent_log_top"
+  }
+}

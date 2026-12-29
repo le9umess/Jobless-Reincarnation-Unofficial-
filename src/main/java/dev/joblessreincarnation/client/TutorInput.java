@@ -2,6 +2,7 @@ package dev.joblessreincarnation.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.joblessreincarnation.JoblessReincarnation;
+import dev.joblessreincarnation.encounter.PaulDuel;
 import dev.joblessreincarnation.magic.ManaReaderItem;
 import dev.joblessreincarnation.npc.FamilyResidentEntity;
 import dev.joblessreincarnation.npc.RoxyTutorEntity;
@@ -104,14 +105,19 @@ public final class TutorInput {
             event.setSwingHand(false);
             return;
         }
+        boolean eligible = inputContext(minecraft);
+        boolean combat = eligible && minecraft.hitResult instanceof EntityHitResult target
+                && target.getEntity() instanceof FamilyResidentEntity paul
+                && PaulDuel.combatUse(minecraft.player, paul, event.getHand());
         boolean tutor = minecraft.hitResult instanceof EntityHitResult hit
             && (hit.getEntity() instanceof RoxyTutorEntity || hit.getEntity() instanceof FamilyResidentEntity
                 || hit.getEntity() instanceof SylphietteEntity || hit.getEntity() instanceof PracticeDummyEntity
                 || hit.getEntity() instanceof dev.joblessreincarnation.roa.RoaActor
+                || hit.getEntity() instanceof dev.joblessreincarnation.roa.RuijerdActor
                 || hit.getEntity() instanceof dev.joblessreincarnation.roa.BoreasHost
                 || hit.getEntity() instanceof dev.joblessreincarnation.npc.TownsfolkEntity town && town.roaResident());
         boolean measuring = minecraft.player != null && ManaReaderItem.inMainHand(minecraft.player);
-        if (USE.interact(tutor || measuring, event.getHand() == InteractionHand.MAIN_HAND, inputContext(minecraft))) {
+        if (USE.interact(tutor || measuring, event.getHand() == InteractionHand.MAIN_HAND, eligible, combat)) {
             // This hook precedes interactAt's packet send. Returning PASS from entity hooks is too late.
             event.setCanceled(true);
             event.setSwingHand(false);
@@ -135,13 +141,14 @@ public final class TutorInput {
     }
 
     private static boolean inputContext(Minecraft minecraft) {
-        return minecraft.player != null && minecraft.level != null && minecraft.gameMode != null
+        return !dev.joblessreincarnation.client.turn.TurningPointClient.busy()
+                && minecraft.player != null && minecraft.level != null && minecraft.gameMode != null
             && minecraft.player.isAlive() && !minecraft.player.isSpectator()
             && minecraft.screen == null && minecraft.getOverlay() == null
             && !minecraft.isPaused() && minecraft.isWindowActive();
     }
 
-    private static void invalidateContext() {
+    static void invalidateContext() {
         USE.invalidate();
         // Let a full client tick pass after closing before accepting a new gameplay press.
         acceptPressAfterTick = clientTicks + 1;

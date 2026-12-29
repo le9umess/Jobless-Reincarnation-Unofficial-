@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "jobless_reincarnation:block/gravel_wash_stone"
+  }
+}

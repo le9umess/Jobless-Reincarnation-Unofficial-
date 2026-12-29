@@ -7,6 +7,8 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.joblessreincarnation.JoblessReincarnation;
+import dev.joblessreincarnation.client.shader.ShaderPacks;
 import dev.joblessreincarnation.magic.SpellSpriteOptions;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -19,19 +21,37 @@ import net.minecraft.client.particle.TextureSheetParticle;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
 import org.joml.Quaternionf;
 
-/** The sprites spell effects are built from: sparks, smoke, steam, glow, small flames, drops, mist, dust and rings. No hitbox, damage or sound. */
+/**
+ * The sprites spell effects are built from: sparks, smoke, steam, glow, small flames, drops, mist, dust and rings.
+ * No hitbox, damage or sound.
+ *
+ * <p>Shader and FPS hygiene: restores {@link RenderSystem#defaultBlendFunc()} in {@code AFTER_PARTICLES} whenever the
+ * additive particle batch ran (preventing additive blend leakage into vanilla rain/snow), skips Iris shadow passes,
+ * and avoids per-particle {@link Vec3}/{@link Quaternionf} allocations during rendering.
+ */
 public final class SpellSpriteParticle extends TextureSheetParticle {
+    private static final Quaternionf SCRATCH_QUAT = new Quaternionf();
+    private static boolean usedAdditiveBlend;
+
     /** Glow adds light to what is behind it; it writes no depth, and the world still hides it. */
     private static final ParticleRenderType ADDITIVE = new ParticleRenderType() {
         @Override public BufferBuilder begin(Tesselator tesselator, TextureManager textures) {
+            usedAdditiveBlend = true;
             RenderSystem.depthMask(false);
             RenderSystem.setShader(GameRenderer::getParticleShader);
             RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_PARTICLES);
@@ -41,6 +61,26 @@ public final class SpellSpriteParticle extends TextureSheetParticle {
         }
         @Override public String toString() { return "JOBLESS_SPELL_ADDITIVE"; }
     };
+
+    @EventBusSubscriber(modid = JoblessReincarnation.MOD_ID, value = Dist.CLIENT)
+    static final class BlendReset {
+        @SubscribeEvent(priority = EventPriority.HIGHEST)
+        private static void afterParticles(RenderLevelStageEvent event) {
+            if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES && usedAdditiveBlend) {
+                usedAdditiveBlend = false;
+                RenderSystem.defaultBlendFunc();
+            }
+        }
+
+        @SubscribeEvent private static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) { usedAdditiveBlend = false; }
+        @SubscribeEvent private static void onUnload(LevelEvent.Unload event) {
+            if (!event.getLevel().isClientSide()) return;
+            usedAdditiveBlend = false;
+        }
+
+        private BlendReset() {}
+    }
+
     // Positions in particles/spell_sprite.json.
     private static final int EMBER_FROM = 0, EMBER_FRAMES = 4, PUFF_FROM = 4, PUFF_FRAMES = 8, GLOW_AT = 12, FLAME_FROM = 13, FLAME_FRAMES = 8,
             DROPLET_FROM = 21, DROPLET_FRAMES = 2, RING_AT = 23, CHIP_AT = 24, LAST = 24;
@@ -273,6 +313,7 @@ public final class SpellSpriteParticle extends TextureSheetParticle {
     }
 
     @Override public void render(VertexConsumer buffer, Camera camera, float partialTick) {
+        if (ShaderPacks.shadowPass()) return;
         // The chant's own focus sits right in front of the caster on purpose.
         boolean atStaffTip = style == SpellSpriteOptions.FOCUS_FLAME || style == SpellSpriteOptions.FOCUS_SPARK || style == SpellSpriteOptions.FOCUS_GLOW
                 || style == SpellSpriteOptions.FOCUS_CHIP || style == SpellSpriteOptions.FOCUS_DUST || style == SpellSpriteOptions.FOCUS_PALE || style == SpellSpriteOptions.FOCUS_DROP;
@@ -282,12 +323,15 @@ public final class SpellSpriteParticle extends TextureSheetParticle {
         }
         if (style == SpellSpriteOptions.FLAT_RING_WATER || style == SpellSpriteOptions.FLAT_RING_FIRE || style == SpellSpriteOptions.FLAT_RING_STONE) {
             // Lying on the ground, seen from above or below alike; it shows the reach, so it does not fade near the camera.
-            renderRotatedQuad(buffer, camera, new Quaternionf().rotationX(-Mth.HALF_PI).rotateZ(roll), partialTick);
-            renderRotatedQuad(buffer, camera, new Quaternionf().rotationX(Mth.HALF_PI).rotateZ(roll), partialTick);
+            renderRotatedQuad(buffer, camera, SCRATCH_QUAT.rotationX(-Mth.HALF_PI).rotateZ(roll), partialTick);
+            renderRotatedQuad(buffer, camera, SCRATCH_QUAT.rotationX(Mth.HALF_PI).rotateZ(roll), partialTick);
             return;
         }
         Vec3 eye = camera.getPosition();
-        float distance = (float) eye.distanceTo(new Vec3(Mth.lerp(partialTick, xo, x), Mth.lerp(partialTick, yo, y), Mth.lerp(partialTick, zo, z)));
+        double dx = Mth.lerp(partialTick, xo, x) - eye.x;
+        double dy = Mth.lerp(partialTick, yo, y) - eye.y;
+        double dz = Mth.lerp(partialTick, zo, z) - eye.z;
+        float distance = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
         float near = Mth.clamp((distance - NEAR_FADE_FROM) / (NEAR_FADE_TO - NEAR_FADE_FROM), 0.0F, 1.0F);
         if (near <= 0.0F) return;
         float stored = alpha;

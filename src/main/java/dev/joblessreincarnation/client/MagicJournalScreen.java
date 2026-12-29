@@ -154,12 +154,6 @@ public final class MagicJournalScreen extends Screen implements JournalPage {
         if (minecraft != null && minecraft.screen == this) minecraft.setScreen(null);
     }
 
-    @Override
-    public void removed() {
-        if (minecraft == null || !(minecraft.screen instanceof JournalPage)) JournalInput.closing();
-        super.removed();
-    }
-
     private boolean validOwner() {
         return minecraft != null && owner != null && minecraft.player == owner && minecraft.level == world
                 && owner.isAlive() && !owner.isSpectator();

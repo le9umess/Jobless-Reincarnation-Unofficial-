@@ -42,7 +42,7 @@ public final class CombatView {
     private static int pickWatchTicks;
 
     /** Combat view framing and TPS are in force now: setting on, Epic Fight's TPS available, combat mode, this round not yielded to F5, Epic Fight's TPS position screen not open. */
-    public static boolean overriding() { return overriding; }
+    public static boolean overriding() { return overriding && !dev.joblessreincarnation.client.turn.TurningPointClient.busy(); }
 
     private static boolean enabled() { return HudConfig.SPEC.isLoaded() && HudConfig.COMBAT_VIEW.get(); }
     private static boolean tpsAvailable() { return EpicFightTpsCameraDisableState.getReason() == null; }
@@ -52,6 +52,7 @@ public final class CombatView {
      * the round is classified here. Returns whether Epic Fight's own perspective switch still happens.
      */
     public static boolean onEnterRequest(Object player, boolean epicFightSwitches) {
+        if (player == Minecraft.getInstance().player && dev.joblessreincarnation.client.turn.TurningPointClient.busy()) return false;
         Minecraft minecraft = Minecraft.getInstance();
         if (player == null || player != minecraft.player || !adopt(minecraft.player)) return epicFightSwitches;
         // The setting and Epic Fight's TPS as they are at this moment, not as the last tick saw them.
@@ -60,6 +61,7 @@ public final class CombatView {
     }
     /** Epic Fight is switching its local player out of combat mode; as {@link #onEnterRequest}, with the setting and TPS as they are now. */
     public static boolean onExitRequest(Object player, boolean epicFightSwitches) {
+        if (player == Minecraft.getInstance().player && dev.joblessreincarnation.client.turn.TurningPointClient.busy()) return false;
         Minecraft minecraft = Minecraft.getInstance();
         if (player == null || player != minecraft.player || !adopt(minecraft.player)) return epicFightSwitches;
         boolean guardedBefore = RULES.guarded();
@@ -98,6 +100,7 @@ public final class CombatView {
         LocalPlayer player = minecraft.player;
         // A new entity first: anything held for the old one is dropped before the end of the tick sends anything.
         adopt(player);
+        if (dev.joblessreincarnation.client.turn.TurningPointClient.busy()) { overriding = false; return; }
         // A release held for this tick's movement packet goes now if the packet never came; an unused hold lapses.
         StaffAim.endOfTick(minecraft);
         if (player == null) { overriding = false; return; }
@@ -135,7 +138,7 @@ public final class CombatView {
      * final result whatever order the wrappers were applied in.
      */
     public static void afterPick(PickChain chain) {
-        if (!overriding) return;
+        if (!overriding()) return;
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
         var api = EpicFightCameraAPI.getInstance();

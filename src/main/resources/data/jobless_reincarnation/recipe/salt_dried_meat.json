@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "tag": "jobless_reincarnation:demon_cooked_meats"
+    },
+    {
+      "item": "jobless_reincarnation:coarse_salt"
+    }
+  ],
+  "result": {
+    "id": "jobless_reincarnation:salt_dried_meat",
+    "count": 1
+  }
+}

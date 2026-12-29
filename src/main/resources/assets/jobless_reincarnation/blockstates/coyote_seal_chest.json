@@ -1,0 +1,64 @@
+{
+  "variants": {
+    "facing=north,locked=false,open=false": {
+      "model": "jobless_reincarnation:block/coyote_seal_chest"
+    },
+    "facing=north,locked=false,open=true": {
+      "model": "jobless_reincarnation:block/coyote_seal_chest_open"
+    },
+    "facing=north,locked=true,open=false": {
+      "model": "jobless_reincarnation:block/coyote_seal_chest_locked"
+    },
+    "facing=north,locked=true,open=true": {
+      "model": "jobless_reincarnation:block/coyote_seal_chest_locked"
+    },
+    "facing=east,locked=false,open=false": {
+      "model": "jobless_reincarnation:block/coyote_seal_chest",
+      "y": 90
+    },
+    "facing=east,locked=false,open=true": {
+      "model": "jobless_reincarnation:block/coyote_seal_chest_open",
+      "y": 90
+    },
+    "facing=east,locked=true,open=false": {
+      "model": "jobless_reincarnation:block/coyote_seal_chest_locked",
+      "y": 90
+    },
+    "facing=east,locked=true,open=true": {
+      "model": "jobless_reincarnation:block/coyote_seal_chest_locked",
+      "y": 90
+    },
+    "facing=south,locked=false,open=false": {
+      "model": "jobless_reincarnation:block/coyote_seal_chest",
+      "y": 180
+    },
+    "facing=south,locked=false,open=true": {
+      "model": "jobless_reincarnation:block/coyote_seal_chest_open",
+      "y": 180
+    },
+    "facing=south,locked=true,open=false": {
+      "model": "jobless_reincarnation:block/coyote_seal_chest_locked",
+      "y": 180
+    },
+    "facing=south,locked=true,open=true": {
+      "model": "jobless_reincarnation:block/coyote_seal_chest_locked",
+      "y": 180
+    },
+    "facing=west,locked=false,open=false": {
+      "model": "jobless_reincarnation:block/coyote_seal_chest",
+      "y": 270
+    },
+    "facing=west,locked=false,open=true": {
+      "model": "jobless_reincarnation:block/coyote_seal_chest_open",
+      "y": 270
+    },
+    "facing=west,locked=true,open=false": {
+      "model": "jobless_reincarnation:block/coyote_seal_chest_locked",
+      "y": 270
+    },
+    "facing=west,locked=true,open=true": {
+      "model": "jobless_reincarnation:block/coyote_seal_chest_locked",
+      "y": 270
+    }
+  }
+}

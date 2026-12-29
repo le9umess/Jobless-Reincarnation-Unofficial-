@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "jobless_reincarnation:stonebark_planks"
+    },
+    {
+      "item": "jobless_reincarnation:stonebark_planks"
+    },
+    {
+      "item": "jobless_reincarnation:stonebark_planks"
+    },
+    {
+      "item": "jobless_reincarnation:ochre_fitting"
+    },
+    {
+      "item": "jobless_reincarnation:ochre_fitting"
+    }
+  ],
+  "result": {
+    "id": "jobless_reincarnation:ochre_iron_ladder",
+    "count": 6
+  }
+}

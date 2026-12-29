@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "jobless_reincarnation:afterglow_flake"
+    },
+    {
+      "item": "jobless_reincarnation:ochre_fitting"
+    },
+    {
+      "item": "jobless_reincarnation:carved_fragment"
+    }
+  ],
+  "result": {
+    "id": "jobless_reincarnation:directional_mine_lamp",
+    "count": 1
+  }
+}

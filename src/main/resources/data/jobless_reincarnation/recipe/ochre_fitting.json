@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "jobless_reincarnation:ochre_iron_ingot"
+    }
+  ],
+  "result": {
+    "id": "jobless_reincarnation:ochre_fitting",
+    "count": 2
+  }
+}

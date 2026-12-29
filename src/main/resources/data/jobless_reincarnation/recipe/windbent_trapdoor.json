@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "group": "wooden_trapdoor",
+  "pattern": [
+    "WWW",
+    "WWW"
+  ],
+  "key": {
+    "W": {
+      "item": "jobless_reincarnation:windbent_planks"
+    }
+  },
+  "result": {
+    "id": "jobless_reincarnation:windbent_trapdoor",
+    "count": 2
+  }
+}

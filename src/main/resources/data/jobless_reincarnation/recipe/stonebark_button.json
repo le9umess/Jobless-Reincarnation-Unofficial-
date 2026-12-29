@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "group": "wooden_button",
+  "ingredients": [
+    {
+      "item": "jobless_reincarnation:stonebark_planks"
+    }
+  ],
+  "result": {
+    "id": "jobless_reincarnation:stonebark_button",
+    "count": 1
+  }
+}

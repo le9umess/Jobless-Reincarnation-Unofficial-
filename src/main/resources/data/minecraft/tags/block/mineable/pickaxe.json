@@ -1,0 +1,33 @@
+{
+  "replace": false,
+  "values": [
+    "jobless_reincarnation:dry_salt_crust",
+    "jobless_reincarnation:halite_stone",
+    "jobless_reincarnation:ochre_shale",
+    "jobless_reincarnation:chalkstone",
+    "jobless_reincarnation:charcoal_basalt",
+    "jobless_reincarnation:stagnant_violetstone",
+    "jobless_reincarnation:branched_monolith",
+    "jobless_reincarnation:coarse_salt_ore",
+    "jobless_reincarnation:spiral_fossil",
+    "jobless_reincarnation:ochre_iron_ore",
+    "jobless_reincarnation:afterglow_schist",
+    "jobless_reincarnation:directional_mine_lamp",
+    "jobless_reincarnation:camp_stone_hearth",
+    "jobless_reincarnation:spiral_wall_panel",
+    "jobless_reincarnation:ochre_rock_bricks",
+    "jobless_reincarnation:ochre_rock_brick_stairs",
+    "jobless_reincarnation:ochre_rock_brick_slab",
+    "jobless_reincarnation:ochre_rock_brick_wall",
+    "jobless_reincarnation:charrock_bricks",
+    "jobless_reincarnation:charrock_brick_stairs",
+    "jobless_reincarnation:charrock_brick_slab",
+    "jobless_reincarnation:charrock_brick_wall",
+    "jobless_reincarnation:giant_shell_ridge",
+    "jobless_reincarnation:giant_shell_eave",
+    "jobless_reincarnation:black_iron_bricks",
+    "jobless_reincarnation:cracked_black_iron_bricks",
+    "jobless_reincarnation:black_iron_pillar",
+    "jobless_reincarnation:black_iron_lit_window"
+  ]
+}

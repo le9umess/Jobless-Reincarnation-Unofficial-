@@ -1,9 +1,9 @@
 package dev.joblessreincarnation.client.graduation;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.joblessreincarnation.client.shader.EffectGlow;
 import net.minecraft.client.ParticleStatus;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -171,7 +171,7 @@ final class StormRain {
 
         void vertex(VertexConsumer out, Matrix4f m, float down, float ground, float drift, int opacity) {
             tex(out, m, Mth.lerp(down, topX, footX), Mth.lerp(down, top, ground), Mth.lerp(down, topZ, footZ),
-                    u, drift + down, 0xA0B0C4, opacity, LightTexture.FULL_BRIGHT);
+                    u, drift + down, 0xA0B0C4, opacity, GraduationStormRenderer.weatherLight());
         }
     }
 
@@ -204,6 +204,7 @@ final class StormRain {
         double horizontal = Math.hypot(leftX, leftZ);
         double rightX = horizontal > 1.0e-5 ? leftX / horizontal : 1;
         double rightZ = horizontal > 1.0e-5 ? leftZ / horizontal : 0;
+        int light = GraduationStormRenderer.weatherLight();
         for (int i = 0; i < columns.length; i++) {
             boolean near = i < MAX_RAIN;
             if (near && i >= count) continue;
@@ -222,10 +223,10 @@ final class StormRain {
             int column = RAIN_COLUMNS[i & 3];
             float u0 = (column + .125f) / 16, u1 = (column + .875f) / 16;
             float vTop = lane.phase - age * .15f, vBottom = vTop + (float) (lane.top - lane.foot) / 6;
-            tex(out, m, lane.footX - dx, lane.foot, lane.footZ - dz, u0, vBottom, 0xE2E9FF, alpha, LightTexture.FULL_BRIGHT);
-            tex(out, m, lane.footX + dx, lane.foot, lane.footZ + dz, u1, vBottom, 0xE2E9FF, alpha, LightTexture.FULL_BRIGHT);
-            tex(out, m, lane.topX + dx, lane.top, lane.topZ + dz, u1, vTop, 0xE2E9FF, alpha, LightTexture.FULL_BRIGHT);
-            tex(out, m, lane.topX - dx, lane.top, lane.topZ - dz, u0, vTop, 0xE2E9FF, alpha, LightTexture.FULL_BRIGHT);
+            tex(out, m, lane.footX - dx, lane.foot, lane.footZ - dz, u0, vBottom, 0xE2E9FF, alpha, light);
+            tex(out, m, lane.footX + dx, lane.foot, lane.footZ + dz, u1, vBottom, 0xE2E9FF, alpha, light);
+            tex(out, m, lane.topX + dx, lane.top, lane.topZ + dz, u1, vTop, 0xE2E9FF, alpha, light);
+            tex(out, m, lane.topX - dx, lane.top, lane.topZ - dz, u0, vTop, 0xE2E9FF, alpha, light);
         }
         sampledLines = count;
         columnsDistant = distant;
@@ -294,9 +295,6 @@ final class StormRain {
 
     private static void tex(VertexConsumer out, Matrix4f m, double x, double y, double z, float u, float v,
             int tint, int alpha, int light) {
-        out.addVertex(m, (float) x, (float) y, (float) z)
-                .setColor(tint >> 16 & 255, tint >> 8 & 255, tint & 255, alpha)
-                .setUv(u, v)
-                .setLight(light);
+        EffectGlow.lit(out, m, (float) x, (float) y, (float) z, alpha << 24 | tint, u, v, light);
     }
 }

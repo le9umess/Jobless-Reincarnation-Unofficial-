@@ -17,6 +17,30 @@
         "class": "dev/joblessreincarnation/client/TomeReading$ArmPoseParameters",
         "field": "READING"
       }
+    },
+    {
+      "enum": "net/minecraft/world/entity/vehicle/Boat$Type",
+      "name": "JOBLESS_REINCARNATION_STONEBARK",
+      "constructor": "(Ljava/util/function/Supplier;Ljava/lang/String;Ljava/util/function/Supplier;Ljava/util/function/Supplier;Ljava/util/function/Supplier;Z)V",
+      "parameters": {
+        "class": "dev/joblessreincarnation/worldgen/demon/wood/DemonBoatTypes",
+        "field": "STONEBARK"
+      }
+    },
+    {
+      "enum": "net/minecraft/world/entity/vehicle/Boat$Type",
+      "name": "JOBLESS_REINCARNATION_WINDBENT",
+      "constructor": "(Ljava/util/function/Supplier;Ljava/lang/String;Ljava/util/function/Supplier;Ljava/util/function/Supplier;Ljava/util/function/Supplier;Z)V",
+      "parameters": {
+        "class": "dev/joblessreincarnation/worldgen/demon/wood/DemonBoatTypes",
+        "field": "WINDBENT"
+      }
+    },
+    {
+      "enum": "net/minecraft/world/entity/MobCategory",
+      "name": "JOBLESS_REINCARNATION_GREAT_TORTOISE",
+      "constructor": "(Ljava/lang/String;IZZI)V",
+      "parameters": ["jobless_reincarnation:great_tortoise", 4, true, true, 128]
     }
   ]
 }

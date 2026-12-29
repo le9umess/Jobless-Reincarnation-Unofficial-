@@ -1,0 +1,94 @@
+{
+  "variants": {
+    "face=floor,facing=north,lit=false": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_floor_off"
+    },
+    "face=floor,facing=east,lit=false": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_floor_off",
+      "y": 90
+    },
+    "face=floor,facing=south,lit=false": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_floor_off",
+      "y": 180
+    },
+    "face=floor,facing=west,lit=false": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_floor_off",
+      "y": 270
+    },
+    "face=floor,facing=north,lit=true": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_floor_lit"
+    },
+    "face=floor,facing=east,lit=true": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_floor_lit",
+      "y": 90
+    },
+    "face=floor,facing=south,lit=true": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_floor_lit",
+      "y": 180
+    },
+    "face=floor,facing=west,lit=true": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_floor_lit",
+      "y": 270
+    },
+    "face=wall,facing=north,lit=false": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_wall_off"
+    },
+    "face=wall,facing=east,lit=false": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_wall_off",
+      "y": 90
+    },
+    "face=wall,facing=south,lit=false": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_wall_off",
+      "y": 180
+    },
+    "face=wall,facing=west,lit=false": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_wall_off",
+      "y": 270
+    },
+    "face=wall,facing=north,lit=true": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_wall_lit"
+    },
+    "face=wall,facing=east,lit=true": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_wall_lit",
+      "y": 90
+    },
+    "face=wall,facing=south,lit=true": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_wall_lit",
+      "y": 180
+    },
+    "face=wall,facing=west,lit=true": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_wall_lit",
+      "y": 270
+    },
+    "face=ceiling,facing=north,lit=false": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_ceiling_off"
+    },
+    "face=ceiling,facing=east,lit=false": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_ceiling_off",
+      "y": 90
+    },
+    "face=ceiling,facing=south,lit=false": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_ceiling_off",
+      "y": 180
+    },
+    "face=ceiling,facing=west,lit=false": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_ceiling_off",
+      "y": 270
+    },
+    "face=ceiling,facing=north,lit=true": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_ceiling_lit"
+    },
+    "face=ceiling,facing=east,lit=true": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_ceiling_lit",
+      "y": 90
+    },
+    "face=ceiling,facing=south,lit=true": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_ceiling_lit",
+      "y": 180
+    },
+    "face=ceiling,facing=west,lit=true": {
+      "model": "jobless_reincarnation:block/commemorative_mine_lamp_ceiling_lit",
+      "y": 270
+    }
+  }
+}

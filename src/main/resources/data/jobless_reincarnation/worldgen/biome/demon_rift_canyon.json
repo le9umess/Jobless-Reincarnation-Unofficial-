@@ -1,0 +1,44 @@
+{
+  "has_precipitation": false,
+  "temperature": 1.2,
+  "downfall": 0,
+  "effects": {
+    "fog_color": 13544348,
+    "sky_color": 8886198,
+    "water_color": 3701889,
+    "water_fog_color": 1326411,
+    "grass_color": 10521940,
+    "foliage_color": 8421721
+  },
+  "spawners": {
+    "monster": [
+      {
+        "type": "jobless_reincarnation:stone_treant",
+        "weight": 1,
+        "minCount": 1,
+        "maxCount": 1
+      },
+      {
+        "type": "jobless_reincarnation:acid_wolf",
+        "weight": 1,
+        "minCount": 1,
+        "maxCount": 1
+      }
+    ]
+  },
+  "spawn_costs": {},
+  "carvers": {},
+  "features": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    []
+  ]
+}

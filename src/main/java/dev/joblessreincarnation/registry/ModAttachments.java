@@ -8,6 +8,7 @@ import dev.joblessreincarnation.magic.MagicKnowledge;
 import dev.joblessreincarnation.magic.ManaData;
 import dev.joblessreincarnation.magic.ManaGrowthData;
 import dev.joblessreincarnation.roa.RoaStudy;
+import dev.joblessreincarnation.worldgen.demon.site.SurveyClaims;
 import dev.joblessreincarnation.training.TrainingProgress;
 import dev.joblessreincarnation.training.AuraVisual;
 import dev.joblessreincarnation.training.SchoolCombatState;
@@ -34,8 +35,18 @@ public final class ModAttachments {
     public static final Supplier<AttachmentType<RoaStudy>> ROA_STUDY = TYPES.register("roa_study", () ->
             AttachmentType.builder(() -> RoaStudy.EMPTY).serialize(RoaStudy.SERIALIZER).copyOnDeath().build());
 
+    // Personal deliveries share their save boundary with the inventory. Never send to trackers.
+    public static final Supplier<AttachmentType<SurveyClaims>> SURVEY_CLAIMS = TYPES.register("survey_claims", () ->
+            AttachmentType.builder(() -> SurveyClaims.EMPTY).serialize(SurveyClaims.SERIALIZER).copyOnDeath().build());
+
     // Recomputed from the Overworld on login/respawn; only the owner needs the journal banner.
     public static final Supplier<AttachmentType<Byte>> NO_VILLAGE = TYPES.register("buena_journal_notice", () ->
+            AttachmentType.builder(() -> (byte) 0)
+                    .sync(OwnerOnlyAttachmentSync.of(net.minecraft.network.codec.ByteBufCodecs.BYTE))
+                    .build());
+
+    // Only the current listener receives this byte. It is neither saved nor copied on respawn.
+    public static final Supplier<AttachmentType<Byte>> MUSIC_REGION = TYPES.register("music_region", () ->
             AttachmentType.builder(() -> (byte) 0)
                     .sync(OwnerOnlyAttachmentSync.of(net.minecraft.network.codec.ByteBufCodecs.BYTE))
                     .build());
@@ -127,6 +138,18 @@ public final class ModAttachments {
 
     /** Server-side world-generation receipts; stored with a protochunk's blocks and entities. */
     public static final Supplier<AttachmentType<net.minecraft.nbt.CompoundTag>> BUENA_CHUNK = TYPES.register("buena_generation", () ->
+            AttachmentType.builder(() -> new net.minecraft.nbt.CompoundTag()).serialize(net.minecraft.nbt.CompoundTag.CODEC).build());
+
+    public static final Supplier<AttachmentType<net.minecraft.nbt.CompoundTag>> LADDER_SECTIONS = TYPES.register("ladder_sections", () ->
+            AttachmentType.builder(() -> new net.minecraft.nbt.CompoundTag()).serialize(net.minecraft.nbt.CompoundTag.CODEC).build());
+
+    // Only between fresh island NOISE and FEATURES. An older saved CARVERS chunk
+    // has no proof of originating with the gate, even when all its stone is intact.
+    public static final Supplier<AttachmentType<net.minecraft.nbt.CompoundTag>> PASS_SUBSTRATE =
+            TYPES.register("rikarisu_substrate", () -> AttachmentType.builder(() -> new net.minecraft.nbt.CompoundTag())
+                    .serialize(net.minecraft.nbt.CompoundTag.CODEC).build());
+
+    public static final Supplier<AttachmentType<net.minecraft.nbt.CompoundTag>> ISLAND_FEATURES = TYPES.register("island_generation", () ->
             AttachmentType.builder(() -> new net.minecraft.nbt.CompoundTag()).serialize(net.minecraft.nbt.CompoundTag.CODEC).build());
 
     public static final Supplier<AttachmentType<net.minecraft.nbt.CompoundTag>> ROA_CHUNK = TYPES.register("roa_generation", () ->

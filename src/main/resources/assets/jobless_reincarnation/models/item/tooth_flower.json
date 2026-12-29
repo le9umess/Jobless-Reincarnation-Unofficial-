@@ -1,0 +1,39 @@
+{
+  "parent": "jobless_reincarnation:block/tooth_flower_open",
+  "display": {
+    "gui": {
+      "rotation": [
+        29,
+        208,
+        0
+      ],
+      "translation": [
+        0,
+        0.6,
+        0
+      ],
+      "scale": [
+        0.89,
+        0.89,
+        0.89
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.65,
+        0.65,
+        0.65
+      ]
+    }
+  }
+}

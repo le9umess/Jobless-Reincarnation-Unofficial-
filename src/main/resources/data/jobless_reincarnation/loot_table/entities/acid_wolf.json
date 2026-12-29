@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:entity",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "jobless_reincarnation:acid_wolf_fang"
+        }
+      ]
+    }
+  ],
+  "random_sequence": "jobless_reincarnation:entities/acid_wolf"
+}

@@ -55,7 +55,7 @@ public final class WandHeldModel {
         });
     }
 
-    private static boolean heldAtRest(Player player, ItemStack stack) {
+    static boolean heldAtRest(Player player, ItemStack stack) {
         if (player.getMainHandItem() != stack && player.getOffhandItem() != stack) return false;
         if ((player.isUsingItem() && player.getUseItem() == stack) || player.getData(ModAttachments.EPIC_WATER_PHASE) != 0) return false;
         var patch = EpicFightCapabilities.getPlayerPatch(player);

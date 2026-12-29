@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "jobless_reincarnation:spiral_fossil"
+    }
+  ],
+  "result": {
+    "id": "jobless_reincarnation:spiral_fragment",
+    "count": 2
+  }
+}

@@ -1,6 +1,13 @@
 {
   "values": [
-    "jobless_reincarnation:earth_wall"
+    "jobless_reincarnation:earth_wall",
+    "jobless_reincarnation:dry_red_earth",
+    "jobless_reincarnation:cracked_red_earth",
+    "jobless_reincarnation:sunbaked_earth",
+    "jobless_reincarnation:windblown_sand",
+    "jobless_reincarnation:coarse_red_sand",
+    "jobless_reincarnation:gravel_wash_stone",
+    "jobless_reincarnation:crystal_dust_earth"
   ],
   "replace": false
 }

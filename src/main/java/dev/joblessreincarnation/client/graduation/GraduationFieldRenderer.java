@@ -6,6 +6,11 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.joblessreincarnation.JoblessReincarnation;
+import dev.joblessreincarnation.client.shader.EffectBuffers;
+import dev.joblessreincarnation.client.shader.EffectGlow;
+import dev.joblessreincarnation.client.shader.EffectGlow.Blend;
+import dev.joblessreincarnation.client.shader.ShaderPacks;
+import dev.joblessreincarnation.client.shader.ShaderPacks.Profile;
 import dev.joblessreincarnation.magic.GraduationStormCasting;
 import dev.joblessreincarnation.network.GraduationScenePayload;
 import dev.joblessreincarnation.network.StudentField;
@@ -38,6 +43,9 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
+import java.util.EnumMap;
+import java.util.Map;
+
 /**
  * The examination ground's own sights for everyone nearby: the tutor's earthen dome, drawn from the snapshot
  * without placing any blocks, with the soil and dust it raises, and the ground a fireball left hot.
@@ -49,6 +57,8 @@ public final class GraduationFieldRenderer {
     private static final int RISE_CHIPS = 12, RISE_DUST = 8, FALL_CHIPS = 16, FALL_DUST = 12, FALL_SPAWN_TICKS = 12;
     private static final int GRAINS_PER_PUFF = 3;
     private static long lastTick = Long.MIN_VALUE;
+    /** The ground around the hot spot as it was this tick. */
+    private static @Nullable Columns columns;
 
     /** Runs ahead of the storm, so the ground marks lie under its rain. */
     @SubscribeEvent(priority = EventPriority.HIGH)
@@ -90,7 +100,7 @@ public final class GraduationFieldRenderer {
         float age = level.getGameTime() - shelter.since() + partial;
         // The open sky over the dome lights it; inside it is only paint.
         int light = LevelRenderer.getLightColor(level, BlockPos.containing(anchor.x, anchor.y + 3.4, anchor.z));
-        var buffers = client.renderBuffers().bufferSource();
+        var buffers = EffectBuffers.immediate();
         var type = RenderType.entityCutoutNoCull(DOME_SHEET);
         PoseStack pose = event.getPoseStack();
         pose.pushPose();
@@ -132,8 +142,10 @@ public final class GraduationFieldRenderer {
         if (!event.getFrustum().isVisible(new AABB(centre.x - reach, centre.y - 2.5, centre.z - reach,
                 centre.x + reach, centre.y + 3.5, centre.z + reach))) return;
         float strength = GraduationHotspotShape.strength(GraduationStormCasting.HOT_TICKS - remaining, remaining);
-        var tops = new Columns(level, centre);
-        var buffers = client.renderBuffers().bufferSource();
+        if (columns == null || !columns.centre.equals(centre)) columns = new Columns(level, centre);
+        var tops = columns;
+        var buffers = EffectBuffers.immediate();
+        var types = HotTypes.current();
         PoseStack pose = event.getPoseStack();
         pose.pushPose();
         try {
@@ -141,22 +153,25 @@ public final class GraduationFieldRenderer {
             var matrix = pose.last().pose();
             int burnLight = LevelRenderer.getLightColor(level, block.above());
             // As in the previews: the dull light, its brighter heart, the ring at three blocks, then the burn.
-            tops.cover(buffers.getBuffer(HotTypes.GLOW), matrix, GraduationHotspotShape.GLOW_HALF, .014f,
-                    0xB04812, .75f * strength, LightTexture.FULL_BRIGHT);
-            tops.cover(buffers.getBuffer(HotTypes.HEART), matrix, GraduationHotspotShape.GLOW_HALF, .016f,
-                    0x601E00, .5f * strength, LightTexture.FULL_BRIGHT);
-            tops.cover(buffers.getBuffer(HotTypes.RING), matrix, GraduationHotspotShape.RING_HALF, .018f,
-                    0xD6681E, .55f * strength, LightTexture.FULL_BRIGHT);
-            tops.cover(buffers.getBuffer(HotTypes.SCORCH), matrix, GraduationHotspotShape.SCORCH_HALF, .02f,
-                    0xFFFFFF, .72f * strength, burnLight);
-            for (var type : HotTypes.GROUND) buffers.endBatch(type);
+            tops.cover(buffers.getBuffer(types.glow), matrix, GraduationHotspotShape.GLOW_HALF, .014f,
+                    0xB04812, .75f * strength, LightTexture.FULL_BRIGHT, false);
+            tops.cover(buffers.getBuffer(types.heart), matrix, GraduationHotspotShape.GLOW_HALF, .016f,
+                    0x601E00, .5f * strength, LightTexture.FULL_BRIGHT, true);
+            tops.cover(buffers.getBuffer(types.ring), matrix, GraduationHotspotShape.RING_HALF, .018f,
+                    0xD6681E, .55f * strength, LightTexture.FULL_BRIGHT, false);
+            tops.cover(buffers.getBuffer(types.scorch), matrix, GraduationHotspotShape.SCORCH_HALF, .02f,
+                    0xFFFFFF, .72f * strength, burnLight, false);
+            buffers.endBatch(types.glow);
+            buffers.endBatch(types.heart);
+            buffers.endBatch(types.ring);
+            buffers.endBatch(types.scorch);
             if (client.options.particles().get() != ParticleStatus.MINIMAL) {
-                VertexConsumer haze = buffers.getBuffer(HotTypes.HAZE);
+                VertexConsumer haze = buffers.getBuffer(types.haze);
                 GraduationHotspotShape.drawWisps(GraduationHotspotShape.wisps(block.asLong() ^ hot.expiresAt()),
                         level.getGameTime() + partial, strength, eye.x - centre.x, eye.z - centre.z,
-                        (x, y, z, red, green, blue, alpha) -> haze.addVertex(matrix, x, y, z)
-                                .setColor(red, green, blue, (int) (255 * alpha)));
-                buffers.endBatch(HotTypes.HAZE);
+                        (x, y, z, red, green, blue, alpha) -> EffectGlow.vertex(haze, matrix, x, y, z,
+                                red, green, blue, (int) (255 * alpha)));
+                buffers.endBatch(types.haze);
             }
         } finally {
             pose.popPose();
@@ -203,7 +218,7 @@ public final class GraduationFieldRenderer {
 
         /** One flat texture of this half-width, cut into a piece on top of each column it covers. */
         void cover(VertexConsumer out, org.joml.Matrix4f matrix, float half, float lift, int tint, float alpha,
-                int light) {
+                int light, boolean adds) {
             double left = centre.x - half, north = centre.z - half, size = 2 * half;
             for (int i = 0; i < SPAN; i++) {
                 double x0 = Math.max(firstX + i, left), x1 = Math.min(firstX + i + 1, left + size);
@@ -213,25 +228,26 @@ public final class GraduationFieldRenderer {
                     double top = tops[i * SPAN + j];
                     if (z1 <= z0 || Double.isNaN(top)) continue;
                     float y = (float) (top - centre.y) + lift;
-                    corner(out, matrix, x0, y, z0, (x0 - left) / size, (z0 - north) / size, tint, alpha, light);
-                    corner(out, matrix, x0, y, z1, (x0 - left) / size, (z1 - north) / size, tint, alpha, light);
-                    corner(out, matrix, x1, y, z1, (x1 - left) / size, (z1 - north) / size, tint, alpha, light);
-                    corner(out, matrix, x1, y, z0, (x1 - left) / size, (z0 - north) / size, tint, alpha, light);
+                    corner(out, matrix, x0, y, z0, (x0 - left) / size, (z0 - north) / size, tint, alpha, light, adds);
+                    corner(out, matrix, x0, y, z1, (x0 - left) / size, (z1 - north) / size, tint, alpha, light, adds);
+                    corner(out, matrix, x1, y, z1, (x1 - left) / size, (z1 - north) / size, tint, alpha, light, adds);
+                    corner(out, matrix, x1, y, z0, (x1 - left) / size, (z0 - north) / size, tint, alpha, light, adds);
                 }
             }
         }
 
         private void corner(VertexConsumer out, org.joml.Matrix4f matrix, double x, float y, double z, double u,
-                double v, int tint, float alpha, int light) {
-            out.addVertex(matrix, (float) (x - centre.x), y, (float) (z - centre.z))
-                    .setColor(tint >> 16 & 255, tint >> 8 & 255, tint & 255, (int) (255 * alpha))
-                    .setUv((float) u, (float) v)
-                    .setLight(light);
+                double v, int tint, float alpha, int light, boolean adds) {
+            float dx = (float) (x - centre.x), dz = (float) (z - centre.z);
+            int colour = (int) (255 * alpha) << 24 | tint;
+            if (adds) EffectGlow.glow(out, matrix, dx, y, dz, colour, (float) u, (float) v);
+            else EffectGlow.lit(out, matrix, dx, y, dz, colour, (float) u, (float) v, light);
         }
     }
 
     @SubscribeEvent
     private static void tick(ClientTickEvent.Post event) {
+        columns = null;
         var client = Minecraft.getInstance();
         if (client.isPaused()) return;
         var scene = nearbyScene(client);
@@ -300,25 +316,44 @@ public final class GraduationFieldRenderer {
     }
 
     /** Translucent marks on the ground, kept apart from the storm's own layers. */
-    private static final class HotTypes extends RenderType {
-        static final RenderType GLOW = mark("glow", "particle/spell/glow", TRANSLUCENT_TRANSPARENCY, false);
-        static final RenderType HEART = mark("heart", "particle/spell/glow", LIGHTNING_TRANSPARENCY, false);
-        static final RenderType RING = mark("ring", "particle/spell/ring", TRANSLUCENT_TRANSPARENCY, false);
-        static final RenderType SCORCH = mark("scorch", "effect/graduation/scorch", TRANSLUCENT_TRANSPARENCY, true);
-        static final RenderType[] GROUND = {GLOW, HEART, RING, SCORCH};
-        static final RenderType HAZE = create("jobless_hotspot_haze", DefaultVertexFormat.POSITION_COLOR,
-                VertexFormat.Mode.QUADS, 4096, false, false, CompositeState.builder()
-                        .setShaderState(POSITION_COLOR_SHADER)
-                        .setCullState(NO_CULL)
-                        .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
-                        .setDepthTestState(LEQUAL_DEPTH_TEST)
-                        .setWriteMaskState(COLOR_WRITE)
-                        .setOutputState(PARTICLES_TARGET)
-                        .createCompositeState(false));
+    static final class HotTypes extends RenderType {
+        private static final ResourceLocation GLOW_SHEET = texture("particle/spell/glow"),
+                RING_SHEET = texture("particle/spell/ring"), SCORCH_SHEET = texture("effect/graduation/scorch");
+        private static final Marks VANILLA = new Marks(mark("glow", GLOW_SHEET, TRANSLUCENT_TRANSPARENCY, false),
+                mark("heart", GLOW_SHEET, LIGHTNING_TRANSPARENCY, false),
+                mark("ring", RING_SHEET, TRANSLUCENT_TRANSPARENCY, false),
+                mark("scorch", SCORCH_SHEET, TRANSLUCENT_TRANSPARENCY, true),
+                create("jobless_hotspot_haze", DefaultVertexFormat.POSITION_COLOR,
+                        VertexFormat.Mode.QUADS, 4096, false, false, CompositeState.builder()
+                                .setShaderState(POSITION_COLOR_SHADER)
+                                .setCullState(NO_CULL)
+                                .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                                .setDepthTestState(LEQUAL_DEPTH_TEST)
+                                .setWriteMaskState(COLOR_WRITE)
+                                .setOutputState(PARTICLES_TARGET)
+                                .createCompositeState(false)));
+        private static final Map<Profile, Marks> IN_PACK = new EnumMap<>(Profile.class);
 
-        private static RenderType mark(String name, String sheet, TransparencyStateShard blend, boolean lit) {
+        /** What to draw with this frame. */
+        static Marks current() {
+            var profile = ShaderPacks.profile();
+            return profile == Profile.NONE ? VANILLA : IN_PACK.computeIfAbsent(profile, HotTypes::inPack);
+        }
+
+        /** The storm's rules: Complementary shows these colours darker, and the burn keeps its lit type there. */
+        private static Marks inPack(Profile profile) {
+            boolean complementary = profile == Profile.COMPLEMENTARY;
+            return new Marks(EffectGlow.type(VANILLA.glow, GLOW_SHEET, true, Blend.COVER, false, 1),
+                    EffectGlow.type(VANILLA.heart, GLOW_SHEET, true, Blend.GLOW, false, 1),
+                    EffectGlow.type(VANILLA.ring, RING_SHEET, true, Blend.COVER, false, 1.1f),
+                    complementary ? VANILLA.scorch
+                            : EffectGlow.type(VANILLA.scorch, SCORCH_SHEET, true, Blend.COVER, false, 1),
+                    EffectGlow.type(VANILLA.haze, null, true, Blend.COVER, false, complementary ? .9f : 1));
+        }
+
+        private static RenderType mark(String name, ResourceLocation sheet, TransparencyStateShard blend, boolean lit) {
             var state = CompositeState.builder()
-                    .setTextureState(new TextureStateShard(texture(sheet), false, false))
+                    .setTextureState(new TextureStateShard(sheet, false, false))
                     .setShaderState(lit ? RENDERTYPE_TEXT_SHADER : RENDERTYPE_EYES_SHADER)
                     .setCullState(NO_CULL)
                     .setTransparencyState(blend)
@@ -335,6 +370,8 @@ public final class GraduationFieldRenderer {
                     () -> {}, () -> {});
         }
     }
+
+    record Marks(RenderType glow, RenderType heart, RenderType ring, RenderType scorch, RenderType haze) {}
 
     private GraduationFieldRenderer() {}
 }

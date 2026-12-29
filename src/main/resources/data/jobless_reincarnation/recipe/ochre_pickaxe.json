@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "III",
+    " P ",
+    " P "
+  ],
+  "key": {
+    "I": {
+      "item": "jobless_reincarnation:ochre_iron_ingot"
+    },
+    "P": {
+      "item": "jobless_reincarnation:stonebark_planks"
+    }
+  },
+  "result": {
+    "id": "jobless_reincarnation:ochre_pickaxe",
+    "count": 1
+  }
+}

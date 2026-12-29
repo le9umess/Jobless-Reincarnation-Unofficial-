@@ -15,6 +15,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.control.LookControl;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.player.Player;
@@ -29,7 +30,17 @@ public final class RoaActor extends PathfinderMob {
             SynchedEntityData.defineId(RoaActor.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> LETTER =
             SynchedEntityData.defineId(RoaActor.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Byte> CAMP =
+            SynchedEntityData.defineId(RoaActor.class, EntityDataSerializers.BYTE);
+    private static final EntityDataAccessor<Long> CAMP_SINCE =
+            SynchedEntityData.defineId(RoaActor.class, EntityDataSerializers.LONG);
     private @Nullable UUID journey;
+    private boolean facingHearth;
+
+    void faceHearth(boolean active) {
+        facingHearth = active && campTraveller();
+    }
+
     // The envelope stays in the hand for the whole invitation, including slow readers.
     private float previousOffer, currentOffer;
     public float offerBlend(float partialTick) { return net.minecraft.util.Mth.lerp(partialTick, previousOffer, currentOffer); }
@@ -42,6 +53,18 @@ public final class RoaActor extends PathfinderMob {
         setCanPickUpLoot(false);
         setInvulnerable(true);
         xpReward = 0;
+        lookControl = new LookControl(this) {
+            @Override public void tick() {
+                // At the village hearth the party faces the fire. Discard an idle gaze
+                // even on the entity tick before the director next updates its heading.
+                if (facingHearth) {
+                    lookAtCooldown = 0;
+                    RoaActor.this.setXRot(0);
+                    return;
+                }
+                super.tick();
+            }
+        };
         if (getNavigation() instanceof GroundPathNavigation ground) {
             ground.setCanPassDoors(true);
             ground.setCanOpenDoors(false);
@@ -64,6 +87,9 @@ public final class RoaActor extends PathfinderMob {
         builder.define(DEMO, false);
         builder.define(LETTER, false);
         builder.define(OLDER, false);
+        // -1 preserves the estate and coach actor's ordinary appearance.
+        builder.define(CAMP, (byte)-1);
+        builder.define(CAMP_SINCE, 0L);
     }
     public boolean isEris() { return getType() == ModContent.ROA_ERIS.get(); }
     public boolean olderEris() { return isEris() && entityData.get(OLDER); }
@@ -71,12 +97,32 @@ public final class RoaActor extends PathfinderMob {
 
     @Override public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
         super.onSyncedDataUpdated(key);
-        if (OLDER.equals(key)) refreshDimensions();
+        if (OLDER.equals(key) || CAMP.equals(key)) refreshDimensions();
     }
 
     @Override public net.minecraft.world.entity.EntityDimensions getDefaultDimensions(net.minecraft.world.entity.Pose pose) {
+        if (olderEris() && campPose() == CampPose.ASLEEP)
+            return net.minecraft.world.entity.EntityDimensions.scalable(1.38F, .7F).withEyeHeight(.45F);
         if (olderEris()) return net.minecraft.world.entity.EntityDimensions.scalable(.59F, 1.70F).withEyeHeight(1.30F);
         return super.getDefaultDimensions(pose);
+    }
+
+    public boolean campTraveller() { return olderEris() && entityData.get(CAMP) >= 0; }
+    public CampPose campPose() { return CampPose.from(entityData.get(CAMP)); }
+    public long campPoseSince() { return entityData.get(CAMP_SINCE); }
+    public boolean travelCloak() {
+        return campTraveller() && campPose() != CampPose.ASLEEP && campPose() != CampPose.WAKING;
+    }
+
+    void campPose(CampPose pose) {
+        if (level().isClientSide || !olderEris() || inCoach() || campTraveller() && pose == campPose()) return;
+        if (pose == CampPose.SITTING || pose == CampPose.RISING) throw new IllegalArgumentException("Companion pose");
+        if (pose.fixed()) {
+            getNavigation().stop();
+            setDeltaMovement(0, 0, 0);
+        }
+        entityData.set(CAMP_SINCE, level().getGameTime());
+        entityData.set(CAMP, (byte)pose.ordinal());
     }
 
     public boolean inCoach() { return journey != null || isPassenger(); }
@@ -111,6 +157,12 @@ public final class RoaActor extends PathfinderMob {
     }
     // Estate actors are reconstructed from personal milestones when someone visits. Do not leave a
     // second copy in an unloaded chunk. The RootVehicle serializes its own passenger tree separately.
+    // Only the travelling companion shares the village gate's approach distance.
+    @Override public boolean shouldRenderAtSqrDistance(double distance) {
+        double range = 72.0 * Entity.getViewScale();
+        return super.shouldRenderAtSqrDistance(distance) || distance < range * range && campTraveller();
+    }
+
     @Override public boolean shouldBeSaved() { return false; }
     @Override public boolean isPushable() { return false; }
     @Override public boolean canBeSeenAsEnemy() { return false; }

@@ -1,6 +1,7 @@
 package dev.joblessreincarnation.client.graduation;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.joblessreincarnation.client.shader.EffectGlow;
 import dev.joblessreincarnation.network.GraduationScenePayload;
 import net.minecraft.client.ParticleStatus;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -147,6 +148,6 @@ final class GraduationStormGround {
     }
 
     private static void point(Matrix4f m, VertexConsumer out, float x, float y, float z, int tint, int alpha) {
-        out.addVertex(m, x, y, z).setColor(tint >> 16 & 255, tint >> 8 & 255, tint & 255, alpha);
+        EffectGlow.vertex(out, m, x, y, z, alpha << 24 | tint, .5f, .5f);
     }
 }

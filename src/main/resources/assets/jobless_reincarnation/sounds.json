@@ -1,0 +1,110 @@
+{
+  "music.buena_village": {
+    "sounds": [
+      {
+        "name": "jobless_reincarnation:music/buena_village",
+        "stream": true,
+        "preload": false
+      }
+    ]
+  },
+  "music.roa_city": {
+    "sounds": [
+      {
+        "name": "jobless_reincarnation:music/roa_city",
+        "stream": true,
+        "preload": false
+      }
+    ]
+  },
+  "music.demon_continent": {
+    "sounds": [
+      {
+        "name": "jobless_reincarnation:music/demon_continent",
+        "stream": true,
+        "preload": false
+      }
+    ]
+  },
+  "music.sparring_duel": {
+    "sounds": [
+      {
+        "name": "jobless_reincarnation:music/sparring_duel",
+        "volume": 0.707945784,
+        "stream": true,
+        "preload": false
+      }
+    ]
+  },
+  "music.battle": {
+    "sounds": [
+      {
+        "name": "jobless_reincarnation:music/battle",
+        "stream": true,
+        "preload": false
+      }
+    ]
+  },
+  "stone_treant.shake": {
+    "subtitle": "subtitles.jobless_reincarnation.stone_treant.shake",
+    "sounds": [
+      {
+        "name": "minecraft:block.gravel.step",
+        "type": "event",
+        "volume": 0.9,
+        "pitch": 0.78
+      },
+      {
+        "name": "minecraft:block.tuff.step",
+        "type": "event",
+        "volume": 0.8,
+        "pitch": 0.75
+      }
+    ]
+  },
+  "stone_treant.unfold": {
+    "subtitle": "subtitles.jobless_reincarnation.stone_treant.unfold",
+    "sounds": [
+      {
+        "name": "minecraft:block.rooted_dirt.break",
+        "type": "event",
+        "volume": 0.95,
+        "pitch": 0.74
+      }
+    ]
+  },
+  "stone_treant.hurt": {
+    "subtitle": "subtitles.jobless_reincarnation.stone_treant.hurt",
+    "sounds": [
+      {
+        "name": "minecraft:block.nether_wood.break",
+        "type": "event",
+        "volume": 0.9,
+        "pitch": 0.88
+      },
+      {
+        "name": "minecraft:block.wood.break",
+        "type": "event",
+        "volume": 0.85,
+        "pitch": 0.82
+      }
+    ]
+  },
+  "stone_treant.death": {
+    "subtitle": "subtitles.jobless_reincarnation.stone_treant.death",
+    "sounds": [
+      {
+        "name": "minecraft:block.deepslate.break",
+        "type": "event",
+        "volume": 1.0,
+        "pitch": 0.65
+      },
+      {
+        "name": "minecraft:block.basalt.break",
+        "type": "event",
+        "volume": 0.95,
+        "pitch": 0.68
+      }
+    ]
+  }
+}

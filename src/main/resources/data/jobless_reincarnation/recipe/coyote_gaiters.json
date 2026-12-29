@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    {
+      "item": "jobless_reincarnation:coyote_pelt"
+    },
+    {
+      "item": "jobless_reincarnation:coyote_pelt"
+    },
+    {
+      "item": "jobless_reincarnation:salt_whisker"
+    },
+    {
+      "item": "jobless_reincarnation:salt_whisker"
+    },
+    {
+      "tag": "minecraft:wool"
+    }
+  ],
+  "result": {
+    "id": "jobless_reincarnation:coyote_gaiters",
+    "count": 1
+  }
+}

@@ -40,6 +40,13 @@ public final class NpcRegistration {
             event.put(ModContent.PHILIP_BOREAS.get(), dev.joblessreincarnation.roa.RoaActor.attributes().build());
             event.put(ModContent.SAUROS_BOREAS.get(), dev.joblessreincarnation.roa.RoaActor.attributes().build());
             event.put(ModContent.ROA_ERIS.get(), dev.joblessreincarnation.roa.RoaActor.attributes().build());
+            event.put(ModContent.RUIJERD.get(), dev.joblessreincarnation.roa.RoaActor.attributes().build());
+            event.put(ModContent.ROWIN_MIGURDIA.get(), dev.joblessreincarnation.roa.MigurdActor.attributes().build());
+            event.put(ModContent.ROKUS_MIGURDIA.get(), dev.joblessreincarnation.roa.MigurdActor.attributes().build());
+            event.put(ModContent.ROKARI_MIGURDIA.get(), dev.joblessreincarnation.roa.MigurdActor.attributes().build());
+            event.put(ModContent.MIGURD_VILLAGER_GIRL.get(), dev.joblessreincarnation.roa.MigurdActor.attributes().build());
+            event.put(ModContent.RIKARISU_GUARD_SNAKE.get(), dev.joblessreincarnation.roa.RikarisuGuard.attributes().build());
+            event.put(ModContent.RIKARISU_GUARD_BOAR.get(), dev.joblessreincarnation.roa.RikarisuGuard.attributes().build());
             event.put(ModContent.ROA_GHISLAINE.get(), dev.joblessreincarnation.roa.RoaActor.attributes().build());
             event.put(ModContent.TOWNSFOLK.get(), TownsfolkEntity.attributes().build());
         }

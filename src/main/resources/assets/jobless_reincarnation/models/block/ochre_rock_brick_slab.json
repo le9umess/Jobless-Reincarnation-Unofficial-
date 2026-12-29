@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/slab",
+  "textures": {
+    "side": "jobless_reincarnation:block/ochre_rock_bricks",
+    "top": "jobless_reincarnation:block/ochre_rock_bricks",
+    "bottom": "jobless_reincarnation:block/ochre_rock_bricks"
+  }
+}

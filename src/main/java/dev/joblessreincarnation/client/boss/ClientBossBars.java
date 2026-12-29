@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
@@ -133,10 +134,33 @@ public final class ClientBossBars {
         clear();
     }
 
+    private static boolean currentPlayer(Player player) {
+        if (BARS.isEmpty() || player == null || !player.isAlive() || player.isRemoved() || player.isSpectator()) return false;
+        Minecraft client = Minecraft.getInstance();
+        return client.player == player && client.level == player.level() && client.getConnection() != null;
+    }
+
+    /** Read the current connection's full scores even when the HUD is hidden, compacted or out of range. */
+    public static boolean localPractice(Player player) {
+        return currentPlayer(player) && PracticeMusic.active(player.level().dimension(), BARS.values(), shown -> shown.view);
+    }
+
+    /** The duel owner is synced while Paul approaches. Only a live round enables the guard. */
+    public static boolean activePaulRound(Player player) {
+        if (!currentPlayer(player)) return false;
+        for (var bar : BARS.values()) {
+            if (bar.view.activePaulRound(player.level().dimension())) return true;
+        }
+        return false;
+    }
+
     /** At most {@code max} bars in the player's dimension: their own fight first, then the nearest. */
     static List<Shown> visible(Player player, int max) {
         List<Shown> here = new ArrayList<>();
-        for (Shown shown : BARS.values()) if (shown.view.dimension().equals(player.level().dimension())) here.add(shown);
+        for (Shown shown : BARS.values()) {
+            if (shown.view.dimension().equals(player.level().dimension())
+                    && PracticeMusic.inHudRange(shown.view, player.position())) here.add(shown);
+        }
         here.sort(Comparator.comparing((Shown s) -> !s.view.participant())
                 .thenComparingDouble(s -> s.view.centre().distanceToSqr(player.position())));
         return here.size() > max ? here.subList(0, max) : here;

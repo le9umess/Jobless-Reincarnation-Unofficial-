@@ -20,6 +20,13 @@ public final class DiaryClientData {
 
     public static DiarySnapshotPayload latest() { return latest; }
 
+    public static void requestChart() {
+        var connection = Minecraft.getInstance().getConnection();
+        if (connection != null && connection.getConnection().isConnected() && latest.chart().visible())
+            net.neoforged.neoforge.network.PacketDistributor.sendToServer(
+                    dev.joblessreincarnation.network.RequestSeaChartPayload.INSTANCE);
+    }
+
     public static boolean takeBookRequest() {
         boolean requested = bookRequested;
         bookRequested = false;

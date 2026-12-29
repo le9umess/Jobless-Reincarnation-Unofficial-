@@ -108,7 +108,16 @@ public final class MireFields {
                 if (owner != null && isRegistered(field) && field.isAlive() && field.activeAt(now)
                         && MireTargets.eligible(owner, target) && MireTargets.touches(field, target)) eligible.add(field);
             }
-            if (eligible.isEmpty() || !applySlow(target)) continue;
+            if (eligible.isEmpty()) continue;
+            double before = ControlSpellTargets.speed(target);
+            if (!applySlow(target)) continue;
+            // Fields share one modifier. Only a real reduction has a source. Choose the oldest
+            // effective field, then the first admitted entity if two fields started together.
+            if (before > 0 && ControlSpellTargets.reduced(before, ControlSpellTargets.speed(target))) {
+                var source = eligible.stream().min(java.util.Comparator.comparingLong(MireEntity::startGameTime)
+                        .thenComparingInt(MireEntity::getId)).orElseThrow();
+                ControlSpellTargets.slowed(source.owner(), target, before);
+            }
             next.add(target);
             effective.addAll(eligible);
             if (!state.affected.contains(target)) {

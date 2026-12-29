@@ -111,11 +111,7 @@ final class Birthday extends RoaEvent {
         if (before.claimed() || before.checkpoint() != RoaStudy.Checkpoint.BIRTHDAY) return;
         var delivery = give(player, () -> RoaEra.recordStaff(player));
         if (delivery != Delivery.GIVEN) {
-            String key = switch (delivery) {
-                case FULL -> "bday10.staff_pending";
-                case RECOVERED -> "bday10.staff_logged";
-                default -> "timeskip.write_failed";
-            };
+            String key = delivery == Delivery.FULL ? "bday10.staff_pending" : "timeskip.write_failed";
             NpcDialogues.narrate(player, eris, List.of(msg(key)));
             return;
         }
@@ -124,21 +120,15 @@ final class Birthday extends RoaEvent {
         NpcDialogues.narrate(player, eris, List.of(say("bday10.party.eris_after"), msg("bday10.staff_received")));
     }
 
-    enum Delivery { GIVEN, FULL, UNAVAILABLE, RECOVERED }
+    enum Delivery { GIVEN, FULL, UNAVAILABLE }
 
-    /** A .dat_old fallback can roll an already delivered gift back to "pending". No new item is minted. */
-    static boolean recover(ServerPlayer player, RoaEra era) {
-        var before = RoaStudy.read(player);
-        var after = before.claim();
-        if (after == before || !before.usable(RoaStory.read(player)) || !era.hasStaff(player.getUUID())) return false;
-        player.setData(ModAttachments.ROA_STUDY, after);
-        return true;
-    }
-
+    /** Only the personal receipt shares a save boundary with the inventory. A durable world
+     * entry can outlive both after a rollback, so EXISTING still needs a real handover. */
     static Delivery give(ServerPlayer player, java.util.function.Supplier<RoaEra.Receipt> checkpoint) {
         var before = RoaStudy.read(player);
         var history = RoaStory.read(player);
-        if (!before.usable(history) || !history.tutor() || history.ride().isPresent()
+        if (!player.serverLevel().getServer().isSameThread() || !RoaStory.eligible(player)
+                || !before.usable(history) || !history.tutor() || history.ride().isPresent()
                 || player.containerMenu != player.inventoryMenu || !player.inventoryMenu.getCarried().isEmpty())
             return Delivery.UNAVAILABLE;
         var after = before.claim();
@@ -146,11 +136,7 @@ final class Birthday extends RoaEvent {
         int slot = player.getInventory().getFreeSlot();
         if (slot < 0) return Delivery.FULL;
         var receipt = checkpoint.get();
-        if (receipt == RoaEra.Receipt.UNAVAILABLE) return Delivery.UNAVAILABLE;
-        if (receipt == RoaEra.Receipt.EXISTING) {
-            player.setData(ModAttachments.ROA_STUDY, after);
-            return Delivery.RECOVERED;
-        }
+        if (receipt != RoaEra.Receipt.NEW && receipt != RoaEra.Receipt.EXISTING) return Delivery.UNAVAILABLE;
         // Inventory.add can report success in creative even if it discarded a full stack.
         player.getInventory().setItem(slot, new ItemStack(ModContent.AQUA_HEARTIA.get()));
         player.setData(ModAttachments.ROA_STUDY, after);

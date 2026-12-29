@@ -1,0 +1,578 @@
+{
+  "parent": "minecraft:block/block",
+  "render_type": "minecraft:solid",
+  "ambientocclusion": true,
+  "textures": {
+    "particle": "#atlas",
+    "atlas": "jobless_reincarnation:block/giant_shell_ridge"
+  },
+  "elements": [
+    {
+      "name": "ridge_0",
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        1,
+        5,
+        16
+      ],
+      "faces": {
+        "up": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            1,
+            16,
+            0
+          ],
+          "rotation": 90
+        },
+        "down": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            0,
+            16,
+            1
+          ],
+          "rotation": 90
+        },
+        "north": {
+          "texture": "#atlas",
+          "uv": [
+            15,
+            11,
+            16,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            11,
+            1,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            0,
+            16,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "ridge_1",
+      "from": [
+        1,
+        0,
+        0
+      ],
+      "to": [
+        3,
+        8,
+        16
+      ],
+      "faces": {
+        "up": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            3,
+            16,
+            1
+          ],
+          "rotation": 90
+        },
+        "down": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            1,
+            16,
+            3
+          ],
+          "rotation": 90
+        },
+        "north": {
+          "texture": "#atlas",
+          "uv": [
+            13,
+            8,
+            15,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#atlas",
+          "uv": [
+            1,
+            8,
+            3,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            1,
+            16,
+            3
+          ]
+        }
+      }
+    },
+    {
+      "name": "ridge_3",
+      "from": [
+        3,
+        0,
+        0
+      ],
+      "to": [
+        5,
+        11,
+        16
+      ],
+      "faces": {
+        "up": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            5,
+            16,
+            3
+          ],
+          "rotation": 90
+        },
+        "down": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            3,
+            16,
+            5
+          ],
+          "rotation": 90
+        },
+        "north": {
+          "texture": "#atlas",
+          "uv": [
+            11,
+            5,
+            13,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#atlas",
+          "uv": [
+            3,
+            5,
+            5,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            3,
+            16,
+            5
+          ]
+        }
+      }
+    },
+    {
+      "name": "ridge_5",
+      "from": [
+        5,
+        0,
+        0
+      ],
+      "to": [
+        6,
+        13,
+        16
+      ],
+      "faces": {
+        "up": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            6,
+            16,
+            5
+          ],
+          "rotation": 90
+        },
+        "down": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            5,
+            16,
+            6
+          ],
+          "rotation": 90
+        },
+        "north": {
+          "texture": "#atlas",
+          "uv": [
+            10,
+            3,
+            11,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#atlas",
+          "uv": [
+            5,
+            3,
+            6,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            5,
+            16,
+            6
+          ]
+        }
+      }
+    },
+    {
+      "name": "ridge_6",
+      "from": [
+        6,
+        0,
+        0
+      ],
+      "to": [
+        10,
+        15,
+        16
+      ],
+      "faces": {
+        "up": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            10,
+            16,
+            6
+          ],
+          "rotation": 90
+        },
+        "down": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            6,
+            16,
+            10
+          ],
+          "rotation": 90
+        },
+        "north": {
+          "texture": "#atlas",
+          "uv": [
+            6,
+            1,
+            10,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#atlas",
+          "uv": [
+            6,
+            1,
+            10,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            6,
+            16,
+            10
+          ]
+        },
+        "east": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            6,
+            16,
+            10
+          ]
+        }
+      }
+    },
+    {
+      "name": "ridge_10",
+      "from": [
+        10,
+        0,
+        0
+      ],
+      "to": [
+        11,
+        13,
+        16
+      ],
+      "faces": {
+        "up": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            11,
+            16,
+            10
+          ],
+          "rotation": 90
+        },
+        "down": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            10,
+            16,
+            11
+          ],
+          "rotation": 90
+        },
+        "north": {
+          "texture": "#atlas",
+          "uv": [
+            5,
+            3,
+            6,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#atlas",
+          "uv": [
+            10,
+            3,
+            11,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            10,
+            16,
+            11
+          ]
+        }
+      }
+    },
+    {
+      "name": "ridge_11",
+      "from": [
+        11,
+        0,
+        0
+      ],
+      "to": [
+        13,
+        11,
+        16
+      ],
+      "faces": {
+        "up": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            13,
+            16,
+            11
+          ],
+          "rotation": 90
+        },
+        "down": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            11,
+            16,
+            13
+          ],
+          "rotation": 90
+        },
+        "north": {
+          "texture": "#atlas",
+          "uv": [
+            3,
+            5,
+            5,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#atlas",
+          "uv": [
+            11,
+            5,
+            13,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            11,
+            16,
+            13
+          ]
+        }
+      }
+    },
+    {
+      "name": "ridge_13",
+      "from": [
+        13,
+        0,
+        0
+      ],
+      "to": [
+        15,
+        8,
+        16
+      ],
+      "faces": {
+        "up": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            15,
+            16,
+            13
+          ],
+          "rotation": 90
+        },
+        "down": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            13,
+            16,
+            15
+          ],
+          "rotation": 90
+        },
+        "north": {
+          "texture": "#atlas",
+          "uv": [
+            1,
+            8,
+            3,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#atlas",
+          "uv": [
+            13,
+            8,
+            15,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            13,
+            16,
+            15
+          ]
+        }
+      }
+    },
+    {
+      "name": "ridge_15",
+      "from": [
+        15,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        5,
+        16
+      ],
+      "faces": {
+        "up": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            16,
+            16,
+            15
+          ],
+          "rotation": 90
+        },
+        "down": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            15,
+            16,
+            16
+          ],
+          "rotation": 90
+        },
+        "north": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            11,
+            1,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#atlas",
+          "uv": [
+            15,
+            11,
+            16,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#atlas",
+          "uv": [
+            0,
+            15,
+            16,
+            16
+          ]
+        }
+      }
+    }
+  ]
+}

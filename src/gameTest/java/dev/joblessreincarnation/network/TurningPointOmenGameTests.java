@@ -133,13 +133,13 @@ public final class TurningPointOmenGameTests {
                 "The omen must exist only in PLAY");
         var channel = matching.getFirst().getValue().get(ID);
         h.assertTrue(channel.type().equals(TurningPointOmenPayload.TYPE) && !channel.optional()
-                        && channel.flow().equals(Optional.of(PacketFlow.CLIENTBOUND)) && "44".equals(channel.version()),
-                "The actual registration requires 44 and permits only the server-to-client direction");
+                        && channel.flow().equals(Optional.of(PacketFlow.CLIENTBOUND)) && "50".equals(channel.version()),
+                "The actual registration requires 50 and permits only the server-to-client direction");
         var advertised = ModdedNetworkQueryPayload.fromRegistry(registry).queries().get(ConnectionProtocol.PLAY)
                 .stream().filter(q -> q.id().equals(ID)).toList();
         h.assertTrue(advertised.size() == 1 && !advertised.getFirst().optional()
                         && advertised.getFirst().flow().equals(Optional.of(PacketFlow.CLIENTBOUND))
-                        && "44".equals(advertised.getFirst().version()), "The actual peer query agrees with the registry");
+                        && "50".equals(advertised.getFirst().version()), "The actual peer query agrees with the registry");
         var buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), h.getLevel().registryAccess());
         try {
             buf.writeBoolean(true);

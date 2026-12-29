@@ -46,7 +46,7 @@ final class CourtSparring {
         player = lesson.player;
         eris = lesson.eris;
         teacher = lesson.ghislaine;
-        centre = Vec3.atBottomCenterOf(city.offset(95, 4, 55));
+        centre = Vec3.atBottomCenterOf(lesson.camp == null ? city.offset(95, 4, 55) : city);
         confirmation = () -> phase == Phase.CONFIRM && lesson.ready() && lesson.woodenSword();
     }
 
@@ -80,17 +80,17 @@ final class CourtSparring {
             return;
         }
         if (!lesson.woodenSword()) {
-            lesson.needSword(teacher, now);
+            lesson.needSword(lesson.stepPartner(), now);
             if (phase == Phase.CUE) enter(Phase.APPROACH);
             return;
         }
-        face(teacher, player.position().lerp(eris.position(), .5));
+        if (teacher != null) face(teacher, player.position().lerp(eris.position(), .5));
         face(eris, player.position());
         if (phase == Phase.OFFER) { offer(now); return; }
         if (phase == Phase.REFEREE) {
-            // The referee takes a real step out of the lesson lane before the two meters appear.
+            // At the estate, wait for the referee to step aside. Camp has no referee.
             Vec3 mark = centre.add(-4, 0, 0);
-            if (!move(teacher, mark, .11, now)) return;
+            if (teacher != null && !move(teacher, mark, .11, now)) return;
             if (!LessonRoom.clearLane(player, eris)) { lesson.askForRoom(now); return; }
             lesson.clearHint();
             enter(Phase.APPROACH);

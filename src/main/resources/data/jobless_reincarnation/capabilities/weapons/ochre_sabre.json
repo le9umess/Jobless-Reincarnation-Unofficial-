@@ -1,0 +1,9 @@
+{
+  "type": "jobless_reincarnation:ochre_sabre",
+  "attributes": {
+    "common": {
+      "impact": 0.9,
+      "max_strikes": 1
+    }
+  }
+}

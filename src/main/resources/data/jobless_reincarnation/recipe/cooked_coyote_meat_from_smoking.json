@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:smoking",
+  "category": "food",
+  "ingredient": {
+    "item": "jobless_reincarnation:raw_coyote_meat"
+  },
+  "result": {
+    "id": "jobless_reincarnation:cooked_coyote_meat"
+  },
+  "experience": 0.35,
+  "cookingtime": 100
+}

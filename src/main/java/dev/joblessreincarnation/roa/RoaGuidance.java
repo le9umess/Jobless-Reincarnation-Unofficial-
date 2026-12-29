@@ -13,7 +13,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 /** One replaceable marker per outing. Never enqueue navigation in the NPC speech queue. */
 public final class RoaGuidance {
     private static final int REFRESH_TICKS = 40;
-    private final UUID session = UUID.randomUUID();
+    private UUID session = UUID.randomUUID();
     private final ResourceLocation dimension;
     private final BlockPos city;
     private final Consumer<RoaWaypointPayload> send;
@@ -65,6 +65,15 @@ public final class RoaGuidance {
     private void publish(long now) {
         lastUpdate = now;
         send.accept(marker);
+    }
+
+    /** A different director may already have published its new marker. The client
+     * permanently retires a displaced session, even if our clear arrives later.
+     * Resume with a fresh session. Normal same-outing revisions are unchanged. */
+    void relinquish() {
+        if (marker == null) return;
+        hide();
+        session = UUID.randomUUID();
     }
 
     public void hide() {

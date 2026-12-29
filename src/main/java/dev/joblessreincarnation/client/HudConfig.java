@@ -30,6 +30,11 @@ public final class HudConfig {
             .translation("jobless_reincarnation.configuration.dialogueCharactersPerSecond")
             .defineInRange("dialogueCharactersPerSecond", 25, 5, 100);
 
+    public static final ModConfigSpec.BooleanValue BACKGROUND_MUSIC = BUILDER
+            .comment("Play regional themes and sparring music using Minecraft's Music volume.")
+            .translation("jobless_reincarnation.configuration.backgroundMusic")
+            .define("backgroundMusic", true);
+
     public static final ModConfigSpec SPEC = BUILDER.build();
 
     private HudConfig() {}

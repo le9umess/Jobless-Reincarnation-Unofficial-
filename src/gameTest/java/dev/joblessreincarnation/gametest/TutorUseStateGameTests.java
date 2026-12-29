@@ -12,6 +12,27 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class TutorUseStateGameTests {
     @GameTest(template="empty")
+    public static void liveGuardKeepsBothHandsWithoutTakingAConversation(GameTestHelper h) {
+        TutorUseState state = new TutorUseState();
+        state.press(true);
+        for (int tick = 0; tick < 20; tick++) {
+            h.assertFalse(state.interact(true, true, true, true), "Main hand passes through on Paul");
+            h.assertFalse(state.interact(true, false, true, true), "Vanilla can reach the shield");
+        }
+        h.assertFalse(state.claimed() || state.hasPermit(), "A guard is ordinary use");
+        h.assertTrue(state.interact(true, true, true, false), "Holding through a new target cannot start a talk");
+        state.release();
+        state.press(true);
+        h.assertFalse(state.interact(true, true, true, false), "Fresh normal consultation still starts");
+        h.assertTrue(state.interact(true, false, true, true), "Moving onto Paul cannot steal the consultation");
+        state.invalidate();
+        h.assertTrue(state.interact(true, false, false, true), "Losing focus cannot release a claim");
+        state.press(true);
+        h.assertFalse(state.interact(true, true, true, true), "Fresh eligible press can guard again");
+        h.succeed();
+    }
+
+    @GameTest(template="empty")
     public static void onePressConsultsOnceAcrossLongHoldAndOffhand(GameTestHelper helper) {
         TutorUseState state = new TutorUseState();
         state.press(true);

@@ -3,12 +3,16 @@ package dev.joblessreincarnation.network;
 import dev.joblessreincarnation.magic.SpellCasting;
 import dev.joblessreincarnation.magic.EarthWallDismantling;
 import dev.joblessreincarnation.registry.ModAttachments;
+import dev.joblessreincarnation.roa.TurningPointScene;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 public final class ModNetworking {
-    private static final String PROTOCOL_VERSION = "44";
+    // 45 keeps the 0.6.0 sparring and waypoint protocol and adds the private music region byte.
+    // 46 adds bounded personal chapter cues and responses. Clients cannot choose where to travel.
+    // 50 extends the private diary with a personal chart and an empty refresh request.
+    private static final String PROTOCOL_VERSION = "50";
 
     public static void register(RegisterPayloadHandlersEvent event) {
         // PayloadRegistrar defaults to the logical main thread.
@@ -27,6 +31,10 @@ public final class ModNetworking {
             if (context.player() instanceof ServerPlayer p)
                 dev.joblessreincarnation.roa.RoaTravel.passengerUse(p, payload.coach());
         });
+        registrar.playToClient(DenRingPayload.TYPE, DenRingPayload.CODEC, (ring, context) -> {
+            if (context.connection().isConnected() && context.player().level().dimension() == net.minecraft.world.level.Level.OVERWORLD)
+                dev.joblessreincarnation.client.monster.DenRingRenderer.receive(ring.centre(),18F,ring.ticks());
+        });
         DiaryNetworking.register(teaser);
         FieldStormNetworking.register(teaser);
         // 43 adds the private Roa sky omen, independent of the public storm channels.
@@ -36,6 +44,17 @@ public final class ModNetworking {
         registrar.playToClient(TurningPointOmenPayload.TYPE, TurningPointOmenPayload.STREAM_CODEC,
                 (payload, context) -> dev.joblessreincarnation.client.omen.TurningPointOmenClient.receive(
                         context.connection(), payload));
+        registrar.playToClient(TurningPointCountdownPayload.TYPE, TurningPointCountdownPayload.STREAM_CODEC,
+                (payload, context) -> dev.joblessreincarnation.client.turn.TurningPointCountdown.receive(
+                        context.connection(), payload));
+        registrar.playToClient(TurningPointPayload.TYPE, TurningPointPayload.STREAM_CODEC,
+                (payload, context) -> dev.joblessreincarnation.client.turn.TurningPointClient.receive(
+                        context.connection(), payload));
+        registrar.playToServer(TurningPointActionPayload.TYPE, TurningPointActionPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer p)
+                        dev.joblessreincarnation.roa.TurningPointScene.answer(p, payload);
+                });
         // 44 replaces repeated travel notices with one private destination for the active leg.
         registrar.playToClient(RoaWaypointPayload.TYPE, RoaWaypointPayload.STREAM_CODEC,
                 (payload, context) -> dev.joblessreincarnation.client.roa.RoaWaypointClient.receive(
@@ -53,8 +72,10 @@ public final class ModNetworking {
             if (dev.joblessreincarnation.client.graduation.GraduationStudentClient.isCurrentConnection(context.connection()))
                 dev.joblessreincarnation.client.graduation.GraduationStudentClient.receiveWet(payload);
         });
-        registrar.playToClient(NpcDialoguePayload.TYPE, NpcDialoguePayload.STREAM_CODEC,
-                (payload, context) -> payload.applyClient());
+        registrar.playToClient(NpcDialoguePayload.TYPE, NpcDialoguePayload.STREAM_CODEC, (payload, context) -> {
+            dev.joblessreincarnation.client.music.RegionMusicClient.narration(context.connection(), payload);
+            payload.applyClient();
+        });
         registrar.playToServer(NpcDialogueChoicePayload.TYPE, NpcDialogueChoicePayload.STREAM_CODEC, (payload, context) -> {
             if (context.player() instanceof ServerPlayer player)
                 dev.joblessreincarnation.npc.NpcDialogues.answer(player, payload);
@@ -76,19 +97,19 @@ public final class ModNetworking {
                 dev.joblessreincarnation.naming.Naming.answer(player, payload.later() ? null : payload.choice());
         });
         registrar.playToServer(OpenJournalPayload.TYPE, OpenJournalPayload.STREAM_CODEC, (payload, context) -> {
-            if (context.player() instanceof ServerPlayer player) {
+            if (context.player() instanceof ServerPlayer player && !TurningPointScene.busy(player)) {
                 SpellCasting.openJournal(player);
                 dev.joblessreincarnation.diary.PlayerDiary.sync(player);
             }
         });
         registrar.playToServer(SelectSpellPayload.TYPE, SelectSpellPayload.STREAM_CODEC, (payload, context) -> {
             if (context.player() instanceof ServerPlayer player && !dev.joblessreincarnation.magic.GraduationStormCasting.active(player)
-                    && player.getData(ModAttachments.CASTING).revision() == payload.revision())
+                    && !TurningPointScene.busy(player) && player.getData(ModAttachments.CASTING).revision() == payload.revision())
                 SpellCasting.select(player, payload.spell());
         });
         registrar.playToServer(RecallSpellPayload.TYPE, RecallSpellPayload.STREAM_CODEC, (payload, context) -> {
             if (context.player() instanceof ServerPlayer player) {
-                if (!dev.joblessreincarnation.magic.GraduationStormCasting.active(player))
+                if (!TurningPointScene.busy(player) && !dev.joblessreincarnation.magic.GraduationStormCasting.active(player))
                     SpellCasting.recall(player, payload.slot(), payload.spell(), payload.revision());
                 // Selected attachment updates are sent before this acknowledgement, also unblock rejected requests.
                 PacketDistributor.sendToPlayer(player, new RecallAckPayload(payload.requestId()));
@@ -97,11 +118,14 @@ public final class ModNetworking {
         registrar.playToClient(RecallAckPayload.TYPE, RecallAckPayload.STREAM_CODEC, (payload, context) ->
                 dev.joblessreincarnation.client.RecallSelectionRequests.acknowledge(payload.requestId()));
         registrar.playToServer(MoveSpellSlotPayload.TYPE, MoveSpellSlotPayload.STREAM_CODEC, (payload, context) -> {
-            if (context.player() instanceof ServerPlayer player && !dev.joblessreincarnation.magic.GraduationStormCasting.active(player))
+            if (context.player() instanceof ServerPlayer player && !TurningPointScene.busy(player)
+                    && !dev.joblessreincarnation.magic.GraduationStormCasting.active(player))
                 SpellCasting.moveSlot(player, payload.spell(), payload.slot(), payload.revision());
         });
         registrar.playToServer(DismissPayload.TYPE, DismissPayload.STREAM_CODEC, (payload, context) -> {
-            if (context.player() instanceof ServerPlayer player) EarthWallDismantling.handle(player, payload);
+            if (context.player() instanceof ServerPlayer player
+                    && (payload.action() == DismissPayload.CANCEL || !TurningPointScene.busy(player)))
+                EarthWallDismantling.handle(player, payload);
         });
         registrar.playToServer(CourseRecordsRequestPayload.TYPE, CourseRecordsRequestPayload.STREAM_CODEC, (payload, context) -> {
             if (!(context.player() instanceof ServerPlayer player)

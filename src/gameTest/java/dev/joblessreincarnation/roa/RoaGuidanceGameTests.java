@@ -71,7 +71,7 @@ public final class RoaGuidanceGameTests {
                 h.assertTrue(f.sessionId().equals(frames.getFirst().sessionId()) && f.revision() == i + 1
                         && (i == 0 || f.label().getString().isEmpty()), "Only the travel leg carries text");
                 RoaWaypointPayload.STREAM_CODEC.encode(buf, f);
-                h.assertValueEqual(RoaWaypointPayload.STREAM_CODEC.decode(buf), f, "Round trip on protocol 44");
+                h.assertValueEqual(RoaWaypointPayload.STREAM_CODEC.decode(buf), f, "Round trip on protocol 46");
                 h.assertFalse(buf.isReadable(), "No trailing data");
                 buf.clear();
             }
@@ -121,15 +121,32 @@ public final class RoaGuidanceGameTests {
         var at = new Vec3(297.41, 76, -568.50);
         var other = at.add(-1, 0, 0);
         for (int i = 0; i < 10; ++i)
-            h.assertFalse(stable.ready(i, other, at.add(-3.6 + i * .21, 0, 1)), "Walking is not an arrival");
+            h.assertFalse(stable.ready(i, at, other, at.add(-3.6 + i * .21, 0, 1)), "Walking is not an arrival");
         for (int i = 12; i < 17; ++i) {
-            h.assertFalse(stable.ready(i, other, at), "No skipped tick or early arrival");
-            h.assertFalse(stable.ready(i, other, at), "The same server tick cannot count twice");
+            h.assertFalse(stable.ready(i, at, other, at), "No skipped tick or early arrival");
+            h.assertFalse(stable.ready(i, at, other, at), "The same server tick cannot count twice");
         }
-        h.assertFalse(stable.ready(17, other.add(.22, 0, 0), at), "The other actor can invalidate the hold");
+        h.assertFalse(stable.ready(17, at, other.add(.22, 0, 0), at), "The other actor can invalidate the hold");
         stable.reset();
-        for (int i = 0; i < 5; ++i) h.assertFalse(stable.ready(i, other, at), "Independent new leg");
-        h.assertTrue(stable.ready(5, other, at), "Both actors held still for six validated ticks");
+        for (int i = 0; i < 5; ++i) h.assertFalse(stable.ready(i, at, other, at), "Independent new leg");
+        h.assertTrue(stable.ready(5, at, other, at), "All three held still for six validated ticks");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "roaMeet")
+    public static void evenSlowPlayerMovementDelaysAnAutomaticExchange(GameTestHelper h) {
+        var stable = new RoaEvent.Arrival();
+        var owner = new Vec3(310.915, 76, -598.510);
+        var eris = new Vec3(308.371, 76, -598.503);
+        var guide = eris.add(0, 0, 1);
+        for (int tick = 0; tick < 12; ++tick) {
+            h.assertFalse(stable.ready(tick, owner.add(tick * .019, 0, 0), eris, guide),
+                    "Small walking steps cannot accumulate into a settled window");
+        }
+        var stopped = owner.add(.5, 0, 0);
+        for (int tick = 12; tick < 17; ++tick)
+            h.assertFalse(stable.ready(tick, stopped, eris, guide), "The last step starts a fresh hold");
+        h.assertTrue(stable.ready(17, stopped, eris, guide), "Stationary owner and companions open on the sixth tick");
         h.succeed();
     }
 

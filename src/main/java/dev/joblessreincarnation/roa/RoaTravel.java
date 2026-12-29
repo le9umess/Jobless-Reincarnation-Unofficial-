@@ -55,14 +55,31 @@ public final class RoaTravel {
     private static Component dest(boolean village) { return tr(MESSAGE + "carriage.dest." + (village ? "buena" : "roa")); }
     private static Option choice(String key, Runnable action) { return new Option(tr(key), action); }
 
+    static boolean publicFare(RoaProgress state, boolean departed) {
+        return state.canTravel() || departed && state.visited() && state.ride().isEmpty();
+    }
+
+    /** Once the estate is empty an unfinished escort must neither lock a visitor in town nor
+     * become a free fare. Use the ordinary ticket calculation, retaining the real story fields. */
+    static RoaProgress boarding(RoaProgress state, Ride ticket, boolean departed) {
+        if (!departed) return state.board(ticket);
+        if (ticket.line() == Line.ESCORT || !publicFare(state, true)) return state;
+        if (!state.escorting()) return state.board(ticket);
+        // Reuse the canonical fee bits from a temporary quote. Never save the quote as player progress.
+        var fare = RoaProgress.EMPTY.visit().board(ticket);
+        return new RoaProgress(state.stage(), state.visited(), state.letter(), state.courses(),
+                fare.ride(), fare.interrupted(), state.paidRoutes() | fare.paidRoutes());
+    }
+
     static void tickets(ServerPlayer p, @Nullable TownsfolkEntity host) {
         var env = RoaStory.world(p.serverLevel());
         if (env == null || p.isPassenger() || RoaEvent.attending(p)) return;
         boolean village = host != null;
         BlockPos post = RoaRoutes.villageSign(env);
         var state = RoaStory.read(p);
-        boolean escort = host != null && state.canResumeAtRoa();
-        boolean unlocked = escort || state.canTravel();
+        boolean departed = VoyageEstate.departed(p.serverLevel());
+        boolean escort = !departed && host != null && state.canResumeAtRoa();
+        boolean unlocked = escort || publicFare(state, departed);
         Line line = village ? Line.TO_BUENA : Line.TO_ROA;
         boolean paid = state.prepaid(line);
         var greeting = tr(DIALOGUE + "roa.coach_01");
@@ -76,11 +93,12 @@ public final class RoaTravel {
                     if (host == null ? !RoaInteractions.atSign(p, post)
                             : !RoaMarket.ownsSlot(p, host) || !host.slot().endsWith("/coach_01")) return;
                     var current = RoaStory.read(p);
+                    if (departed != VoyageEstate.departed(p.serverLevel())) return;
                     if (escort) {
                         if (current.canResumeAtRoa() && !resumeEscort(p, env)) notice(p, "blocked");
                         return;
                     }
-                    if (!current.canTravel() || paid != current.prepaid(line)) return;
+                    if (!publicFare(current, departed) || paid != current.prepaid(line)) return;
                     var quote = paid ? RoaCoins.Result.PAID : RoaCoins.quote(p, FARE);
                     if (quote != RoaCoins.Result.PAID) {
                         denied(p, quote);
@@ -104,6 +122,7 @@ public final class RoaTravel {
 
     static void boardEscort(ServerPlayer p, RoaEnvironment env) {
         var state = RoaStory.read(p);
+        if (VoyageEstate.departed(p.serverLevel())) return;
         if (!state.awaitingEscort() || p.isPassenger() || p.isSleeping() || p.isVehicle() || NpcDialogues.reading(p)) return;
         var at = RoaRoutes.villageSign(env).south(4);
         var level = p.serverLevel();
@@ -124,12 +143,13 @@ public final class RoaTravel {
 
     /** Called only on the confirmed city seller option. A rejected start keeps the interruption intact. */
     static boolean resumeEscort(ServerPlayer p, RoaEnvironment env) {
-        return RoaStory.read(p).canResumeAtRoa() && board(p, env, new Ride(UUID.randomUUID(), Line.ESCORT));
+        return !VoyageEstate.departed(p.serverLevel()) && RoaStory.read(p).canResumeAtRoa()
+                && board(p, env, new Ride(UUID.randomUUID(), Line.ESCORT));
     }
 
     private static boolean board(ServerPlayer p, RoaEnvironment env, Ride ticket) {
         var original = RoaStory.read(p);
-        var next = original.board(ticket);
+        var next = boarding(original, ticket, VoyageEstate.departed(p.serverLevel()));
         if (next == original) return false;
         var world = p.serverLevel();
         boolean escort = ticket.line() == Line.ESCORT;
@@ -192,7 +212,7 @@ public final class RoaTravel {
                 || coachId != coach.getId() || RoaStory.world(p.serverLevel()) == null || NpcDialogues.reading(p)) return;
         var state = RoaStory.read(p);
         var ride = state.ride().orElse(null);
-        if (ride == null || !coach.matches(p, ride.id())) return;
+        if (ride == null || !aboard(p, coach, ride)) return;
         var timing = TIMINGS.computeIfAbsent(p, ignored -> new Timing());
         if (p.tickCount < timing.nextUse) return;
         timing.nextUse = p.tickCount + 5;
@@ -216,7 +236,8 @@ public final class RoaTravel {
     }
 
     private static boolean aboard(ServerPlayer p, RoaCoachEntity coach, Ride ride) {
-        return p.getVehicle() == coach && coach.matches(p, ride.id()) && RoaStory.read(p).matches(ride.id(), ride.line());
+        return (ride.line() != Line.ESCORT || !VoyageEstate.departed(p.serverLevel()))
+                && p.getVehicle() == coach && coach.matches(p, ride.id()) && RoaStory.read(p).matches(ride.id(), ride.line());
     }
 
     private static void letter(ServerPlayer p, RoaCoachEntity coach, RoaActor guide, Ride ride, int page) {
@@ -247,6 +268,7 @@ public final class RoaTravel {
     }
 
     static void giveLetter(ServerPlayer p) {
+        if (VoyageEstate.departed(p.serverLevel())) return;
         var progress = RoaStory.read(p);
         if (progress.keepLetter() == progress) return;
         var book = new ItemStack(Items.WRITTEN_BOOK);
@@ -267,11 +289,60 @@ public final class RoaTravel {
         var next = state.interrupt(ticket.id());
         RoaStory.save(p, next);
         TIMINGS.remove(p);
-        notice(p, next.canResumeAtRoa() ? "escort_interrupted" : "interrupted");
+        // The older interruption hint refers everyone to Paul, including public passengers.
+        if (VoyageEstate.departed(p.serverLevel())) NpcDialogues.travelNotice(p, DRIVER, tr(TICKET + "resume"));
+        else notice(p, next.canResumeAtRoa() ? "escort_interrupted" : "interrupted");
+    }
+
+    /** End only the old private route. A public coach can carry a former escort passenger. */
+    static void closeEscort(ServerPlayer p, RoaProgress state) {
+        if (!VoyageEstate.departed(p.serverLevel())) return;
+        var ride = state.ride().orElse(null);
+        if (ride == null) {
+            if (state.awaitingEscort() && TIMINGS.remove(p) != null) {
+                var env = RoaStory.world(p.serverLevel());
+                if (env != null) p.serverLevel().getChunkSource().removeRegionTicket(BOARDING,
+                        new ChunkPos(RoaRoutes.villageSign(env).south(4)), 3, p.getUUID(), false);
+            }
+            return;
+        }
+        if (ride.line() != Line.ESCORT) return;
+        var coach = RoaCoachEntity.find(p, ride.id());
+        var timing = TIMINGS.computeIfAbsent(p, ignored -> new Timing());
+        if (coach == null) {
+            // Vanilla restores the saved root and its passengers separately. Never create a replacement.
+            if (++timing.missingTicks < 120) return;
+        } else {
+            if (timing.nextUse > p.tickCount) return;
+            timing.nextUse = p.tickCount + 10;
+            if (!release(p, coach, ride)) return;
+        }
+        TIMINGS.remove(p);
+        // No synthetic arrival, letter, refund or prompt to retry a journey which no longer exists.
+        RoaStory.save(p, RoaStory.read(p).interrupt(ride.id()));
+    }
+
+    static boolean release(ServerPlayer p, RoaCoachEntity coach, Ride ride) {
+        if (ride.line() != Line.ESCORT || !RoaStory.read(p).matches(ride.id(), Line.ESCORT)
+                || !coach.matches(p, ride.id()) || coach.companionId() == null) return false;
+        var guide = companion(coach, ride);
+        if (guide != null && guide.getType() != ModContent.ROA_GHISLAINE.get()) return false;
+        for (var rider : coach.getPassengers()) if (rider != p && rider != guide) return false;
+        // The vehicle's own recovery exit verifies a loaded dry floor and both standing boxes.
+        // During chunk restoration its fallback is the original seat. Wait instead of ejecting there.
+        if (p.getVehicle() == coach && coach.getDismountLocationForPassenger(p).equals(p.position())) return false;
+        if (!coach.cancel(p, ride.id()) || p.getVehicle() == coach) return false;
+        if (guide != null && !guide.isRemoved() && !guide.isPassenger() && guide.accompanying(ride.id()))
+            guide.discard();
+        return true;
     }
 
     static void tick(ServerPlayer p, RoaProgress state, RoaEnvironment env) {
         Ride ticket = state.ride().orElseThrow();
+        if (ticket.line() == Line.ESCORT && VoyageEstate.departed(p.serverLevel())) {
+            closeEscort(p, state);
+            return;
+        }
         Timing clock = TIMINGS.computeIfAbsent(p, ignored -> new Timing());
         var coach = RoaCoachEntity.find(p, ticket.id());
         if (coach == null || (clock.seated && p.getVehicle() != coach) || !coach.resume(p, ticket.id())) {
@@ -285,7 +356,8 @@ public final class RoaTravel {
         clock.seated = true;
         clock.missingTicks = 0;
         boolean reading = NpcDialogues.reading(p);
-        if (state.stage() == Stage.AWAKE && !reading && ++clock.pausedTicks % 200 == 0)
+        boolean awaitingLetter = ticket.line() == Line.ESCORT && state.stage() == Stage.AWAKE;
+        if (awaitingLetter && !reading && ++clock.pausedTicks % 200 == 0)
             NpcDialogues.travelNotice(p, GUIDE, tr(MESSAGE + "roa_escort.read_hint"));
         var travelling = companion(coach, ticket);
         if (travelling != null) {
@@ -293,7 +365,7 @@ public final class RoaTravel {
             // The player sees the offer from the seat even before opening the dialogue.
             travelling.offerLetter(state.stage() == Stage.AWAKE && !clock.readingLetter);
         }
-        var result = coach.drive(p, ticket.id(), !reading && state.stage() != Stage.AWAKE);
+        var result = coach.drive(p, ticket.id(), !reading && !awaitingLetter);
         if ((result == RoaCoachEntity.Result.ARRIVED || result == RoaCoachEntity.Result.INTERRUPTED)
                 && travelling != null && !travelling.isPassenger() && travelling.accompanying(ticket.id())) travelling.discard();
         if (result == RoaCoachEntity.Result.INTERRUPTED && !p.isPassenger()) {

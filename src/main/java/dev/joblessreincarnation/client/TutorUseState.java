@@ -43,8 +43,13 @@ public final class TutorUseState {
      * @return true to cancel the entire vanilla use attempt, including its other hand/item fallback
      */
     public boolean interact(boolean tutorTarget, boolean mainHand, boolean eligible) {
+        return interact(tutorTarget, mainHand, eligible, false);
+    }
+
+    /** Duel items use vanilla hand order. It cannot take over a claimed press. */
+    public boolean interact(boolean tutorTarget, boolean mainHand, boolean eligible, boolean combat) {
         if (claimed) return true;
-        if (!tutorTarget) {
+        if (!tutorTarget || (combat && eligible)) {
             // Only a fresh, eligible press establishes an ordinary gesture. Stale logical use does not.
             if (permit && eligible) ordinaryUse = true;
             permit = false;

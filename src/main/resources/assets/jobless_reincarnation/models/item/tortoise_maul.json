@@ -1,0 +1,141 @@
+{
+  "loader": "neoforge:separate_transforms",
+  "gui_light": "front",
+  "textures": {
+    "particle": "jobless_reincarnation:item/tortoise_maul"
+  },
+  "base": {
+    "parent": "jobless_reincarnation:item/tortoise_maul_held"
+  },
+  "perspectives": {
+    "gui": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "jobless_reincarnation:item/tortoise_maul"
+      },
+      "loader": "neoforge:item_layers",
+      "gui_light": "front"
+    }
+  },
+  "display": {
+    "firstperson_righthand": {
+      "rotation": [
+        5,
+        7,
+        -1
+      ],
+      "translation": [
+        0.98,
+        -0.64,
+        -3.68
+      ],
+      "scale": [
+        0.755,
+        0.755,
+        0.755
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        5,
+        -173,
+        1
+      ],
+      "translation": [
+        0.98,
+        -0.64,
+        -3.68
+      ],
+      "scale": [
+        0.755,
+        0.755,
+        0.755
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        0,
+        90,
+        -10
+      ],
+      "translation": [
+        0,
+        -1.13,
+        1.41
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        0,
+        -90,
+        10
+      ],
+      "translation": [
+        0,
+        -1.13,
+        1.41
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        -8
+      ],
+      "translation": [
+        0,
+        -2,
+        0
+      ],
+      "scale": [
+        0.55,
+        0.55,
+        0.55
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        3,
+        0
+      ],
+      "scale": [
+        0.34,
+        0.34,
+        0.34
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        5,
+        0
+      ],
+      "scale": [
+        0.42,
+        0.42,
+        0.42
+      ]
+    }
+  }
+}

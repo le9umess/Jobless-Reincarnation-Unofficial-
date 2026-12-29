@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "tag": "jobless_reincarnation:windbent_logs"
+    }
+  ],
+  "result": {
+    "id": "jobless_reincarnation:windbent_planks",
+    "count": 4
+  },
+  "group": "planks"
+}

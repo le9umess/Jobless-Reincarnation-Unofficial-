@@ -13,10 +13,12 @@ import dev.joblessreincarnation.magic.SpellCatalog;
 import dev.joblessreincarnation.magic.SpellCasting;
 import dev.joblessreincarnation.network.BossBarPayload;
 import dev.joblessreincarnation.network.RemoveBossBarPayload;
+import dev.joblessreincarnation.npc.FamilyInteractions;
 import dev.joblessreincarnation.npc.FamilyResidentEntity;
 import dev.joblessreincarnation.registry.ModAttachments;
 import dev.joblessreincarnation.registry.ModContent;
 import dev.joblessreincarnation.training.SwordTrainingProgress;
+import dev.joblessreincarnation.worldgen.demon.gear.WastelandGear;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -33,12 +35,15 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.protocol.game.ServerboundInteractPacket;
+import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
@@ -233,12 +238,132 @@ public final class PaulDuelGameTests {
             });
         });
     }
+    @GameTest(template="p01_arena",timeoutTicks=160)
+    public static void activeDuelOwnerCanUseEitherShieldAgainstPaul(GameTestHelper h) {
+        Setup s = setup(h);
+        begin(s, (x, bout) -> {
+            for (var shield : List.of(Items.SHIELD, WastelandGear.get("tortoise_shield"))) {
+                for (var hand : InteractionHand.values()) {
+                    s.player.setItemInHand(hand, new ItemStack(shield));
+                    s.peer.setItemInHand(hand, new ItemStack(shield));
+                    var specific = new PlayerInteractEvent.EntityInteractSpecific(s.player, hand, s.paul, Vec3.ZERO);
+                    var general = new PlayerInteractEvent.EntityInteract(s.player, hand, s.paul);
+                    FamilyInteractions.specific(specific);
+                    FamilyInteractions.general(general);
+                    h.assertFalse(specific.isCanceled() || general.isCanceled(),
+                            "Family interaction must let the duelist use " + shield + " in " + hand);
+                    h.assertFalse(PaulDuel.combatUse(s.peer, s.paul, hand),
+                            "A spectator carrying the same shield has no combat-use bypass");
+                }
+            }
+            for (var shield : List.of(Items.SHIELD, WastelandGear.get("tortoise_shield"))) {
+                s.player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(shield));
+                for (var main : List.of(ItemStack.EMPTY, new ItemStack(Items.WOODEN_SWORD),
+                        new ItemStack(ModContent.PRACTICE_WOODEN_SWORD.get()))) {
+                    s.player.setItemInHand(InteractionHand.MAIN_HAND, main);
+                    s.peer.setItemInHand(InteractionHand.MAIN_HAND, main.copy());
+                    h.assertTrue(PaulDuel.combatUse(s.player, s.paul, InteractionHand.MAIN_HAND)
+                            && !PaulDuel.combatUse(s.peer, s.paul, InteractionHand.MAIN_HAND),
+                            "Only a matching duelist can present a shield");
+                    int oldPackets = s.player.payloads.size();
+                    for (var hand : InteractionHand.values()) {
+                        var specific = new PlayerInteractEvent.EntityInteractSpecific(s.player, hand, s.paul, Vec3.ZERO);
+                        var general = new PlayerInteractEvent.EntityInteract(s.player, hand, s.paul);
+                        FamilyInteractions.specific(specific);
+                        FamilyInteractions.general(general);
+                        h.assertFalse(specific.isCanceled() || general.isCanceled(),
+                                "Both hands must be able to reach the offhand shield from " + main + " at " + hand);
+                    }
+                    h.assertTrue(s.player.payloads.size() == oldPackets, "Shield fallback is not a conversation");
+                }
+            }
+            s.player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            s.player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+            h.assertFalse(PaulDuel.combatUse(s.player, s.paul, InteractionHand.MAIN_HAND),
+                    "Empty hands alone do not bypass Paul's ordinary interaction");
+            s.player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
+            s.player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIRT));
+            h.assertFalse(PaulDuel.combatUse(s.player, s.paul, InteractionHand.MAIN_HAND),
+                    "Ordinary items still follow family interaction");
+            done(s);
+        });
+    }
+
+    @GameTest(template="p01_arena",timeoutTicks=160)
+    public static void activePaulAcceptsBothOffhandUsePacketsAndBlocksAFrontalHit(GameTestHelper h) {
+        Setup s = setup(h);
+        begin(s, (x, bout) -> {
+            var p = s.player;
+            int sequence = 0;
+            for (var shield : List.of(Items.SHIELD, WastelandGear.get("tortoise_shield"))) {
+                for (var main : List.of(ItemStack.EMPTY, new ItemStack(Items.WOODEN_SWORD))) {
+                    p.setItemInHand(InteractionHand.MAIN_HAND, main);
+                    p.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(shield));
+                    p.setPos(s.paul.position().add(0, 0, -2));
+                    p.setOnGround(true);
+                    p.setYRot(0);
+                    p.setXRot(0);
+                    int before = p.talks.size();
+                    for (var hand : InteractionHand.values()) {
+                        p.connection.handleInteract(ServerboundInteractPacket.createInteractionPacket(
+                                s.paul, false, hand, new Vec3(0, 1, 0)));
+                        p.connection.handleInteract(ServerboundInteractPacket.createInteractionPacket(
+                                s.paul, false, hand));
+                        if (!p.getItemInHand(hand).isEmpty())
+                            p.connection.handleUseItem(new ServerboundUseItemPacket(hand, ++sequence, 0, 0));
+                    }
+                    h.assertTrue(p.talks.size() == before && p.isUsingItem() && p.getUsedItemHand() == InteractionHand.OFF_HAND,
+                            "Vanilla use packets must start the offhand shield, not a dialogue: " + shield + "/" + main);
+                    for (int i = 0; i < 6; i++) p.doTick();
+                    h.assertTrue(p.isBlocking(), "Held shield completes its native raise");
+                    float hp = p.getHealth();
+                    p.invulnerableTime = 0;
+                    p.hurt(s.paul.damageSources().mobAttack(s.paul), 7);
+                    h.assertTrue(p.getHealth() == hp && p.getOffhandItem().getDamageValue() > 0,
+                            "An active shield takes a real frontal hit instead of the player: " + shield + "/" + main);
+                    p.stopUsingItem();
+                }
+            }
+            done(s);
+        });
+    }
+
     @GameTest(template="p01_arena",timeoutTicks=140)
     public static void logoutClearsSessionAndViewerBar(GameTestHelper h){
         Setup s=setup(h);begin(s,(x,b)->{
             s.player.close();
             h.assertTrue(PaulDuel.bout(s.paul)==null&&s.paul.duelStance()==0,"Logout immediately clears this encounter");
             h.assertTrue(s.peer.payloads.stream().anyMatch(p->p instanceof RemoveBossBarPayload v&&v.id().equals(b.id)),"Observer receives a removal, not an orphaned bar");done(s);
+        });
+    }
+    @GameTest(template="p01_arena",timeoutTicks=240)
+    public static void onlyOwnerKeepsTheSameBoutBeyondViewRangeDuringGrace(GameTestHelper h){
+        Setup s=setup(h);begin(s,(x,b)->{
+            Vec3 inside=s.player.position(), above=b.arena.centre().add(0,9,0);
+            h.assertTrue(s.peer.payloads.stream().anyMatch(p->p instanceof BossBarPayload v&&v.id().equals(b.id)
+                    &&!v.participant()),"The spectator initially has this bout");
+            s.player.payloads.clear();s.peer.payloads.clear();
+            s.player.setPos(above);s.peer.setPos(above.add(1,0,0));
+            after(s,8,()->{
+                h.assertTrue(b.outside>=0&&b.active(),"Outside the display height during grace");
+                h.assertTrue(s.player.payloads.stream().anyMatch(p->p instanceof BossBarPayload v&&v.id().equals(b.id)
+                        &&v.participant()&&v.stage()==1),"The owner keeps an authorized full update");
+                h.assertTrue(s.peer.payloads.stream().anyMatch(p->p instanceof RemoveBossBarPayload v&&v.id().equals(b.id))
+                        &&s.peer.payloads.stream().noneMatch(p->p instanceof BossBarPayload v&&v.id().equals(b.id)),
+                        "Leaving display range still removes the observer");
+                s.player.setPos(inside);
+                after(s,4,()->{
+                    h.assertTrue(b.outside<0&&PaulDuel.bout(s.paul)==b&&s.player.payloads.stream().noneMatch(
+                            p->p instanceof RemoveBossBarPayload v&&v.id().equals(b.id)),"Re-entry never withdrew the owner's bar");
+                    s.player.setPos(above);
+                    after(s,PaulDuel.LEAVE_GRACE+2,()->{
+                        h.assertTrue(b.stage==PaulDuel.Stage.RESULT&&s.player.payloads.stream().anyMatch(
+                                p->p instanceof RemoveBossBarPayload v&&v.id().equals(b.id)),
+                                "An out-of-range owner loses the view when the grace expires");
+                        done(s);
+                    });
+                });
+            });
         });
     }
     @GameTest(template="p01_home_approach",timeoutTicks=790)
@@ -656,6 +781,82 @@ public final class PaulDuelGameTests {
                 s.paul.invulnerableTime=0;float score=b.remaining;
                 after(s,15,()->{h.assertTrue(b.remaining<score,"registered owner field's nova lowers the duel bar");h.assertTrue(s.paul.getHealth()==20,"story NPC health preserved");done(s);});
             });
+        });
+    }
+
+    @GameTest(template="p01_arena",timeoutTicks=160)
+    public static void activePaulAllowsOffhandMealsAndDrinksOnlyForTheDuelist(GameTestHelper h) {
+        Setup s = setup(h);
+        begin(s, (x, bout) -> {
+            var p = s.player;
+            var main = InteractionHand.MAIN_HAND;
+            var off = InteractionHand.OFF_HAND;
+            var hit = new Vec3(0, 1, 0);
+            p.setPos(s.paul.position().add(0, 0, -2));
+            p.setOnGround(true);
+            p.setYRot(0);
+            p.setXRot(0);
+            p.getFoodData().setFoodLevel(10);
+            int sequence = 0;
+            int talks = p.talks.size();
+
+            // Sending an offhand packet unconditionally would bypass a consumed main-hand
+            // interaction. Check both gates first, then exercise the actual packet listeners.
+            class Gate {
+                void check(WatchingActor actor, InteractionHand hand, boolean allow) {
+                    var specific = new PlayerInteractEvent.EntityInteractSpecific(actor, hand, s.paul, hit);
+                    var general = new PlayerInteractEvent.EntityInteract(actor, hand, s.paul);
+                    FamilyInteractions.specific(specific);
+                    FamilyInteractions.general(general);
+                    h.assertTrue(specific.isCanceled() == !allow && general.isCanceled() == !allow
+                                    && (allow || specific.getCancellationResult().consumesAction()
+                                            && general.getCancellationResult().consumesAction()),
+                            "Expected combat use=" + allow + " for " + hand + " with "
+                                    + actor.getMainHandItem() + " / " + actor.getOffhandItem());
+                }
+            }
+            var gate = new Gate();
+            for (var supply : List.of(Items.COOKED_BEEF, Items.MILK_BUCKET)) {
+                for (var weapon : List.of(ItemStack.EMPTY, new ItemStack(Items.WOODEN_SWORD))) {
+                    p.setItemInHand(main, weapon);
+                    p.setItemInHand(off, new ItemStack(supply));
+                    h.assertFalse(p.isUsingItem(), "Each use starts from idle");
+                    for (var hand : InteractionHand.values()) {
+                        gate.check(p, hand, true);
+                        p.connection.handleInteract(ServerboundInteractPacket.createInteractionPacket(s.paul, false, hand, hit));
+                        p.connection.handleInteract(ServerboundInteractPacket.createInteractionPacket(s.paul, false, hand));
+                        if (!p.getItemInHand(hand).isEmpty())
+                            p.connection.handleUseItem(new ServerboundUseItemPacket(hand, ++sequence, 0, 0));
+                        if (hand == main) h.assertFalse(p.isUsingItem(), "Main hand leaves the use available");
+                    }
+                    h.assertTrue(p.isUsingItem() && p.getUsedItemHand() == off && p.getUseItem().is(supply)
+                                    && p.talks.size() == talks && PaulDuel.bout(s.paul) == bout && bout.active(),
+                            "Real offhand use, not a conversation: " + supply + " / " + weapon);
+                    p.stopUsingItem();
+                    h.assertTrue(p.getOffhandItem().is(supply) && p.getOffhandItem().getCount() == 1,
+                            "Stop before consuming the test portion");
+                    s.peer.setItemInHand(main, weapon.copy());
+                    s.peer.setItemInHand(off, new ItemStack(supply));
+                    gate.check(s.peer, main, false);
+                    gate.check(s.peer, off, false);
+                }
+            }
+            p.setItemInHand(off, ItemStack.EMPTY);
+            for (var held : List.of(ModContent.TRAINING_STAFF.get(), Items.COOKED_BEEF, Items.SHIELD)) {
+                p.setItemInHand(main, new ItemStack(held));
+                gate.check(p, main, true);
+            }
+            p.setItemInHand(main, new ItemStack(Items.DIRT));
+            p.setItemInHand(off, new ItemStack(Items.COOKED_BEEF));
+            gate.check(p, main, false);
+            p.setItemInHand(main, ItemStack.EMPTY);
+            p.setItemInHand(off, new ItemStack(Items.DIRT));
+            gate.check(p, main, false);
+            gate.check(p, off, false);
+            p.setItemInHand(off, ItemStack.EMPTY);
+            gate.check(p, main, false);
+            gate.check(p, off, false);
+            done(s);
         });
     }
 }

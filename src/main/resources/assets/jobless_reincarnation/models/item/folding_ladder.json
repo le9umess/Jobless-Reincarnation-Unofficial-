@@ -1,0 +1,141 @@
+{
+  "loader": "neoforge:separate_transforms",
+  "gui_light": "front",
+  "textures": {
+    "particle": "jobless_reincarnation:item/folding_ladder"
+  },
+  "base": {
+    "parent": "jobless_reincarnation:item/folding_ladder_held"
+  },
+  "perspectives": {
+    "gui": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "jobless_reincarnation:item/folding_ladder"
+      },
+      "loader": "neoforge:item_layers",
+      "gui_light": "front"
+    }
+  },
+  "display": {
+    "firstperson_righthand": {
+      "rotation": [
+        -6,
+        153,
+        0
+      ],
+      "translation": [
+        1.14,
+        9.08,
+        -5.37
+      ],
+      "scale": [
+        0.705,
+        0.705,
+        0.705
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        -6,
+        153,
+        0
+      ],
+      "translation": [
+        1.14,
+        9.08,
+        -5.37
+      ],
+      "scale": [
+        0.705,
+        0.705,
+        0.705
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        94,
+        21,
+        37
+      ],
+      "translation": [
+        0.75,
+        -1.0,
+        0.24
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        94,
+        21,
+        37
+      ],
+      "translation": [
+        0.75,
+        -1.0,
+        0.24
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        -8
+      ],
+      "translation": [
+        0,
+        4,
+        0
+      ],
+      "scale": [
+        0.55,
+        0.55,
+        0.55
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        5,
+        0
+      ],
+      "scale": [
+        0.34,
+        0.34,
+        0.34
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        5,
+        0
+      ],
+      "scale": [
+        0.42,
+        0.42,
+        0.42
+      ]
+    }
+  }
+}

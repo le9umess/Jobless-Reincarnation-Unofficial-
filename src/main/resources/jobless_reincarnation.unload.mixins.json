@@ -1,0 +1,13 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.joblessreincarnation.mixin.unload",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "dev.joblessreincarnation.mixin.unload.UnloadCompatibility",
+  "mixins": [
+    "ChunkUnloadMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

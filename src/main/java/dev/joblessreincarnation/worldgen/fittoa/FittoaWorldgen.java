@@ -17,6 +17,7 @@ public final class FittoaWorldgen {
         GENERATORS.register("fittoa",()->FittoaChunkGenerator.TYPE);
         BIOMES.register("fittoa",()->FittoaBiomes.CODEC);
         DENSITIES.register("fittoa_surface",()->FittoaDensity.TYPE);
+        DENSITIES.register("atlas_temperature",()->AtlasTemperature.TYPE);
         GENERATORS.register(bus); BIOMES.register(bus); DENSITIES.register(bus);
     }
     private FittoaWorldgen(){}

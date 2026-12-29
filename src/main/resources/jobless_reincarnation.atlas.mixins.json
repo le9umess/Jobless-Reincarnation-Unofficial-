@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.joblessreincarnation.worldgen.demon.identity",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "PrimaryLevelDataMixin",
+    "LevelStorageMixin",
+    "TravelAckMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

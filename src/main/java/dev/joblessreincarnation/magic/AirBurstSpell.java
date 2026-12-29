@@ -127,6 +127,7 @@ public final class AirBurstSpell {
             Vec3 before = target.getDeltaMovement();
             target.knockback(MagicConfig.AIR_BURST_STRENGTH.get(),
                     player.getX() - target.getX(), player.getZ() - target.getZ());
+            ControlSpellTargets.pushed(player, target, before);
             if (target instanceof ServerPlayer && !target.getDeltaMovement().equals(before))
                 target.hurtMarked = true; // Send the impulse to the controlling client as well as observers.
         }

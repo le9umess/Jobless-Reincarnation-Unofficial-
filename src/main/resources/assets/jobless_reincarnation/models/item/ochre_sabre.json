@@ -1,0 +1,141 @@
+{
+  "loader": "neoforge:separate_transforms",
+  "gui_light": "front",
+  "textures": {
+    "particle": "jobless_reincarnation:item/ochre_sabre"
+  },
+  "base": {
+    "parent": "jobless_reincarnation:item/ochre_sabre_held"
+  },
+  "perspectives": {
+    "gui": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "jobless_reincarnation:item/ochre_sabre"
+      },
+      "loader": "neoforge:item_layers",
+      "gui_light": "front"
+    }
+  },
+  "display": {
+    "firstperson_righthand": {
+      "rotation": [
+        10,
+        -170,
+        -4
+      ],
+      "translation": [
+        -0.4,
+        0.33,
+        -2.56
+      ],
+      "scale": [
+        0.856,
+        0.856,
+        0.856
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        10,
+        10,
+        4
+      ],
+      "translation": [
+        -0.4,
+        0.33,
+        -2.56
+      ],
+      "scale": [
+        0.856,
+        0.856,
+        0.856
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        0,
+        90,
+        -14
+      ],
+      "translation": [
+        0,
+        -1.7,
+        1.74
+      ],
+      "scale": [
+        0.98,
+        0.98,
+        0.98
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        0,
+        -90,
+        14
+      ],
+      "translation": [
+        0,
+        -1.7,
+        1.74
+      ],
+      "scale": [
+        0.98,
+        0.98,
+        0.98
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        -8
+      ],
+      "translation": [
+        0,
+        -2,
+        0
+      ],
+      "scale": [
+        0.55,
+        0.55,
+        0.55
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        3,
+        0
+      ],
+      "scale": [
+        0.34,
+        0.34,
+        0.34
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        5,
+        0
+      ],
+      "scale": [
+        0.42,
+        0.42,
+        0.42
+      ]
+    }
+  }
+}

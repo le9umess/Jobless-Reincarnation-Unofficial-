@@ -25,16 +25,33 @@ public final class RoaInteractions {
     public static void general(PlayerInteractEvent.EntityInteract e) { use(e, e.getTarget()); }
 
     private static void use(PlayerInteractEvent e, Entity target) {
-        if (!(target instanceof RoaActor || target instanceof BoreasHost || target instanceof TownsfolkEntity)
+        // Their names are presentation only. The active village must own this instance.
+        if (target instanceof MigurdActor local) {
+            if (ManaReaderItem.inMainHand(e.getEntity())) return;
+            consume(e);
+            if (e.getHand()==InteractionHand.MAIN_HAND && e.getEntity() instanceof ServerPlayer player
+                    && RoaStory.eligible(player) && NpcDialogues.validSpeaker(player,local))
+                MigurdVisit.interact(player,local);
+            return;
+        }
+        if (target instanceof RikarisuGuard sentry) {
+            if (ManaReaderItem.inMainHand(e.getEntity())) return;
+            consume(e);
+            if (e.getHand()==InteractionHand.MAIN_HAND && e.getEntity() instanceof ServerPlayer p)
+                RikarisuWatch.talk(p,sentry);
+            return;
+        }
+        if (!(target instanceof RoaActor || target instanceof RuijerdActor || target instanceof BoreasHost || target instanceof TownsfolkEntity)
                 || ManaReaderItem.inMainHand(e.getEntity())) return;
         if (target instanceof TownsfolkEntity town && !e.getLevel().isClientSide
                 && !"roa".equals(town.settlement())) return;
         if (e.getLevel().isClientSide) {
-            if (target instanceof RoaActor || target instanceof BoreasHost || target instanceof TownsfolkEntity town && town.roaResident()) consume(e);
+            if (target instanceof RoaActor || target instanceof RuijerdActor || target instanceof BoreasHost || target instanceof TownsfolkEntity town && town.roaResident()) consume(e);
             return;
         }
         if (!(e.getEntity() instanceof ServerPlayer p) || e.getHand() != InteractionHand.MAIN_HAND
                 || !RoaStory.eligible(p) || !NpcDialogues.validSpeaker(p, target)) return;
+        if (MigurdVisit.interact(p, target) || IslandJourney.interact(p,target)) { consume(e); return; }
         if (target instanceof TownsfolkEntity town) {
             if (!RoaMarket.ownsSlot(p, town)) return;
             if (!NpcDialogues.reading(p)) {
@@ -45,8 +62,15 @@ public final class RoaInteractions {
             }
         } else if (target instanceof BoreasHost host) {
             host.greet(p);
+        } else if (target instanceof RuijerdActor || target instanceof RoaActor girl && girl.campTraveller()) {
+            if (target instanceof RoaActor pupil && CampCompanion.held(p, pupil))
+                dev.joblessreincarnation.roa.lesson.RoaLessons.talk(p, pupil);
+            else if (!NpcDialogues.reading(p)) FirstFire.use(p, target);
         } else if (target instanceof RoaActor actor) {
-            if (!NpcDialogues.reading(p)) RoaEstate.interact(p, actor);
+            if (!NpcDialogues.reading(p)) {
+                if (CampCompanion.held(p,actor)) dev.joblessreincarnation.roa.lesson.RoaLessons.talk(p,actor);
+                else RoaEstate.interact(p, actor);
+            }
         }
         consume(e);
     }

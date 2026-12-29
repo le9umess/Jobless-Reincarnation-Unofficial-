@@ -2,6 +2,7 @@ package dev.joblessreincarnation.client.dialogue;
 
 import dev.joblessreincarnation.client.CourseRecordsScreen;
 import dev.joblessreincarnation.client.graduation.GraduationInviteScreen;
+import dev.joblessreincarnation.client.roa.MigurdRest;
 import dev.joblessreincarnation.network.GraduationAnswerPayload;
 import dev.joblessreincarnation.network.NpcDialogueChoicePayload;
 import dev.joblessreincarnation.network.NpcDialoguePayload;
@@ -19,7 +20,6 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
@@ -66,12 +66,15 @@ public final class NpcDialogueClient {
 
     public static void receive(NpcDialoguePayload message) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player != null && mc.player.isSpectator() && message.mode() != Mode.CLOSE && !selfVote(mc, message)) return;
+        if (mc.player != null && mc.player.isSpectator() && message.mode() != Mode.CLOSE && !personalPrompt(mc, message)) return;
         if (!bind(mc, message) || !world.dimension().location().equals(message.dimension())) return;
         long now = world.getGameTime();
         if (treeNotice.receive(message, world.getDayTime(), now)) CourseRecordsScreen.treeNoticeChanged();
         switch (message.mode()) {
-            case NARRATION -> narration.offer(mc, message, now);
+            case NARRATION -> {
+                boolean closingAnswer = active != null && !active.remote && mc.screen == active.screen && active.turn.answered();
+                if (!MigurdRest.receive(message, closingAnswer)) narration.offer(mc, message, now);
+            }
             case CLOSE -> receivedClose(message);
             case TALK -> {
                 if (closed.contains(message.sessionId())) { decline(message); return; }
@@ -148,15 +151,13 @@ public final class NpcDialogueClient {
                 && speaker.isAlive() && !speaker.isRemoved() ? speaker : null;
     }
 
-    private static boolean selfVote(Minecraft mc, @Nullable NpcDialoguePayload message) {
-        return mc.player != null && message != null && message.mode() == Mode.TALK
-                && message.npcId() == mc.player.getId() && message.npcUuid().equals(mc.player.getUUID())
-                && message.pages().size() == 1 && message.pages().getFirst().getContents() instanceof TranslatableContents line
-                && line.getKey().equals("dialogue.jobless_reincarnation.roa_timeskip.vote");
+    private static boolean personalPrompt(Minecraft mc, @Nullable NpcDialoguePayload message) {
+        return mc.player != null && message != null && message.dimension().equals(mc.player.level().dimension().location())
+                && RoaVoteText.spectatorPrompt(mc.player.getId(), mc.player.getUUID(), message);
     }
 
     private static boolean withinReach(NpcDialoguePayload message) {
-        if (owner != null && owner.isSpectator()) return selfVote(Minecraft.getInstance(), message);
+        if (owner != null && owner.isSpectator()) return personalPrompt(Minecraft.getInstance(), message);
         // A ticketed passenger can also speak to a driver baked into the carriage model.
         if (owner != null && owner.getVehicle() instanceof dev.joblessreincarnation.roa.coach.RoaCoachEntity coach
                 && coach.getId() == message.npcId() && coach.getUUID().equals(message.npcUuid())
@@ -184,7 +185,8 @@ public final class NpcDialogueClient {
                 pending = null;
             } else if (!reachable) {
                 approachTicks--;
-            } else if (active == null && mc.screen == null && mc.getOverlay() == null && now >= retryAt) {
+            } else if (active == null && mc.screen == null && mc.getOverlay() == null && now >= retryAt
+                    && !narration.defersWarning(pending)) {
                 var offered = pending;
                 boolean shown = show(new Conversation(offered, false, null, 0, pendingUntil));
                 if (pending == offered) {
@@ -292,8 +294,8 @@ public final class NpcDialogueClient {
     private static boolean available(Minecraft mc, @Nullable NpcDialoguePayload incoming) {
         return mc.level != null && mc.player != null && mc.player.level() == mc.level && mc.player.isAlive()
                 && !mc.player.isRemoved() && mc.player.connection.getConnection().isConnected()
-                && (!mc.player.isSpectator() || selfVote(mc, incoming) || selfVote(mc, pending)
-                    || active != null && selfVote(mc, active.turn.message()));
+                && (!mc.player.isSpectator() || personalPrompt(mc, incoming) || personalPrompt(mc, pending)
+                    || active != null && personalPrompt(mc, active.turn.message()));
     }
 
     private static boolean currentOwner() { return currentOwner(null); }
@@ -335,6 +337,7 @@ public final class NpcDialogueClient {
         approachTicks = 0;
         closed.clear();
         narration.clear();
+        MigurdRest.clear();
         treeNotice.clear();
         GraduationInviteScreen.clear();
         var mc = Minecraft.getInstance();

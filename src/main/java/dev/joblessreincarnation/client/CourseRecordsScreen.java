@@ -201,7 +201,6 @@ public final class CourseRecordsScreen extends Screen implements JournalPage {
     public void removed() {
         if (activeScreen == this) activeScreen = null;
         requestedInviteId = 0;
-        if (minecraft == null || !(minecraft.screen instanceof JournalPage)) JournalInput.closing();
         super.removed();
     }
 

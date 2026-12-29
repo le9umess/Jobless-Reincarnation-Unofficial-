@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column_horizontal",
+  "textures": {
+    "side": "jobless_reincarnation:block/branched_monolith_side",
+    "end": "jobless_reincarnation:block/branched_monolith_top"
+  }
+}

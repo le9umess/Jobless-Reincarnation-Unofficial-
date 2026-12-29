@@ -9,6 +9,7 @@ import dev.joblessreincarnation.encounter.PaulDuelArena;
 import dev.joblessreincarnation.magic.GraduationStormCasting;
 import dev.joblessreincarnation.magic.SpellCasting;
 import dev.joblessreincarnation.magic.SpellCatalog;
+import dev.joblessreincarnation.music.MusicRegions;
 import dev.joblessreincarnation.npc.FamilyResidentEntity;
 import dev.joblessreincarnation.npc.NpcDialogues;
 import dev.joblessreincarnation.registry.ModAttachments;
@@ -40,6 +41,8 @@ import net.neoforged.neoforge.event.level.BlockEvent;
 public final class PaulFarewell {
     private static final String KEY = "roa.jobless_reincarnation.farewell.";
     private static final int APPROACH_TIMEOUT = 600, STUCK_TICKS = 80, EXCHANGE = 180, FADE = 28;
+    public static final String KNOCKOUT_KEY = KEY + "knockout";
+    public static final int BLACKOUT_TICKS = FADE + 15;
     public enum Step { WAIT, SPAR, FADE, ABORT, DEPART }
 
     private Runnable onKnockout;
@@ -67,6 +70,20 @@ public final class PaulFarewell {
     public static boolean active(ServerPlayer player) {
         var b = PaulDuel.forPlayer(player);
         return b != null && b.farewell();
+    }
+
+    /** Only the private exchange, never the approach, blackout, or an ordinary scored duel. */
+    public static boolean fighting(ServerPlayer player) {
+        var level = player.serverLevel();
+        if (!level.getServer().isSameThread()) return false;
+        var b = PaulDuel.forPlayer(player);
+        return b != null && b.farewell() && b.active() && b.level == level
+                && player.isAlive() && !player.isRemoved() && !player.isFakePlayer() && !player.isSpectator()
+                && !player.isChangingDimension() && player.connection != null && player.connection.player == player
+                && !player.hasDisconnected() && player.connection.isAcceptingMessages()
+                && level.getServer().getPlayerList().getPlayer(player.getUUID()) == player
+                && level.getEntity(player.getUUID()) == player && b.paul.isAlive() && !b.paul.isRemoved()
+                && level.getEntity(b.paul.getUUID()) == b.paul && b.paul.duelOwner(player);
     }
 
     private static void say(Bout b, String key, Object... args) {
@@ -140,8 +157,9 @@ public final class PaulFarewell {
         b.paul.getNavigation().stop();
         SpellCasting.cancel(b.player);
         b.player.playNotifySound(SoundEvents.PLAYER_ATTACK_KNOCKBACK, SoundSource.PLAYERS, .55F, .85F);
-        b.player.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, FADE + 15, 0, false, false, false));
+        b.player.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, BLACKOUT_TICKS, 0, false, false, false));
         say(b, "knockout");
+        MusicRegions.battleChanged(b.player);
         return Step.FADE;
     }
 
@@ -157,6 +175,7 @@ public final class PaulFarewell {
             b.paul.setDuelUser(b.player.getUUID(), true);
             PaulDuel.play(b, Move.FAST);
             say(b, "surprise");
+            MusicRegions.battleChanged(b.player);
         } else {
             if (!followed && elapsed >= 20) {
                 followed = true;

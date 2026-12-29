@@ -7,6 +7,7 @@ import dev.joblessreincarnation.network.GraduationScenePayload;
 import dev.joblessreincarnation.npc.CaravaggioEntity;
 import dev.joblessreincarnation.npc.RoxyTutorEntity;
 import dev.joblessreincarnation.registry.ModAttachments;
+import dev.joblessreincarnation.roa.MigurdActor;
 import java.util.Locale;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
@@ -31,7 +32,11 @@ public final class NpcEyes {
     public static final NpcEyes PAUL = new NpcEyes("paul_epic", false, Shape.HALF, Shape.CLOSED);
     public static final NpcEyes ZENITH = new NpcEyes("zenith_epic", false, Shape.HALF, Shape.CLOSED);
     public static final NpcEyes LILIA = new NpcEyes("lilia_epic", false, Shape.HALF, Shape.CLOSED);
-    private static final NpcEyes[] ALL = {ROXY, SYLPHIE, PAUL, ZENITH, LILIA};
+    public static final NpcEyes ROWIN = new NpcEyes("rowin_epic", false, Shape.HALF, Shape.CLOSED);
+    public static final NpcEyes ROKUS = new NpcEyes("rokus_epic", false, Shape.HALF, Shape.CLOSED);
+    public static final NpcEyes ROKARI = new NpcEyes("rokari_epic", false, Shape.HALF, Shape.CLOSED);
+    public static final NpcEyes GIRL = new NpcEyes("migurd_girl_epic", false, Shape.HALF, Shape.CLOSED);
+    private static final NpcEyes[] ALL = {ROXY, SYLPHIE, PAUL, ZENITH, LILIA, ROWIN, ROKUS, ROKARI, GIRL};
 
     /** Roa models carry painted eyes on the base skin, even when sharing another actor's idle clip. */
     static ResourceLocation openSkin(String name) {
@@ -70,6 +75,8 @@ public final class NpcEyes {
 
     /** The demonstration overrides a greeting only for its own tutor while the rescued horse is back on its feet. */
     public ResourceLocation skin(Entity entity) {
+        if (this == ROWIN && entity instanceof MigurdActor actor
+                && actor.person() == MigurdActor.Person.ROWIN && actor.calling()) return skin(Shape.CLOSED);
         Shape blink = blink(entity.getId(), entity.level().getGameTime());
         if (this == ROXY) {
             ResourceLocation teary = currentTears(entity, blink);

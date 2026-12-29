@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "jobless_reincarnation:block/cracked_black_iron_bricks"
+  }
+}

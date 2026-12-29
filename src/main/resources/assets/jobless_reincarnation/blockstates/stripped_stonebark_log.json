@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "axis=x": {
+      "model": "jobless_reincarnation:block/stripped_stonebark_log_horizontal",
+      "x": 90,
+      "y": 90
+    },
+    "axis=y": {
+      "model": "jobless_reincarnation:block/stripped_stonebark_log"
+    },
+    "axis=z": {
+      "model": "jobless_reincarnation:block/stripped_stonebark_log_horizontal",
+      "x": 90
+    }
+  }
+}

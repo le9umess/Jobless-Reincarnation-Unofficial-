@@ -2,6 +2,7 @@ package dev.joblessreincarnation.client.graduation;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.joblessreincarnation.client.shader.EffectBuffers;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.ParticleStatus;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -85,8 +86,8 @@ public final class FieldStormSky {
         if (!event.getFrustum().isVisible(bounds)) return;
         Vec3 eye = event.getCamera().getPosition();
         boolean fabulous = Minecraft.useShaderTransparency();
-        var buffers = client.renderBuffers().bufferSource();
-        var types = fabulous ? GraduationStormRenderer.StormTypes.FABULOUS_TYPES : GraduationStormRenderer.StormTypes.TYPES;
+        var buffers = EffectBuffers.immediate();
+        var types = GraduationStormRenderer.StormTypes.current(fabulous);
         var pose = event.getPoseStack();
         pose.pushPose();
         try {

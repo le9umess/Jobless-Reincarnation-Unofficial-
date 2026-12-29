@@ -277,8 +277,114 @@
       "title": "diary.jobless_reincarnation.roa_turning_point.title",
       "lines": ["diary.jobless_reincarnation.roa_turning_point.line1", "diary.jobless_reincarnation.roa_turning_point.line2"],
       "hints": [
-        {"when": "roa_complete_060", "text": "diary.jobless_reincarnation.hint.roa_complete_060"}
+        {"when": "roa_complete_060", "text": "diary.jobless_reincarnation.hint.roa_complete_legacy"},
+        {"when": "roa_complete_070", "text": "diary.jobless_reincarnation.hint.roa_complete_070"},
+        {"when": "voyage_record_invalid", "text": "diary.jobless_reincarnation.hint.voyage_record_invalid"}
       ]
+    },
+    {
+      "id": "tp1",
+      "order": 260,
+      "fact": "tp1_arrival",
+      "title": "diary.jobless_reincarnation.tp1.title",
+      "lines": ["diary.jobless_reincarnation.tp1.body"],
+      "hints": []
+    },
+    {
+      "id": "camp_ruijerd",
+      "order": 270,
+      "fact": "camp_ruijerd",
+      "title": "diary.jobless_reincarnation.camp_ruijerd.title",
+      "lines": ["diary.jobless_reincarnation.camp_ruijerd.body"],
+      "hints": []
+    },
+    {
+      "id": "migurd_village",
+      "order": 280,
+      "fact": "migurd_village",
+      "title": "diary.jobless_reincarnation.camp_ruijerd.village_arrived_title",
+      "lines": ["diary.jobless_reincarnation.camp_ruijerd.village_arrived_body"],
+      "hints": []
+    },
+    {
+      "id": "survey_bones",
+      "order": 290,
+      "fact": "survey_bones",
+      "title": "diary.jobless_reincarnation.survey.bones.title",
+      "lines": ["diary.jobless_reincarnation.survey.bones.body"],
+      "hints": []
+    },
+    {
+      "id": "survey_salt_fall",
+      "order": 300,
+      "fact": "survey_salt_fall",
+      "title": "diary.jobless_reincarnation.survey.salt_fall.title",
+      "lines": ["diary.jobless_reincarnation.survey.salt_fall.body"],
+      "hints": []
+    },
+    {
+      "id": "survey_hunters",
+      "order": 310,
+      "fact": "survey_hunters",
+      "title": "diary.jobless_reincarnation.survey.hunters.title",
+      "lines": ["diary.jobless_reincarnation.survey.hunters.body"],
+      "hints": []
+    },
+    {
+      "id": "survey_wreck",
+      "order": 320,
+      "fact": "survey_wreck",
+      "title": "diary.jobless_reincarnation.survey.wreck.title",
+      "lines": ["diary.jobless_reincarnation.survey.wreck.body"],
+      "hints": []
+    },
+    {
+      "id": "survey_mine",
+      "order": 330,
+      "fact": "survey_mine",
+      "title": "diary.jobless_reincarnation.survey.mine.title",
+      "lines": ["diary.jobless_reincarnation.survey.mine.body"],
+      "hints": []
+    },
+    {
+      "id": "survey_ruins",
+      "order": 340,
+      "fact": "survey_ruins",
+      "title": "diary.jobless_reincarnation.survey.ruins.title",
+      "lines": ["diary.jobless_reincarnation.survey.ruins.body"],
+      "hints": []
+    },
+    {
+      "id": "creature_spiral_carabid",
+      "order": 350,
+      "fact": "creature_spiral_carabid",
+      "title": "diary.jobless_reincarnation.creature.spiral_carabid.title",
+      "lines": ["diary.jobless_reincarnation.creature.spiral_carabid.body"],
+      "hints": []
+    },
+    {
+      "id": "creature_pax_coyote",
+      "order": 360,
+      "fact": "creature_pax_coyote",
+      "title": "diary.jobless_reincarnation.creature.pax_coyote.title",
+      "lines": ["diary.jobless_reincarnation.creature.pax_coyote.body"],
+      "hints": []
+    },
+    {
+      "id": "creature_great_tortoise",
+      "order": 370,
+      "fact": "creature_great_tortoise",
+      "title": "diary.jobless_reincarnation.creature.great_tortoise.title",
+      "lines": ["diary.jobless_reincarnation.creature.great_tortoise.body"],
+      "hints": []
+    },
+    {
+      "id": "creature_acid_wolf",
+      "order": 380,
+      "fact": "creature_acid_wolf",
+      "title": "diary.jobless_reincarnation.creature.acid_wolf.title",
+      "lines": ["diary.jobless_reincarnation.creature.acid_wolf.body"],
+      "hints": []
     }
   ]
 }

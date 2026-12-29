@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "jobless_reincarnation:charcoal_basalt"
+  },
+  "result": {
+    "count": 1,
+    "id": "jobless_reincarnation:charrock_brick_stairs"
+  }
+}

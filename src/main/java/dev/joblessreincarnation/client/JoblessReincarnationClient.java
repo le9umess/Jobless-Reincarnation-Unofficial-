@@ -24,6 +24,7 @@ import net.neoforged.neoforge.common.NeoForge;
 public final class JoblessReincarnationClient {
     public JoblessReincarnationClient(IEventBus modEventBus, net.neoforged.fml.ModContainer container) {
         container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT, HudConfig.SPEC);
+        dev.joblessreincarnation.client.turn.TurningPointInput.install();
         // Mods > this mod > Config: the client settings only, so the server's magic settings are not offered here.
         container.registerExtensionPoint(net.neoforged.neoforge.client.gui.IConfigScreenFactory.class, (mod, parent) -> ClientSettingsScreen.open(mod, parent));
         // Combat view: one point-of-view owner per tick, the staff turned to the crosshair once Epic Fight places its camera.
@@ -38,6 +39,7 @@ public final class JoblessReincarnationClient {
         dev.joblessreincarnation.client.epic.EpicNpcRemodelClient.install();
         dev.joblessreincarnation.client.aura.AuraLayer.install();
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(dev.joblessreincarnation.client.aura.AuraBlade::onRenderHand);
+        dev.joblessreincarnation.client.music.RegionMusicClient.register(modEventBus);
         PunchyFirstPerson.install();
         modEventBus.addListener(this::registerRenderers);
         modEventBus.addListener(dev.joblessreincarnation.client.aura.AuraOverlay::register);
@@ -52,6 +54,7 @@ public final class JoblessReincarnationClient {
         modEventBus.addListener(WandHeldModel::register);
         modEventBus.addListener(WandHeldModel::bake);
         modEventBus.addListener(this::registerParticles);
+        dev.joblessreincarnation.client.turn.TurningPointHud.register(modEventBus);
         modEventBus.addListener(this::registerHud);
         modEventBus.addListener(this::registerScreens);
         modEventBus.addListener(this::registerItemExtensions);
@@ -79,6 +82,8 @@ public final class JoblessReincarnationClient {
         // Boss bars: ours sit under any vanilla ones, and are dropped when leaving a world.
         NeoForge.EVENT_BUS.addListener(dev.joblessreincarnation.client.boss.BossBarHud::beforeGui);
         NeoForge.EVENT_BUS.addListener(dev.joblessreincarnation.client.boss.BossBarHud::afterVanillaBar);
+        dev.joblessreincarnation.encounter.PaulDuel.installClientRoundCheck(
+                dev.joblessreincarnation.client.boss.ClientBossBars::activePaulRound);
         NeoForge.EVENT_BUS.addListener(dev.joblessreincarnation.client.boss.ClientBossBars::onLoggingOut);
         NeoForge.EVENT_BUS.addListener(dev.joblessreincarnation.client.boss.ClientBossBars::onClone);
         NeoForge.EVENT_BUS.addListener(dev.joblessreincarnation.client.boss.BossBarDemo::register);
@@ -108,8 +113,15 @@ public final class JoblessReincarnationClient {
     }
 
     private void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerBlockEntityRenderer(dev.joblessreincarnation.worldgen.demon.keepsake.Keepsakes.type(), KeepsakeRenderer::new);
+        event.registerBlockEntityRenderer(dev.joblessreincarnation.worldgen.demon.block.CampHearthEntity.type(), CampHearthRenderer::new);
         event.registerEntityRenderer(ModContent.WATER_BOLT.get(), WaterBoltRenderer::new);
         event.registerEntityRenderer(ModContent.RASTA_BEAR.get(), dev.joblessreincarnation.client.monster.RastaBearRenderer::new);
+        event.registerEntityRenderer(ModContent.ACID_WOLF.get(), dev.joblessreincarnation.client.monster.AcidWolfRenderer::new);
+        event.registerEntityRenderer(ModContent.GREAT_TORTOISE.get(), dev.joblessreincarnation.client.monster.GreatTortoiseRenderer::new);
+        event.registerEntityRenderer(ModContent.STONE_TREANT.get(), dev.joblessreincarnation.client.monster.StoneTreantRenderer::new);
+        event.registerEntityRenderer(ModContent.PAX_COYOTE.get(), dev.joblessreincarnation.client.monster.PaxCoyoteRenderer::new);
+        event.registerEntityRenderer(ModContent.SPIRAL_CARABID.get(), dev.joblessreincarnation.client.monster.SpiralCarabidRenderer::new);
         event.registerEntityRenderer(ModContent.FIRE_BALL.get(), FireBallRenderer::new);
         event.registerEntityRenderer(ModContent.WATER_SHIELD.get(), WaterShieldRenderer::new);
         event.registerEntityRenderer(ModContent.MIRE.get(), MireRenderer::new);
@@ -125,6 +137,13 @@ public final class JoblessReincarnationClient {
         event.registerEntityRenderer(ModContent.SYLPHIETTE.get(), SylphietteRendering::create);
         event.registerEntityRenderer(ModContent.ROA_COACH.get(), dev.joblessreincarnation.client.roa.coach.RoaCoachRenderer::new);
         event.registerEntityRenderer(ModContent.ROA_ERIS.get(), dev.joblessreincarnation.client.epic.RoaBaseRenderer::actor);
+        event.registerEntityRenderer(ModContent.RUIJERD.get(), dev.joblessreincarnation.client.epic.RoaBaseRenderer::ruijerd);
+        event.registerEntityRenderer(ModContent.ROWIN_MIGURDIA.get(), dev.joblessreincarnation.client.epic.RoaBaseRenderer::migurd);
+        event.registerEntityRenderer(ModContent.ROKUS_MIGURDIA.get(), dev.joblessreincarnation.client.epic.RoaBaseRenderer::migurd);
+        event.registerEntityRenderer(ModContent.ROKARI_MIGURDIA.get(), dev.joblessreincarnation.client.epic.RoaBaseRenderer::migurd);
+        event.registerEntityRenderer(ModContent.MIGURD_VILLAGER_GIRL.get(), dev.joblessreincarnation.client.epic.RoaBaseRenderer::migurd);
+        event.registerEntityRenderer(ModContent.RIKARISU_GUARD_SNAKE.get(), dev.joblessreincarnation.client.epic.RoaBaseRenderer::guard);
+        event.registerEntityRenderer(ModContent.RIKARISU_GUARD_BOAR.get(), dev.joblessreincarnation.client.epic.RoaBaseRenderer::guard);
         event.registerEntityRenderer(ModContent.ROA_GHISLAINE.get(), dev.joblessreincarnation.client.epic.RoaBaseRenderer::actor);
         event.registerEntityRenderer(ModContent.PHILIP_BOREAS.get(), dev.joblessreincarnation.client.epic.RoaBaseRenderer::host);
         event.registerEntityRenderer(ModContent.SAUROS_BOREAS.get(), dev.joblessreincarnation.client.epic.RoaBaseRenderer::host);
@@ -142,6 +161,10 @@ public final class JoblessReincarnationClient {
         event.registerAboveAll(ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "mana"), ManaHud::render);
         event.registerAboveAll(ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "mana_reading"), ManaReadingPanel::render);
         event.registerAbove(net.neoforged.neoforge.client.gui.VanillaGuiLayers.BOSS_OVERLAY, ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "boss_bars"), dev.joblessreincarnation.client.boss.BossBarHud::render);
+        event.registerAboveAll(ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "turning_point_countdown"),
+                dev.joblessreincarnation.client.turn.TurningPointCountdown::render);
+        event.registerAboveAll(ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "turning_point"),
+                dev.joblessreincarnation.client.turn.TurningPointClient::render);
     }
 
     private void registerScreens(RegisterMenuScreensEvent event) {

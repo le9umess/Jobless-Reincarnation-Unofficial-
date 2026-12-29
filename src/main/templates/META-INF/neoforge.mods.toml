@@ -9,9 +9,9 @@ displayName="${mod_name}"
 authors="Le9umess"
 enumExtensions="META-INF/enumextensions.json"
 description='''
-An unofficial, free fan mod (no paid content) bringing the childhood and Fortress City Roa tutoring chapters of Mushoku Tensei to Minecraft.
-Grow up in Buena Village with Roxy, Paul, and Sylphie, then journey to Fortress City Roa to tutor Eris and train under Ghislaine across two years through Eris's 10th birthday ball, Aqua Heartia, and the omen over Roa.
-Developed by Le9umess with AI assistance.
+An unofficial, free fan mod (no paid content) bringing the childhood, Fortress City Roa tutoring, and early Demon Continent chapters of Mushoku Tensei to Minecraft.
+Grow up in Buena Village with Roxy, Paul, and Sylphie, tutor Eris and train under Ghislaine in Roa, then wake up on the Demon Continent and travel with Ruijerd to the pass above Rikarisu.
+Developed by Le9umess with AI assistance. The five background music tracks are AI-generated (Google Flow Music).
 '''
 
 [[mixins]]
@@ -25,6 +25,24 @@ config="jobless_reincarnation.camera.mixins.json"
 
 [[mixins]]
 config="jobless_reincarnation.omen.mixins.json"
+
+[[mixins]]
+config="jobless_reincarnation.music.mixins.json"
+
+[[mixins]]
+config="jobless_reincarnation.boundary.mixins.json"
+
+[[mixins]]
+config="jobless_reincarnation.nether.mixins.json"
+
+[[mixins]]
+config="jobless_reincarnation.atlas.mixins.json"
+
+[[mixins]]
+config="jobless_reincarnation.craft.mixins.json"
+
+[[mixins]]
+config="jobless_reincarnation.unload.mixins.json"
 
 [[dependencies.${mod_id}]]
 modId="neoforge"

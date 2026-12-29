@@ -15,7 +15,7 @@ import yesman.epicfight.world.capabilities.EpicFightCapabilities;
 public final class LightBladeInputGuard {
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
         var client = Minecraft.getInstance();
-        check(client.screen != null || !client.isWindowActive());
+        check(dev.joblessreincarnation.client.turn.TurningPointClient.busy() || client.screen != null || !client.isWindowActive());
     }
 
     @SubscribeEvent public static void opening(ScreenEvent.Opening event) { check(true); }

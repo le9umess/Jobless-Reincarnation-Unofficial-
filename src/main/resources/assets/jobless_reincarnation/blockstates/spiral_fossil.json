@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "axis=x": {
+      "model": "jobless_reincarnation:block/spiral_fossil_horizontal",
+      "x": 90,
+      "y": 90
+    },
+    "axis=y": {
+      "model": "jobless_reincarnation:block/spiral_fossil"
+    },
+    "axis=z": {
+      "model": "jobless_reincarnation:block/spiral_fossil_horizontal",
+      "x": 90
+    }
+  }
+}

@@ -60,7 +60,8 @@ public final class TearPouchProjectile extends ThrowableItemProjectile {
             puff = bounds.contains(start) ? start : bounds.clip(start, start.add(getDeltaMovement())).orElse(start);
             if (contact.getEntity() instanceof PracticeDummyEntity dummy && dummy.hasSupport()) {
                 SchoolSkills.completeDrill(owner, SchoolForm.TEAR_POUCH);
-            } else if (trained && contact.getEntity() instanceof LivingEntity target && canObscure(target, owner, puff)) {
+            } else if (trained && contact.getEntity() instanceof LivingEntity target && canObscure(target, owner, puff)
+                    && dev.joblessreincarnation.encounter.coyote.DenBattles.mayAffect(owner,target)) {
                 boolean guarded = target instanceof ServerPlayer p && BattleAura.hasBodyGuard(p);
                 int ticks = guarded ? 6 : 16;
                 var dust = new MobEffectInstance(MobEffects.BLINDNESS, ticks, 0, false, false, false);

@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "jobless_reincarnation:treant_dry_wood"
+    },
+    {
+      "item": "jobless_reincarnation:treant_dry_wood"
+    },
+    {
+      "item": "jobless_reincarnation:treant_dry_wood"
+    },
+    {
+      "item": "jobless_reincarnation:treant_dry_wood"
+    },
+    {
+      "item": "jobless_reincarnation:travel_knot"
+    }
+  ],
+  "result": {
+    "id": "jobless_reincarnation:longburn_bundle",
+    "count": 1
+  }
+}

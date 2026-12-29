@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "jobless_reincarnation:block/spiral_wall_panel"
+    },
+    "facing=east": {
+      "model": "jobless_reincarnation:block/spiral_wall_panel",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "jobless_reincarnation:block/spiral_wall_panel",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "jobless_reincarnation:block/spiral_wall_panel",
+      "y": 270
+    }
+  }
+}

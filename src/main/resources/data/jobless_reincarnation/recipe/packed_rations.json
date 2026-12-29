@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "jobless_reincarnation:ration_box"
+    },
+    {
+      "tag": "jobless_reincarnation:ration_cooked_meats"
+    },
+    {
+      "tag": "jobless_reincarnation:ration_cooked_meats"
+    },
+    {
+      "item": "jobless_reincarnation:coarse_salt"
+    }
+  ],
+  "result": {
+    "id": "jobless_reincarnation:packed_rations",
+    "count": 1
+  }
+}

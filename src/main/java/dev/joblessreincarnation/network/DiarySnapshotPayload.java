@@ -13,8 +13,8 @@ import net.minecraft.resources.ResourceLocation;
 
 /** One reader's ordered memories and the one suggestion shown on their newest page. */
 public record DiarySnapshotPayload(long revision, List<Page> pages, Optional<Advice> advice,
-                                   boolean announce, boolean openBook) implements CustomPacketPayload {
-    public static final int MAX_PAGES = 32;
+                                   boolean announce, boolean openBook, SeaChart chart) implements CustomPacketPayload {
+    public static final int MAX_PAGES = 40;
     public static final int MAX_LINES = 4;
     private static final int MAX_ID = 48;
     private static final int MAX_KEY = 112;
@@ -41,7 +41,13 @@ public record DiarySnapshotPayload(long revision, List<Page> pages, Optional<Adv
         }
     }
 
+    public DiarySnapshotPayload(long revision, List<Page> pages, Optional<Advice> advice,
+                                boolean announce, boolean openBook) {
+        this(revision, pages, advice, announce, openBook, SeaChart.EMPTY);
+    }
+
     public DiarySnapshotPayload {
+        java.util.Objects.requireNonNull(chart);
         pages = List.copyOf(pages);
         if (revision < 0 || pages.size() > MAX_PAGES) throw new IllegalArgumentException("Diary snapshot bounds");
         var ids = new HashSet<String>();
@@ -64,6 +70,7 @@ public record DiarySnapshotPayload(long revision, List<Page> pages, Optional<Adv
                 });
                 buf.writeBoolean(payload.announce());
                 buf.writeBoolean(payload.openBook());
+                payload.chart().write(buf);
             },
             buf -> {
                 long revision = buf.readVarLong();
@@ -77,7 +84,7 @@ public record DiarySnapshotPayload(long revision, List<Page> pages, Optional<Adv
                     pages.add(new Page(id, title, lines));
                 }
                 var advice = buf.readOptional(in -> new Advice(in.readUtf(MAX_ID), in.readUtf(MAX_KEY)));
-                return new DiarySnapshotPayload(revision, pages, advice, buf.readBoolean(), buf.readBoolean());
+                return new DiarySnapshotPayload(revision, pages, advice, buf.readBoolean(), buf.readBoolean(), SeaChart.read(buf));
             });
 
     private static int readCount(FriendlyByteBuf buf, int limit) {

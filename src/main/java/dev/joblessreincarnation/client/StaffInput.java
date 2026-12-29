@@ -41,7 +41,25 @@ public final class StaffInput {
         }
     }
 
+    /** Invalidate the previous gameplay press. Do not release a held cast as a spell. */
+    public static void sceneBoundary(boolean entering) {
+        var game = Minecraft.getInstance();
+        if (entering && game.player != null && game.getConnection() != null) {
+            DismissInputState.cancelForJournal();
+            if (game.player.isUsingItem() && SpellCasting.isMagicUse(game.player.getUseItem()))
+                game.player.stopUsingItem();
+        }
+        trialUser = null;
+        trialStaff = ItemStack.EMPTY;
+        SpellRecall.drop();
+        RecallSelectionRequests.clear();
+        TutorInput.invalidateContext();
+        JournalInput.closing();
+        requireUseRelease();
+    }
+
     public static void beforeClientTick(ClientTickEvent.Pre event) {
+        if (dev.joblessreincarnation.client.turn.TurningPointClient.busy()) return;
         Minecraft minecraft = Minecraft.getInstance();
         var player = minecraft.player;
         boolean journal = JournalInput.beforeTick();
@@ -76,11 +94,13 @@ public final class StaffInput {
     }
     /** With the staff in hand, in the game itself, with nothing in the way: the spell key and its hotbar keys are ours. */
     static boolean eligible(Minecraft minecraft, LocalPlayer player) {
-        return player.isAlive() && !player.isSpectator() && !minecraft.isPaused() && minecraft.isWindowActive()
+        return !dev.joblessreincarnation.client.turn.TurningPointClient.busy()
+                && player.isAlive() && !player.isSpectator() && !minecraft.isPaused() && minecraft.isWindowActive()
                 && minecraft.screen == null && minecraft.getOverlay() == null
                 && SpellCasting.canUseWand(player, player.getMainHandItem());
     }
     public static void afterClientTick(ClientTickEvent.Post event) {
+        if (dev.joblessreincarnation.client.turn.TurningPointClient.busy()) return;
         DismissInputState.afterTick();
         LocalPlayer player = Minecraft.getInstance().player;
         trackTrialUse(player);

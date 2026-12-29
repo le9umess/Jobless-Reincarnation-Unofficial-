@@ -1,0 +1,39 @@
+{
+  "parent": "jobless_reincarnation:block/spiral_wall_panel",
+  "display": {
+    "gui": {
+      "rotation": [
+        15,
+        194,
+        0
+      ],
+      "translation": [
+        1,
+        -1,
+        0
+      ],
+      "scale": [
+        0.75,
+        0.75,
+        0.75
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.65,
+        0.65,
+        0.65
+      ]
+    }
+  }
+}

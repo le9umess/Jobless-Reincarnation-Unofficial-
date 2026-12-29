@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {"type": "minecraft:item", "name": "jobless_reincarnation:ochre_fitting", "weight": 4, "functions": [{"function": "minecraft:set_count", "count": 2}]},
+        {"type": "minecraft:item", "name": "jobless_reincarnation:ochre_iron_ladder", "weight": 3, "functions": [{"function": "minecraft:set_count", "count": 3}]},
+        {"type": "minecraft:item", "name": "jobless_reincarnation:carved_fragment", "weight": 3}
+      ]
+    },
+    {
+      "rolls": 1,
+      "conditions": [{"condition": "minecraft:random_chance", "chance": 0.5}],
+      "entries": [
+        {"type": "minecraft:item", "name": "jobless_reincarnation:spiral_fragment"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "W ",
+    " W"
+  ],
+  "key": {
+    "W": {
+      "item": "jobless_reincarnation:windbent_planks"
+    }
+  },
+  "result": {
+    "id": "jobless_reincarnation:ration_box",
+    "count": 2
+  }
+}

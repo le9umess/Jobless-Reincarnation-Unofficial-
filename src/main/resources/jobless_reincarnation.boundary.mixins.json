@@ -1,0 +1,28 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.joblessreincarnation.worldgen.demon.boundary.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "ChorusFruitBoundaryMixin",
+    "CraterBucketMixin",
+    "CraterSolidBucketMixin",
+    "EnderpearlItemBoundaryMixin",
+    "EndGatewayBoundaryMixin",
+    "EndPortalBoundaryMixin",
+    "EntityBoundaryMixin",
+    "LivingEntityBoundaryMixin",
+    "MinecartBoundaryMixin",
+    "MovePacketBoundaryMixin",
+    "PearlFlightBoundaryMixin",
+    "PearlLandingBoundaryMixin",
+    "PlayerListBoundaryMixin",
+    "ServerPlayerBoundaryMixin",
+    "SpreadPlayersBoundaryMixin",
+    "TeleportCommandBoundaryMixin",
+    "WorldSpawnCommandBoundaryMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

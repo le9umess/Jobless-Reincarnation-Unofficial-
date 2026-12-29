@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "jobless_reincarnation:item/raw_coyote_meat"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "tag": "jobless_reincarnation:stonebark_logs"
+    }
+  ],
+  "result": {
+    "id": "jobless_reincarnation:stonebark_planks",
+    "count": 4
+  },
+  "group": "planks"
+}

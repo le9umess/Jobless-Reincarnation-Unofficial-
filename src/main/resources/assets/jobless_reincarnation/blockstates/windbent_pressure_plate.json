@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "powered=false": {
+      "model": "jobless_reincarnation:block/windbent_pressure_plate"
+    },
+    "powered=true": {
+      "model": "jobless_reincarnation:block/windbent_pressure_plate_down"
+    }
+  }
+}

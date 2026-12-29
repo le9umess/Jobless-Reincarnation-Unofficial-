@@ -1,6 +1,5 @@
 package dev.joblessreincarnation.client.diary;
 
-import dev.joblessreincarnation.client.JournalInput;
 import dev.joblessreincarnation.client.JournalPage;
 import dev.joblessreincarnation.client.JournalTabs;
 import dev.joblessreincarnation.client.VillageAbsenceBanner;
@@ -26,7 +25,8 @@ import org.lwjgl.glfw.GLFW;
 
 /**
  * The journal's first tab: the reader's own diary, the same snapshot the book shows. Pages are listed newest first on
- * the left; the chosen one is read on the right. Opening the journal asks the server for a fresh snapshot.
+ * the left; the chosen one is read on the right. Once {@code snapshot.chart().visible()} is true, an "Islands" button
+ * opens the shared Sea Chart view inside {@link DiaryBookScreen} and returns here when closed.
  */
 public final class DiaryTabScreen extends Screen implements JournalPage {
     private static final String KEY = "screen.jobless_reincarnation.diary.";
@@ -38,6 +38,8 @@ public final class DiaryTabScreen extends Screen implements JournalPage {
     private final DiaryPageView view = new DiaryPageView(DiaryPageView.Style.JOURNAL);
     private final List<PageRow> rows = new ArrayList<>();
     private JournalTabs tabs;
+    private Button review;
+    private Button atlasButton;
     /** The snapshot the rows were built from; the next tick rebuilds when a newer one has arrived. */
     private DiarySnapshotPayload shown = DiarySnapshotPayload.EMPTY;
     private String selected;
@@ -75,10 +77,18 @@ public final class DiaryTabScreen extends Screen implements JournalPage {
                             dev.joblessreincarnation.client.naming.NamingClient.current());
                 }).bounds(left + panelWidth - 84, top + 10, 72, 20)
                 .tooltip(Tooltip.create(Component.translatable("screen.jobless_reincarnation.journal.naming_hint"))).build());
+        atlasButton = addRenderableWidget(Button.builder(Component.translatable(KEY + "tab.atlas"), button -> {
+                    if (validOwner() && shown.chart().visible() && minecraft != null) {
+                        minecraft.setScreen(DiaryBookScreen.openAtlas(this));
+                    }
+                }).bounds(left + panelWidth - 142, top + panelHeight - 42, 60, 20).build());
         addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose())
                 .bounds(left + panelWidth - 76, top + panelHeight - 42, 64, 20).build());
+        int reviewWidth = Math.min(detailWidth, font.width(DiaryChapterReviewScreen.label()) + 12);
+        review = addRenderableWidget(DiaryChapterReviewScreen.button(this, detailX, bodyBottom - 17, reviewWidth));
         rows.clear();
         shown = DiaryClientData.latest();
+        atlasButton.visible = atlasButton.active = shown.chart().visible();
         var pages = shown.pages();
         if (!pages.isEmpty() && (followNewest || indexOf(pages, selected) < 0)) selected = pages.getLast().id();
         for (int position = 0; position < pages.size(); position++) {
@@ -98,7 +108,10 @@ public final class DiaryTabScreen extends Screen implements JournalPage {
     }
 
     private void lay() {
-        view.layout(font, detailX, bodyTop, detailWidth, bodyBottom - bodyTop, shown, indexOf(shown.pages(), selected));
+        int index = indexOf(shown.pages(), selected);
+        review.visible = review.active = DiaryChapterReviewScreen.offered(shown, index);
+        int detailHeight = bodyBottom - bodyTop - (review.visible ? 20 : 0);
+        view.layout(font, detailX, bodyTop, detailWidth, detailHeight, shown, index);
     }
 
     private void choose(int index) {
@@ -138,12 +151,6 @@ public final class DiaryTabScreen extends Screen implements JournalPage {
     @Override
     public void onClose() {
         if (minecraft != null && minecraft.screen == this) minecraft.setScreen(null);
-    }
-
-    @Override
-    public void removed() {
-        if (minecraft == null || !(minecraft.screen instanceof JournalPage)) JournalInput.closing();
-        super.removed();
     }
 
     private void setNavScroll(int value) {
@@ -210,9 +217,11 @@ public final class DiaryTabScreen extends Screen implements JournalPage {
         }
         Component keep = Component.translatable(KEY + "keep");
         int keepY = top + panelHeight - 36;
-        if (font.width(keep) <= panelWidth - 97)
+        int rightReserve = atlasButton != null && atlasButton.visible ? 163 : 97;
+        int keepLimit = left + panelWidth - (atlasButton != null && atlasButton.visible ? 148 : 82);
+        if (font.width(keep) <= panelWidth - rightReserve)
             graphics.drawString(font, keep, left + 15, keepY, DiaryPageView.MUTED, false);
-        else AbstractWidget.renderScrollingString(graphics, font, keep, left + 15, keepY - 1, left + panelWidth - 82,
+        else AbstractWidget.renderScrollingString(graphics, font, keep, left + 15, keepY - 1, keepLimit,
                 keepY + 9, DiaryPageView.MUTED);
     }
 
@@ -285,7 +294,7 @@ public final class DiaryTabScreen extends Screen implements JournalPage {
             }
             String text = preview.getString();
             if (font.width(text) > getWidth() - 12)
-                text = font.plainSubstrByWidth(text, getWidth() - 12 - font.width("…")) + "…";
+                text = font.plainSubstrByWidth(text, getWidth() - 12 - font.width("\u2026")) + "\u2026";
             graphics.drawString(font, text, x + 6, y + 13, DiaryPageView.MUTED, false);
         }
     }

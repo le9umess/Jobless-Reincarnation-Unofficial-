@@ -136,7 +136,7 @@ public final class FireBallProjectile extends Projectile {
         }
         super.tick(); // Projectile lifecycle only; unlike ThrowableProjectile, this does not perform a second sweep.
         if (isRemoved()) return;
-        if (level() instanceof ServerLevel) {
+        if (level() instanceof ServerLevel server) {
             if (inWaterAt(from)) { finish(from, true); return; }
             BlockHitResult solid = level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
             BlockHitResult water = waterHit(from, to);
@@ -170,7 +170,10 @@ public final class FireBallProjectile extends Projectile {
                         examCloud = null;
                         GraduationStormCasting.fireHit(p,stamp,ground);
                     }
-                    IcicleFields.heatAt((ServerLevel)level(),hit.getLocation(),getOwner());
+                    if (hit instanceof BlockHitResult blockHit && liveCaster() != null) {
+                        SpellFlames.ignite(server, this, blockHit);
+                    }
+                    IcicleFields.heatAt(server,hit.getLocation(),getOwner());
                     if (hit instanceof EntityHitResult entityHit) damageTarget(entityHit.getEntity());
                     else if (hitWasTarget && hit instanceof BlockHitResult blockHit) {
                         trainingImpact = blockHit;
@@ -188,15 +191,21 @@ public final class FireBallProjectile extends Projectile {
         setDeltaMovement(motion.scale(0.99));
         if (level().isClientSide && tickCount >= FireTrail.FIRST_TICK) FireTrail.emit(level(), to, motion, tickCount, formStage());
     }
+    private LivingEntity liveCaster() {
+        return getOwner() instanceof LivingEntity caster && caster.isAlive() && !caster.isRemoved()
+                && caster.level() == level() && !caster.isSpectator() ? caster : null;
+    }
+
     private void damageTarget(Entity entity) {
-        Entity owner = getOwner();
-        if (!(entity instanceof LivingEntity target) || entity instanceof ArmorStand || !(owner instanceof LivingEntity caster)
-                || !caster.isAlive() || caster.isRemoved() || caster.level() != level() || caster.isSpectator()
+        var caster = liveCaster();
+        LivingEntity target = AttackSpellImpact.directLivingTarget(this, entity);
+        if (target == null || target instanceof ArmorStand || caster == null
                 || target.level() != level() || !target.isAlive() || target.isRemoved() || target.isSpectator()) return;
         if (caster instanceof Player attacker && target instanceof Player victim && !attacker.canHarmPlayer(victim)) return;
         float health = target.getHealth(), absorption = target.getAbsorptionAmount();
-        boolean accepted = target.hurt(damageSources().source(DamageTypes.FIREBALL, this, caster), damage());
+        boolean accepted = entity.hurt(damageSources().source(DamageTypes.FIREBALL, this, caster), damage());
         boolean actuallyDamaged = accepted && (target.getHealth() < health || target.getAbsorptionAmount() < absorption);
+        if (getOwner() != caster || !ControlSpellTargets.permitted(caster,target)) return;
         if (actuallyDamaged) { IcicleWet.dry(target); AttackSpellImpact.applyDebuff(caster, target, SpellCatalog.FIRE_BALL, formStage()); }
         if (formStage() < 2 && actuallyDamaged && target.isAlive() && !target.isRemoved() && target.level() == level()
                 && !target.fireImmune() && !target.hasEffect(MobEffects.FIRE_RESISTANCE)
@@ -213,7 +222,6 @@ public final class FireBallProjectile extends Projectile {
         }
         discard();
     }
-    // Deliberately no block callback, entityInside callback or explosion. No blocks/items are mutated.
 }
 
 

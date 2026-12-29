@@ -5,11 +5,15 @@ import dev.joblessreincarnation.encounter.PaulDuel;
 import dev.joblessreincarnation.magic.SpellCatalog;
 import dev.joblessreincarnation.npc.GraduationExcursion;
 import dev.joblessreincarnation.npc.NpcDialogues;
+import dev.joblessreincarnation.roa.CampCompanion;
 import dev.joblessreincarnation.roa.RoaActor;
 import dev.joblessreincarnation.roa.RoaEstate;
 import dev.joblessreincarnation.roa.RoaEvent;
+import dev.joblessreincarnation.roa.RoaEra;
+import dev.joblessreincarnation.roa.RoaProgress;
 import dev.joblessreincarnation.roa.RoaStory;
 import dev.joblessreincarnation.roa.RoaStudy;
+import dev.joblessreincarnation.worldgen.demon.VoyageService;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,10 +62,42 @@ public final class RoaLessons {
                 && PaulDuel.forPlayer(player) == null && GraduationExcursion.viewStage(player) == null;
     }
 
+    public static boolean missingAtCamp(RoaProgress history, RoaStudy study) {
+        return CampStudy.missing(history, study) != 0;
+    }
+
+    public static boolean campEligible(ServerPlayer p) {
+        return p.serverLevel().getServer().isSameThread() && !ACTIVE.containsKey(p)
+                && missingAtCamp(RoaStory.read(p), RoaStudy.read(p))
+                && eligible(p) && RoaEra.consistent(p) && VoyageService.atCampReady(p);
+    }
+
+    public static boolean offerCamp(ServerPlayer p) {
+        return p.serverLevel().getServer().isSameThread() && !NpcDialogues.reading(p) && new CampStudy(p).menu();
+    }
+
+    static void startCamp(ServerPlayer player, RoaActor actor, CampStudy.Seat seat,
+                          int course, boolean advanced, IntPredicate credit) {
+        if (!actor.isEris() || !eligible(player) || !seat.held().getAsBoolean()
+                || ACTIVE.containsKey(player) || busy(actor)
+                || Integer.bitCount(course) != 1 || (CampStudy.missing(RoaStory.read(player), RoaStudy.read(player)) & course) == 0
+                || advanced != ((RoaStory.lessons(player) & course) != 0)) {
+            seat.release().run();
+            return;
+        }
+        var lesson = new Lesson(player, actor, seat, course, credit, advanced);
+        ACTIVE.put(player, lesson);
+        lesson.welcome(actor);
+    }
+
     public static void talk(ServerPlayer player, RoaActor actor) {
         if (!NpcDialogues.validSpeaker(player, actor) || actor.inCoach() || !eligible(player)
                 || RoaStory.world(player.serverLevel()) == null) return;
         var current = ACTIVE.get(player);
+        if (CampCompanion.held(player, actor)) {
+            if (current != null && current.includes(actor) && !NpcDialogues.reading(player)) current.remind(actor);
+            return;
+        }
         if (current != null) {
             if (current.includes(actor)) current.remind(actor);
             return;

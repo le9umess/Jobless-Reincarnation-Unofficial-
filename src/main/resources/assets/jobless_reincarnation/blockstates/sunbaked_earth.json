@@ -1,0 +1,22 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "jobless_reincarnation:block/sunbaked_earth",
+        "y": 0
+      },
+      {
+        "model": "jobless_reincarnation:block/sunbaked_earth",
+        "y": 90
+      },
+      {
+        "model": "jobless_reincarnation:block/sunbaked_earth",
+        "y": 180
+      },
+      {
+        "model": "jobless_reincarnation:block/sunbaked_earth",
+        "y": 270
+      }
+    ]
+  }
+}

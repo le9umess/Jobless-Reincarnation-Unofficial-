@@ -1,4 +1,22 @@
 {
   "replace": false,
-  "values": ["jobless_reincarnation:training_board"]
+  "values": [
+    "jobless_reincarnation:training_board",
+    "jobless_reincarnation:drying_rack",
+    "jobless_reincarnation:ochre_iron_ladder",
+    "jobless_reincarnation:trestle_support",
+    "jobless_reincarnation:carved_bone_signpost",
+    "jobless_reincarnation:windbent_log",
+    "jobless_reincarnation:stripped_windbent_log",
+    "jobless_reincarnation:windbent_planks",
+    "jobless_reincarnation:windbent_slab",
+    "jobless_reincarnation:windbent_stairs",
+    "jobless_reincarnation:windbent_fence",
+    "jobless_reincarnation:stonebark_log",
+    "jobless_reincarnation:stripped_stonebark_log",
+    "jobless_reincarnation:stonebark_planks",
+    "jobless_reincarnation:stonebark_slab",
+    "jobless_reincarnation:stonebark_stairs",
+    "jobless_reincarnation:stonebark_fence"
+  ]
 }

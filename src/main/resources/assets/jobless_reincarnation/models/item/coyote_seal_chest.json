@@ -1,0 +1,39 @@
+{
+  "parent": "jobless_reincarnation:block/coyote_seal_chest_locked",
+  "display": {
+    "gui": {
+      "rotation": [
+        22,
+        190,
+        0
+      ],
+      "translation": [
+        -0.206,
+        2.705,
+        0
+      ],
+      "scale": [
+        0.8807,
+        0.8807,
+        0.8807
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0,
+        1,
+        0
+      ],
+      "scale": [
+        0.72,
+        0.72,
+        0.72
+      ]
+    }
+  }
+}

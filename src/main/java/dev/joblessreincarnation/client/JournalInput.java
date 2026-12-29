@@ -9,22 +9,18 @@ import org.lwjgl.glfw.GLFW;
 
 /** The journal wins same-tick spell input and requires a real new use press after closing. */
 public final class JournalInput {
-    private static boolean freshUseRequired;
-    private static long clientTicks, acceptPressAfterTick;
-    public static boolean waitingForFreshUse() { return freshUseRequired; }
-    public static boolean acceptsFreshContextPress() { return clientTicks > acceptPressAfterTick; }
+    private static final JournalUseGate GATE = new JournalUseGate();
+    public static boolean waitingForFreshUse() { return GATE.waitingForFreshUse(); }
+    public static boolean acceptsFreshContextPress() { return GATE.acceptsFreshContextPress(); }
 
     /** Called before StaffInput consumes G/H or vanilla can release an item. */
     public static boolean beforeTick() {
         Minecraft minecraft = Minecraft.getInstance();
-        clientTicks++;
         boolean requested = false;
         while (SpellKeys.JOURNAL.consumeClick()) requested = true;
-        if (minecraft.player == null || minecraft.level == null) {
-            freshUseRequired = false;
-            acceptPressAfterTick = clientTicks - 1;
-            return false;
-        }
+        boolean present = minecraft.player != null && minecraft.level != null;
+        GATE.beforeTick(present, minecraft.screen instanceof JournalPage);
+        if (!present) return false;
         if (requested && open()) return true;
         return minecraft.screen instanceof JournalPage;
     }
@@ -35,8 +31,7 @@ public final class JournalInput {
                 || minecraft.player.isSpectator() || minecraft.screen != null || minecraft.getOverlay() != null
                 || minecraft.isPaused() || !minecraft.isWindowActive()) return false;
         while (SpellKeys.CYCLE.consumeClick()) {} // K has priority over simultaneous G.
-        freshUseRequired = true;
-        acceptPressAfterTick = Long.MAX_VALUE;
+        GATE.open();
         DismissInputState.cancelForJournal();
         PacketDistributor.sendToServer(OpenJournalPayload.INSTANCE);
         SpellCasting.openJournal(minecraft.player); // stopUsingItem, never releaseUsingItem.
@@ -46,13 +41,8 @@ public final class JournalInput {
         if (!opened) closing();
         return opened;
     }
-    /** Screen.removed covers Escape, buttons and replacement by another screen alike. */
-    public static void closing() {
-        freshUseRequired = true;
-        // A close-button/ESC event reaches InputEvent.Post after setScreen(null). It is not a fresh cast.
-        // Let one complete tick pass before accepting an actual press in the game context.
-        acceptPressAfterTick = clientTicks + 1;
-    }
+    /** Explicit boundary for a vetoed opening or a scene transition. Page exits are detected in beforeTick. */
+    public static void closing() { GATE.closing(); }
     public static void onKeyInput(InputEvent.Key event) {
         if (event.getAction() == GLFW.GLFW_PRESS
                 && Minecraft.getInstance().options.keyUse.matches(event.getKey(), event.getScanCode())) freshPress();
@@ -63,9 +53,8 @@ public final class JournalInput {
     }
     private static void freshPress() {
         Minecraft minecraft = Minecraft.getInstance();
-        if (freshUseRequired && acceptsFreshContextPress() && minecraft.player != null
-                && minecraft.level != null && minecraft.screen == null && minecraft.getOverlay() == null
-                && !minecraft.isPaused() && minecraft.isWindowActive()) freshUseRequired = false;
+        GATE.press(minecraft.player != null && minecraft.level != null && minecraft.screen == null
+                && minecraft.getOverlay() == null && !minecraft.isPaused() && minecraft.isWindowActive());
     }
     private JournalInput() {}
 }

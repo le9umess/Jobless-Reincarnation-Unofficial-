@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    {
+      "item": "jobless_reincarnation:ochre_iron_ingot"
+    },
+    {
+      "item": "jobless_reincarnation:ochre_iron_ingot"
+    },
+    {
+      "item": "jobless_reincarnation:stonebark_planks"
+    },
+    [
+      {
+        "item": "jobless_reincarnation:coyote_pelt"
+      },
+      {
+        "item": "minecraft:leather"
+      }
+    ]
+  ],
+  "result": {
+    "id": "jobless_reincarnation:ochre_sabre",
+    "count": 1
+  }
+}

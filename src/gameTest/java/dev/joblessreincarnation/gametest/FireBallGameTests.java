@@ -148,7 +148,7 @@ public final class FireBallGameTests {
             FireBallProjectile b=ball(h,p,new Vec3(5.5,2.3,3.1),new Vec3(0,0,4));b.tick();h.assertTrue(b.isRemoved(),"Solid collision consumed fire");
             h.assertTrue(h.getBlockState(new BlockPos(5,2,4)).is(block),"Block retained");
             if(block==Blocks.TARGET)h.assertValueEqual(h.getBlockState(new BlockPos(5,2,4)).getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.POWER),0,"No target callback");
-            if(block==Blocks.CANDLE)h.assertFalse(h.getBlockState(new BlockPos(5,2,4)).getValue(CandleBlock.LIT),"No candle ignition");
+            if(block==Blocks.CANDLE)h.assertTrue(h.getBlockState(new BlockPos(5,2,4)).getValue(CandleBlock.LIT),"Direct impact on a dry candle lights the wick");
         }
         h.assertValueEqual(victim.getHealth(),10F,"No hit past obstacle");h.assertEntityNotPresent(EntityType.TNT);h.succeed();
     }

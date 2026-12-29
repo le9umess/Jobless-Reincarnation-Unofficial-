@@ -32,9 +32,9 @@ final class ManaGem {
         float core = 1.2F + 3.4F * fill;
         long now = Util.getMillis();
         // A slow breath near empty; the rim blinks when the release cannot be paid.
-        float breath = fill <= BREATH_BELOW ? 1.0F + 0.14F * Mth.sin(now / 240.0F) : 1.0F;
+        float breath = fill <= BREATH_BELOW ? 1.0F + 0.14F * Mth.sin(ClockAngle.withinTurn(now / 240.0)) : 1.0F;
         int rim = after < 0.0F ? 0 : colour(tone(after), shortfall && now / 200L % 2L == 0L ? 1.4F : 1.0F, 0.0F);
-        float flash = flare ? 0.25F + 0.4F * Math.abs(Mth.sin(now / 90.0F)) : 0.0F;
+        float flash = flare ? 0.25F + 0.4F * Math.abs(Mth.sin(ClockAngle.withinTurn(now / 90.0))) : 0.0F;
         if (flare) rim = colour(PALE, 1.2F, flash);
         for (int py = 0; py < SIZE; py++) for (int px = 0; px < SIZE; px++) {
             float dx = px - 7.5F, dy = py - 7.5F, reach = Math.abs(dx) + Math.abs(dy);

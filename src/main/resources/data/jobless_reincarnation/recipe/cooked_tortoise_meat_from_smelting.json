@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:smelting",
+  "category": "food",
+  "ingredient": {
+    "item": "jobless_reincarnation:raw_tortoise_meat"
+  },
+  "result": {
+    "id": "jobless_reincarnation:cooked_tortoise_meat"
+  },
+  "experience": 0.35,
+  "cookingtime": 200
+}

@@ -3,9 +3,15 @@ package dev.joblessreincarnation.client.roa;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.joblessreincarnation.JoblessReincarnation;
+import dev.joblessreincarnation.client.boss.BossBarHud;
+import dev.joblessreincarnation.client.diary.DiaryClient;
 import dev.joblessreincarnation.client.omen.RoaYearsClient;
+import dev.joblessreincarnation.client.shader.EffectBuffers;
+import dev.joblessreincarnation.client.shader.EffectGlow;
+import dev.joblessreincarnation.client.shader.ShaderPacks;
 import dev.joblessreincarnation.network.RoaWaypointPayload;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.Util;
 import net.minecraft.client.DeltaTracker;
@@ -20,11 +26,13 @@ import net.minecraft.locale.Language;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
@@ -39,9 +47,11 @@ import org.joml.Matrix4f;
 
 /**
  * Private Roa destination routes, hall starting marks, and dance steps.
- * Renders pure-geometry beams via {@link RenderType#debugQuads()} (unaffected by particle settings, zero remote
- * chunk reads) and a fixed top-center brass destination bar for {@link RoaWaypointPayload.Kind#ROUTE} so bottom
- * dialogue narration and vanilla action-bar dance cues never collide.
+ * Renders pure-geometry beams via {@link RenderType#debugQuads()} when unshaded (unaffected by particle settings,
+ * zero remote chunk reads), routes through colour-only {@link EffectGlow} + {@link EffectBuffers#immediate()} under
+ * active Iris shader packs (avoiding depth-buffer holes in fog/water and shadow-pass double-draws), and displays a
+ * fixed top-center brass destination bar for {@link RoaWaypointPayload.Kind#ROUTE} so bottom dialogue narration and
+ * vanilla action-bar dance cues never collide.
  */
 @EventBusSubscriber(modid = JoblessReincarnation.MOD_ID, value = Dist.CLIENT)
 public final class RoaWaypointClient {
@@ -62,6 +72,7 @@ public final class RoaWaypointClient {
     private static final int DISTANCE_GOLD = 0xFFD2A459;
 
     private static final LinkedHashMap<UUID, Long> RETIRED = new LinkedHashMap<>();
+    private static final RoaWaypointHudLayout.RightEdgeLatch PANEL_RIGHT_LATCH = new RoaWaypointHudLayout.RightEdgeLatch();
 
     @Nullable private static LocalPlayer owner;
     @Nullable private static ClientLevel world;
@@ -94,7 +105,7 @@ public final class RoaWaypointClient {
 
     @EventBusSubscriber(modid = JoblessReincarnation.MOD_ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
     public static final class Layers {
-        @SubscribeEvent
+        @SubscribeEvent(priority = EventPriority.LOWEST)
         public static void register(RegisterGuiLayersEvent event) {
             event.registerAboveAll(
                     ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "roa_waypoint"),
@@ -172,6 +183,7 @@ public final class RoaWaypointClient {
         activeConnection = null;
         lastWorldTick = Long.MIN_VALUE;
         RETIRED.clear();
+        PANEL_RIGHT_LATCH.reset();
     }
 
     private static boolean validActive(Minecraft mc, @Nullable Active current) {
@@ -234,6 +246,7 @@ public final class RoaWaypointClient {
     @SubscribeEvent
     private static void renderWorld(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+        if (ShaderPacks.shadowPass()) return;
         Minecraft mc = Minecraft.getInstance();
         Active current = active;
         if (!validActive(mc, current) || mc.options.hideGui || mc.player.isSpectator()
@@ -244,14 +257,20 @@ public final class RoaWaypointClient {
         double cx = current.target.getX() + 0.5;
         double cy = current.target.getY();
         double cz = current.target.getZ() + 0.5;
-        double playerHoriz = Math.hypot(playerPos.x - cx, playerPos.z - cz);
+        double dx = playerPos.x - cx;
+        double dy = playerPos.y - cy;
+        double dz = playerPos.z - cz;
+        double playerDist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        double playerHoriz = Math.hypot(dx, dz);
         double camHoriz = Math.hypot(camera.x - cx, camera.z - cz);
 
         float time = (Util.getMillis() % 1_000_000L) / 1000.0F;
         float appear = Mth.clamp((Util.getMillis() - current.bornMillis) / 220.0F, 0.0F, 1.0F);
         PoseStack pose = event.getPoseStack();
-        var buffers = mc.renderBuffers().bufferSource();
-        VertexConsumer quads = buffers.getBuffer(RenderType.debugQuads());
+        boolean shaded = ShaderPacks.active();
+        var buffers = shaded ? EffectBuffers.immediate() : mc.renderBuffers().bufferSource();
+        RenderType type = EffectGlow.type(RenderType.debugQuads(), null, true, false, EffectGlow.COVER_BOOST);
+        VertexConsumer quads = buffers.getBuffer(type);
 
         pose.pushPose();
         try {
@@ -259,20 +278,20 @@ public final class RoaWaypointClient {
             pose.translate(cx - camera.x, cy + 0.03 - camera.y, cz - camera.z);
             Matrix4f m = pose.last().pose();
             switch (current.kind) {
-                case ROUTE -> renderRouteBeam(m, quads, playerHoriz, camHoriz, time, appear);
+                case ROUTE -> renderRouteBeam(m, quads, playerDist, camHoriz, time, appear);
                 case START -> renderStartBeam(m, quads, playerHoriz, camHoriz, time, appear);
                 case STEP -> renderStepBeam(m, quads, playerHoriz, camHoriz, time, appear);
             }
         } finally {
             pose.popPose();
         }
-        buffers.endBatch(RenderType.debugQuads());
+        buffers.endBatch(type);
     }
 
-    private static void renderRouteBeam(Matrix4f m, VertexConsumer out, double playerHoriz, double camHoriz,
+    private static void renderRouteBeam(Matrix4f m, VertexConsumer out, double playerDist, double camHoriz,
                                         float time, float appear) {
         float pulse = 0.5F + 0.5F * Mth.sin(time * 2.4F);
-        float playerFade = Mth.clamp((float) ((playerHoriz - 1.35) / 2.15), 0.0F, 1.0F);
+        float playerFade = Mth.clamp((float) ((playerDist - 4.0) / 3.0), 0.0F, 1.0F);
         float camFade = Mth.clamp((float) ((camHoriz - 0.75) / 0.75), 0.0F, 1.0F);
         float shaftAlpha = appear * playerFade * camFade;
 
@@ -426,11 +445,20 @@ public final class RoaWaypointClient {
 
     private static void vertex(Matrix4f m, VertexConsumer out, float x, float y, float z,
                                int r, int g, int b, int a) {
-        out.addVertex(m, x, y, z).setColor(r, g, b, Mth.clamp(a, 0, 255));
+        int argb = (Mth.clamp(a, 0, 255) << 24)
+                | (Mth.clamp(r, 0, 255) << 16)
+                | (Mth.clamp(g, 0, 255) << 8)
+                | Mth.clamp(b, 0, 255);
+        EffectGlow.vertex(out, m, x, y, z, argb, 0.5F, 0.5F);
     }
+
+    private record TwoLineText(FormattedCharSequence line1, FormattedCharSequence line2,
+                               int line1W, int line2W, String distText, int distW, int plateW) {}
 
     private static void renderHud(GuiGraphics g, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
+        int guiW = g.guiWidth();
+        int[] latchedPanel = PANEL_RIGHT_LATCH.apply(guiW, BossBarHud.framePanelKeepClear());
         Active current = active;
         if (!validActive(mc, current)) return;
         if (current.kind != RoaWaypointPayload.Kind.ROUTE) return;
@@ -439,11 +467,10 @@ public final class RoaWaypointClient {
         if (current.label.getString().isEmpty()) return;
 
         Font font = mc.font;
-        int guiW = g.guiWidth();
         double dist = Math.hypot(
                 mc.player.getX() - (current.target.getX() + 0.5),
                 mc.player.getZ() - (current.target.getZ() + 0.5));
-        String distText = dist >= 3.0 ? " · " + Math.round(dist) + "m" : "";
+        String distText = dist >= 3.0 ? " \u00B7 " + Math.round(dist) + "m" : "";
         int distW = distText.isEmpty() ? 0 : font.width(distText);
 
         int maxPlateW = Math.min(290, Math.max(120, guiW - 24));
@@ -451,10 +478,25 @@ public final class RoaWaypointClient {
         int maxLabelW = Math.max(40, maxPlateW - chromeW);
         FormattedCharSequence labelSeq = fitSingleLine(font, current.label, maxLabelW);
         int labelW = font.width(labelSeq);
-        int plateW = Math.min(maxPlateW, Math.max(112, labelW + chromeW));
-        int plateH = 18;
-        int x = (guiW - plateW) / 2;
-        int y = vanillaBossBottom > 0 ? vanillaBossBottom + 5 : 6;
+        int singlePlateW = Math.min(maxPlateW, Math.max(112, labelW + chromeW));
+
+        int[] keepClear = RoaWaypointHudLayout.unionBoxes(BossBarHud.framePreGuiKeepClear(), latchedPanel);
+        int[] idleCorner = BossBarHud.frameIdleCorner();
+        int rightRoom = RoaWaypointHudLayout.besideRoom(guiW, keepClear, idleCorner);
+        TwoLineText twoLine = (rightRoom > 0 && singlePlateW > rightRoom)
+                ? fitTwoLines(font, current.label, distText, distW, rightRoom)
+                : null;
+
+        RoaWaypointHudLayout.Placement placement = RoaWaypointHudLayout.place(
+                guiW, g.guiHeight(), singlePlateW, RoaWaypointHudLayout.SINGLE_LINE_HEIGHT,
+                twoLine != null ? twoLine.plateW() : 0, RoaWaypointHudLayout.TWO_LINE_HEIGHT,
+                vanillaBossBottom, keepClear, idleCorner,
+                DiaryClient.toastBox(mc, guiW), BossBarHud.drawnBoxes());
+        int x = placement.x();
+        int y = placement.y();
+        boolean wrapped = placement.wrapped() && twoLine != null;
+        int plateW = wrapped ? twoLine.plateW() : singlePlateW;
+        int plateH = wrapped ? RoaWaypointHudLayout.TWO_LINE_HEIGHT : RoaWaypointHudLayout.SINGLE_LINE_HEIGHT;
 
         long now = Util.getMillis();
         float pulse = 0.5F + 0.5F * Mth.sin((now % 1_000_000L) / 360.0F);
@@ -478,8 +520,9 @@ public final class RoaWaypointClient {
         g.fill(x + 2, y + plateH / 2 - 1, x + 3, y + plateH / 2 + 1, BRASS);
         g.fill(x + plateW - 3, y + plateH / 2 - 1, x + plateW - 2, y + plateH / 2 + 1, BRASS);
 
-        // Pulsing diamond waypoint jewel on the left of the text.
-        int contentW = 10 + labelW + distW;
+        // Pulsing diamond waypoint jewel on the left of the text block.
+        int blockW = wrapped ? Math.max(twoLine.line1W(), twoLine.line2W() + twoLine.distW()) : (labelW + distW);
+        int contentW = 10 + blockW;
         int startX = x + Math.max(8, (plateW - contentW) / 2);
         int jx = startX + 3;
         int jy = y + plateH / 2;
@@ -490,19 +533,111 @@ public final class RoaWaypointClient {
 
         int textX = startX + 10;
         int textY = y + 5;
-        g.drawString(font, labelSeq, textX, textY, IVORY, true);
-        if (!distText.isEmpty()) {
-            g.drawString(font, distText, textX + labelW, textY, DISTANCE_GOLD, true);
+        if (!wrapped) {
+            g.drawString(font, labelSeq, textX, textY, IVORY, true);
+            if (!distText.isEmpty()) {
+                g.drawString(font, distText, textX + labelW, textY, DISTANCE_GOLD, true);
+            }
+        } else {
+            g.drawString(font, twoLine.line1(), textX, textY, IVORY, true);
+            int line2Y = textY + 11;
+            g.drawString(font, twoLine.line2(), textX, line2Y, IVORY, true);
+            if (!twoLine.distText().isEmpty()) {
+                g.drawString(font, twoLine.distText(), textX + twoLine.line2W(), line2Y, DISTANCE_GOLD, true);
+            }
         }
+    }
+
+    private static @Nullable TwoLineText fitTwoLines(Font font, Component text, String distText, int distW, int rightRoom) {
+        if (rightRoom < 112) return null;
+        int maxTextW = rightRoom - RoaWaypointHudLayout.TWO_LINE_CHROME_W;
+        if (maxTextW < RoaWaypointHudLayout.MIN_TWO_LINE_TEXT_W) return null;
+        String raw = text.getString();
+        int punctSplit = RoaWaypointHudLayout.findPunctuationSplit(
+                raw, distW, maxTextW, (start, end) -> font.width(raw.substring(start, end)));
+        if (punctSplit > 0) {
+            String s1 = raw.substring(0, punctSplit);
+            String s2 = raw.substring(punctSplit).stripLeading();
+            Component c1 = Component.literal(s1).withStyle(text.getStyle());
+            Component c2 = Component.literal(s2).withStyle(text.getStyle());
+            int w1 = font.width(c1);
+            int w2 = font.width(c2);
+            if (w1 <= maxTextW && w2 + distW <= maxTextW) {
+                int blockW = Math.max(w1, w2 + distW);
+                int plateW = Math.min(rightRoom, Math.max(112, blockW + RoaWaypointHudLayout.TWO_LINE_CHROME_W));
+                return new TwoLineText(
+                        Language.getInstance().getVisualOrder(c1),
+                        Language.getInstance().getVisualOrder(c2),
+                        w1, w2, distText, distW, plateW);
+            }
+        }
+
+        int fullLabelW = font.width(text);
+        int[] candidates = RoaWaypointHudLayout.candidateWrapWidths(
+                raw, fullLabelW, distW, maxTextW, end -> font.width(raw.substring(0, end)));
+
+        FormattedText bestL1 = null, bestL2 = null;
+        int bestW1 = 0, bestW2 = 0;
+        int bestScore = Integer.MAX_VALUE;
+        for (int limit : candidates) {
+            List<FormattedText> parts = font.getSplitter().splitLines(text, limit, Style.EMPTY);
+            if (parts.size() != 2) continue;
+            FormattedText p1 = parts.get(0);
+            FormattedText p2 = parts.get(1);
+            String s1 = p1.getString();
+            String s2 = p2.getString();
+            if (s1.isEmpty() || s2.isEmpty()) continue;
+            int w1 = font.width(p1);
+            int w2 = font.width(p2);
+            if (w1 > maxTextW || w2 + distW > maxTextW) continue;
+
+            char first2 = s2.charAt(0);
+            boolean badLeadPunct = "\u3002\uFF0C\u3001\uFF1A\uFF1B\uFF01\uFF1F.,:;!?".indexOf(first2) >= 0;
+            char last1 = s1.charAt(s1.length() - 1);
+            boolean goodBreak = "\uFF0C\uFF1A\uFF1B\u3001,:;".indexOf(last1) >= 0;
+            int balance = Math.abs(w1 - (w2 + distW));
+            int score = (badLeadPunct ? 100_000 : 0)
+                    + (w2 < 18 ? 10_000 : 0)
+                    + (goodBreak && w1 * 3 >= fullLabelW ? -48 : 0)
+                    + balance;
+            if (score < bestScore) {
+                bestScore = score;
+                bestL1 = p1;
+                bestL2 = p2;
+                bestW1 = w1;
+                bestW2 = w2;
+            }
+        }
+
+        if (bestL1 != null) {
+            int blockW = Math.max(bestW1, bestW2 + distW);
+            int plateW = Math.min(rightRoom, Math.max(112, blockW + RoaWaypointHudLayout.TWO_LINE_CHROME_W));
+            return new TwoLineText(
+                    Language.getInstance().getVisualOrder(bestL1),
+                    Language.getInstance().getVisualOrder(bestL2),
+                    bestW1, bestW2, distText, distW, plateW);
+        }
+
+        if (fullLabelW <= maxTextW && distW <= maxTextW) {
+            String trimmedDist = distText.stripLeading();
+            int trimmedDistW = trimmedDist.isEmpty() ? 0 : font.width(trimmedDist);
+            int blockW = Math.max(fullLabelW, trimmedDistW);
+            int plateW = Math.min(rightRoom, Math.max(112, blockW + RoaWaypointHudLayout.TWO_LINE_CHROME_W));
+            return new TwoLineText(
+                    Language.getInstance().getVisualOrder(text),
+                    FormattedCharSequence.EMPTY,
+                    fullLabelW, 0, trimmedDist, trimmedDistW, plateW);
+        }
+        return null;
     }
 
     private static FormattedCharSequence fitSingleLine(Font font, Component text, int maxWidth) {
         if (font.width(text) <= maxWidth) {
             return Language.getInstance().getVisualOrder(text);
         }
-        int ellipsis = font.width("…");
+        int ellipsis = font.width("\u2026");
         FormattedText clipped = font.substrByWidth(text, Math.max(1, maxWidth - ellipsis));
-        return Language.getInstance().getVisualOrder(FormattedText.composite(clipped, FormattedText.of("…")));
+        return Language.getInstance().getVisualOrder(FormattedText.composite(clipped, FormattedText.of("\u2026")));
     }
 
     private static int mix(int from, int to, float t) {

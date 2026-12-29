@@ -20,6 +20,7 @@ import net.minecraft.world.entity.projectile.ThrowableItemProjectile;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.BlockHitResult;
@@ -80,6 +81,7 @@ public final class WaterBolt extends ThrowableItemProjectile {
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        clearFire(); // Entity.load reads Fire directly before this hook.
         setFormStage(tag.getInt("FormStage"));
         setCharge(tag.getFloat("Charge"));
         float savedDamage = tag.getFloat("Damage");
@@ -103,11 +105,18 @@ public final class WaterBolt extends ThrowableItemProjectile {
     @Override
     public boolean canUsePortal(boolean allowPassengers) { return false; }
 
+    @Override public void setRemainingFireTicks(int ticks) {
+        super.setRemainingFireTicks(Math.min(ticks, 0));
+    }
+
     @Override
     public void tick() {
         if (resolved || isRemoved()) return;
+        Vec3 from = position();
         super.tick();
         if (isRemoved()) return;
+        if (!resolved && level() instanceof ServerLevel server)
+            SpellFlames.flight(server, this, from, position(), false);
         if (level().isClientSide) {
             if (tickCount >= WaterTrail.FIRST_TICK) WaterTrail.emit(level(), position().add(0.0, getBbHeight() * 0.5, 0.0), getDeltaMovement(), charge(), tickCount, formStage());
         } else if (tickCount >= LIFETIME_TICKS) {
@@ -118,8 +127,9 @@ public final class WaterBolt extends ThrowableItemProjectile {
     @Override
     protected void onHitBlock(BlockHitResult hit) {
         if (getOwner() instanceof ServerPlayer p && PaulFarewell.active(p)) return;
+        // Bells, amethyst and other vanilla projectile listeners still see the impact.
         super.onHitBlock(hit);
-        if (!level().isClientSide && trainingOrigin != null) {
+        if (!level().isClientSide && trainingOrigin != null && level().getBlockState(hit.getBlockPos()).is(Blocks.TARGET)) {
             Vec3 origin = trainingOrigin;
             trainingOrigin = null;
             TrainingTrials.onTargetHit(this, hit, origin);
@@ -147,15 +157,18 @@ public final class WaterBolt extends ThrowableItemProjectile {
         Entity target = hit.getEntity();
         Entity caster = getOwner();
         if (target instanceof dev.joblessreincarnation.training.PracticeDummyEntity) IcicleWet.splash(target,caster);
-        if (target instanceof LivingEntity living) {
-            // Keep the original direct-hit rules; collateral damage has its own stricter target selection.
+        LivingEntity living = AttackSpellImpact.directLivingTarget(this, target);
+        if (living != null) {
+            // Ordinary direct victims use the original rules; parts inherit their parent's eligibility.
             if (caster instanceof Player attacker && living instanceof Player victim && !attacker.canHarmPlayer(victim)) return;
             float health = living.getHealth(), absorption = living.getAbsorptionAmount();
             float practiceScore = dev.joblessreincarnation.encounter.PaulDuel.score(living);
-            boolean accepted = living.hurt(damageSources().thrown(this, caster), getDamage());
+            boolean accepted = target.hurt(damageSources().thrown(this, caster), getDamage());
             boolean loss = living.getHealth() < health || living.getAbsorptionAmount() < absorption
                     || practiceScore >= 0 && dev.joblessreincarnation.encounter.PaulDuel.score(living) < practiceScore;
-            if (!(living instanceof ServerPlayer p && PaulFarewell.active(p))) living.clearFire();
+            if (getOwner() != caster || !ControlSpellTargets.permitted(caster,living)) return;
+            if ((target == living || accepted && loss) && !(living instanceof ServerPlayer p && PaulFarewell.active(p)))
+                living.clearFire();
             if (accepted && loss) {
                 IcicleWet.splash(living,caster);
                 living.removeEffect(ModContent.SEARING);
@@ -169,8 +182,13 @@ public final class WaterBolt extends ThrowableItemProjectile {
         if (resolved || isRemoved()) return;
         if (level() instanceof ServerLevel server) {
             resolved = true;
+            var contact = SpellFlames.contact(this, hit);
+            SpellFlames.flight(server, this, position(), contact.getLocation(), true);
             super.onHit(hit);
             float radius = AttackSpellImpact.splash(this, hit, SpellCatalog.WATER_BOLT, formStage(), getDamage(), new java.util.HashSet<>());
+            if (hit.getType() != HitResult.Type.MISS)
+                dev.joblessreincarnation.encounter.acid.AcidWash.at(server, contact.getLocation(), radius);
+            SpellFlames.impact(server, this, contact, radius);
             // Count 0 retains the water charge; radius in the option describes the actual damage footprint.
             AttackSpellVisuals.send(server, new SpellBurstOptions(SpellBurstOptions.WATER_IMPACT, getOwner() == null ? -1 : getOwner().getId(), formStage(), radius), hit.getLocation().x, hit.getLocation().y, hit.getLocation().z,
                     0, charge(), 0.0, 0.0, 1.0);

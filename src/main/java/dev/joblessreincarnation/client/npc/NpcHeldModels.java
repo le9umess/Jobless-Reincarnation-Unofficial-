@@ -18,8 +18,24 @@ public final class NpcHeldModels {
     public static final ModelResourceLocation PAUL_PRACTICE_SWORD =
             ModelResourceLocation.standalone(ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "item/practice_wooden_sword"));
 
+    /** R3 serpent sentry only. Never an inventory model or a registered item. */
+    public static final ModelResourceLocation PASS_SCABBARD =
+            ModelResourceLocation.standalone(ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "npc/pass_scabbard"));
+
+    // Use the raw authored geometry at the NPC palm. Inventory display transforms belong to players.
+    public static final ModelResourceLocation ROWIN_SPEAR = ModelResourceLocation.standalone(
+            ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "npc/rowin_short_spear"));
+    public static final ModelResourceLocation ROKUS_CANE = ModelResourceLocation.standalone(
+            ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "npc/rokus_cane"));
+    public static final ModelResourceLocation ROWIN_BLADE = ModelResourceLocation.standalone(
+            ResourceLocation.fromNamespaceAndPath(JoblessReincarnation.MOD_ID, "item/rowin_curved_blade"));
+
     public static void register(ModelEvent.RegisterAdditional event) {
         event.register(ROXY_STAFF);
+        event.register(PASS_SCABBARD);
+        event.register(ROWIN_SPEAR);
+        event.register(ROKUS_CANE);
+        event.register(ROWIN_BLADE);
         event.register(PAUL_PRACTICE_SWORD);
     }
 
